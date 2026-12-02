@@ -4,7 +4,7 @@
 // e a cor vem de uma das 6 combinações (da publicação ou do card).
 //
 // Card v2: { id, modelo: 'u03', variante: 'C', cor?: 'cor2', campos: { titulo, corpo, legenda }, imgs: { i1, i2… } }
-// Publicação v2: { sistema: 2, nucleo, cor: 'cor1', globais: { artefato, titulo, codigo }, cards: […] }
+// Publicação v2: { sistema: 2, nucleo, titulo, cor: 'cor1', globais: { artefato, codigo }, cards: […] }
 
 import { mark } from './marks.js';
 import { NUCLEOS } from './nucleos.js';
@@ -148,6 +148,15 @@ export function tratamentoDiagrama(cor) {
   const c = COMBINACOES[cor] || COMBINACOES[COR_PADRAO];
   return { tipo: 'duotone', paradas: [c.tinta, c.fundo], grao: 0, difusao: 0 };
 }
+/** Publicação no sistema v2? */
+export const ehV2 = (p) => p?.sistema === SISTEMA;
+/** Card novo (campos vazios: os textos de exemplo aparecem só como sugestão no editor). */
+export const cardV2 = (id, modelo = 'u03', variante = 'A') => ({ id, modelo, variante, campos: {}, imgs: {} });
+/** Nome dos arquivos: título + código da publicação (Vestiários VRV 003). */
+export function nomeV2(p) {
+  const base = [p?.titulo, p?.globais?.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ');
+  return base.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'Publicação';
+}
 /** O card tem diagrama? (a imagem precisa do tratamento de duas cores) */
 export const temDiagrama = (card) => varianteDe(card).pecas.some((p) => p.diagrama);
 
@@ -164,7 +173,7 @@ const SETA = '<svg class="c2-seta" viewBox="0 0 16 10" width="16" height="10" ar
 function cabecalho(pub, indice, total) {
   const g = pub?.globais || {};
   const nuc = NUCLEOS[pub?.nucleo]?.nome || '';
-  const partes = ['Odisse', nuc, g.artefato, g.titulo, g.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc);
+  const partes = ['Odisse', nuc, g.artefato, pub?.titulo ?? g.titulo, g.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc);
   const ultimo = indice === total - 1;
   const conta = `<b>P${pad3(indice + 1)} — ${pad3(total)}${SETA.replace('c2-seta', ultimo ? 'c2-seta volta' : 'c2-seta')}</b>`;
   return `<div class="c2-cab">${mark('mao', 30)}<div class="c2-ident">${partes.join(' / ')} / ${conta}</div></div>`;
@@ -172,7 +181,7 @@ function cabecalho(pub, indice, total) {
 
 function imagem(p, chave, card, opc) {
   const im = card.imgs?.[chave];
-  const cls = `c2-img${p.diagrama ? ' contain' : ''}`;
+  const cls = `slot c2-img${p.diagrama ? ' contain' : ''}`;
   const pontos = p.diagrama ? '' : '<i class="c2-p a"></i><i class="c2-p b"></i><i class="c2-p c"></i><i class="c2-p d"></i>';
   const src = im && (im.ref || im.src) ? opc.fonteImagem?.(card, chave) : null;
   const base = `class="${cls}" style="${pos(p)}" data-slot="${chave}"`;

@@ -124,13 +124,13 @@ input, textarea, select { font: inherit; color: inherit; }
   box-shadow: 0 1px 2px rgba(63,75,87,.12), 0 8px 28px rgba(63,75,87,.12);
   transition: box-shadow .15s;
 }
-.peca .moldura > .card { transform: scale(var(--k)); transform-origin: 0 0; position: absolute; top: 0; left: 0; }
+.peca .moldura > :is(.card, .card2) { transform: scale(var(--k)); transform-origin: 0 0; position: absolute; top: 0; left: 0; }
 .peca.lateral .moldura { opacity: .55; cursor: pointer; }
 .peca.lateral .moldura:hover { opacity: .8; }
-.peca.lateral .moldura > .card { pointer-events: none; }
+.peca.lateral .moldura > :is(.card, .card2) { pointer-events: none; }
 .peca.ativa .moldura { box-shadow: 0 0 0 3px var(--azul), 0 10px 34px rgba(63,75,87,.18); }
 .peca:not(.ativa):not(.lateral) .moldura { cursor: pointer; }
-.peca:not(.ativa) .moldura > .card { pointer-events: none; }
+.peca:not(.ativa) .moldura > :is(.card, .card2) { pointer-events: none; }
 .peca .num {
   position: absolute; top: -20px; left: 0; font-size: 11px; font-weight: 600; color: var(--ardosia-2);
   letter-spacing: .04em;
@@ -165,7 +165,7 @@ input, textarea, select { font: inherit; color: inherit; }
   box-shadow: 0 0 0 1px var(--linha);
   transition: box-shadow .12s, transform .12s;
 }
-.modelo .mini > .card { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
+.modelo .mini > :is(.card, .card2) { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
 .modelo:hover .mini { box-shadow: 0 0 0 2px var(--ardosia-2); transform: translateY(-1px); }
 .modelo.ativo .mini { box-shadow: 0 0 0 3px var(--azul); }
 .modelo b { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 2px; }
@@ -317,6 +317,10 @@ body.vista-padroes .inicio, body.vista-padroes .pub-barra, body.vista-padroes .e
 body:not(.vista-padroes) .padroes { display: none; }
 .padroes { overflow-y: auto; background: var(--ui-painel); padding: 26px 32px 48px; color: var(--ui-texto); font: 400 13px/1.45 var(--ui-fonte); }
 @media (max-width: 760px) { .padroes { padding: 18px 16px 24px; } }
+/* Amostras das combinações v2 (fundo / tinta) */
+.amostra-v2 { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 20px; border-radius: 3px;
+  font: 800 10px/1 'Coda', sans-serif; font-style: normal; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.seg-amostras button .amostra.amostra-v2 { width: 26px; height: 20px; vertical-align: middle; }
 /* Catálogo dos universais v2 (card de 1080 × 1440 reduzido a 30%) */
 .mk-cat-desc { margin: 0 0 14px; color: var(--ui-texto-2); max-width: 760px; }
 .mk-cat-fila { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 12px; }

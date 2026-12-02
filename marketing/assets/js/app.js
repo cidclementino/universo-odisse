@@ -21,6 +21,10 @@ import { carregarMarca } from './marca.js';
 import { renderPadroes } from './pagina-padroes.js';
 import { carregarLocal as carregarPadroesCards, atualizarDaNuvem as padroesCardsDaNuvem, padraoInicial } from './padroes-cards.js';
 import { renderMetricas } from './pagina-metricas.js';
+import {
+  ehV2, SISTEMA, COMBINACOES, UNIVERSAIS, UNIV_POR_ID, SEQUENCIA as SEQUENCIA_V2, cardV2, universalDe, varianteDe, codigoV2, corDe,
+  slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2,
+} from './universais.js';
 import { abas, cabecalho, segmentado, secao, bandeja, lista, etiqueta, quando, acao, link, icone, medidor, gaveta } from '/base/v2/componentes.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -81,6 +85,8 @@ const formatoDe = (p) => p?.formato || '3x4';
 const ehPin = (p = pub) => formatoDe(p) === 'pin';
 const altDe = (p = pub) => FORMATO_POR_ID[formatoDe(p)].canvas[1];
 const classeCard = (p = pub) => (ehPin(p) ? 'card pin' : 'card');
+/** Publicação aberta (ou p) no sistema v2 (universais U-01…U-11). */
+const v2 = (p = pub) => ehV2(p);
 /** Subpáginas de Publicações: [rota, formato, nome]. */
 const SUBPAGINAS = [['posts', '3x4', 'Posts 3:4'], ['pins', 'pin', 'Pins 2:3']];
 const rotaDoFormato = (f) => SUBPAGINAS.find((x) => x[1] === f)?.[0] || 'posts';
@@ -103,6 +109,15 @@ async function novaPublicacao(nucleoId, formato = '3x4') {
   const agora = new Date().toISOString();
   const globais = { ...padroesDoNucleo(nucleoId), ...ultimos };
   delete globais.dataPublicacao; // o campo saiu: a data dos arquivos é a de criação
+  if (formato !== 'pin') {
+    // posts 3:4: sistema v2 (universais). O núcleo é só um nome no cabeçalho.
+    return {
+      id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, titulo: '', cor: 'cor1',
+      globais: { artefato: '', codigo: '' },
+      cards: SEQUENCIA_V2.map(([m, v]) => cardV2(uid('c'), m, v)),
+      ativo: 0, criado: agora, atualizado: agora, capa: '',
+    };
+  }
   if (formato === 'pin') {
     // o link é de cada projeto; os créditos, lembrados do último projeto do núcleo
     globais.link = '';
@@ -125,7 +140,7 @@ async function novaPublicacao(nucleoId, formato = '3x4') {
   };
 }
 
-const tituloDe = (p) => p.titulo || p.globais?.projeto || 'Sem título';
+const tituloDe = (p) => (ehV2(p) ? nomeV2(p) : p.titulo || p.globais?.projeto || 'Sem título');
 
 // ---------------------------------------------------------------------------
 // Salvamento
@@ -296,11 +311,31 @@ async function carregarImagens(p) {
 
 const tratadas = new Map();
 let timerReTrilho;
+/** Tratamento da imagem: v2 só no Diagrama (duas cores da combinação do card); v1, o do núcleo. */
+function tratamentoDe(card, p) {
+  if (ehV2(p)) return temDiagrama(card) ? tratamentoDiagrama(corDe(card, p)) : { tipo: 'nenhum' };
+  return NUCLEOS[p?.nucleo || 'estudio'].tratamento;
+}
+const chaveTrat = (card, p, ref) => (ehV2(p) ? `v2:${corDe(card, p)}:${ref}` : `${p.nucleo}:${ref}`);
 function fonteImagem(card, slot, p = pub) {
   const im = card.imgs[slot];
   const src = im?.ref ? imagens.get(im.ref) : im?.src;
   if (!src) return null;
-  const trat = NUCLEOS[p?.nucleo || 'estudio'].tratamento;
+  const trat = tratamentoDe(card, p);
+  if (ehV2(p)) {
+    if (trat.tipo === 'nenhum') return src;
+    const k = chaveTrat(card, p, im.ref || card.id + slot);
+    if (typeof tratadas.get(k) === 'string') return tratadas.get(k);
+    if (!tratadas.has(k)) {
+      tratadas.set(k, null);
+      tratar(src, trat).then((out) => {
+        tratadas.set(k, out);
+        clearTimeout(timerReTrilho);
+        timerReTrilho = setTimeout(() => { if (pub && p === pub) { renderTrilho(); renderImagens(); } }, 30);
+      });
+    }
+    return src;
+  }
   if (semTratamento(im, p) || trat.tipo === 'nenhum') return src;
   const k = `${p.nucleo}:${im.ref || card.id + slot}`;
   if (typeof tratadas.get(k) === 'string') return tratadas.get(k);
@@ -319,6 +354,20 @@ function semTratamento(im, p = pub) {
   return im.original ?? !!p?.globais?.semTratamento;
 }
 async function aguardarTratamentos(cards, p = pub) {
+  if (ehV2(p)) {
+    const tarefas = [];
+    for (const c of cards) {
+      const trat = tratamentoDe(c, p);
+      if (trat.tipo === 'nenhum') continue;
+      for (const im of Object.values(c.imgs || {})) {
+        const src = im?.ref ? imagens.get(im.ref) : null;
+        const k = chaveTrat(c, p, im?.ref);
+        if (src && typeof tratadas.get(k) !== 'string') tarefas.push(tratar(src, trat).then((o) => tratadas.set(k, o)));
+      }
+    }
+    await Promise.all(tarefas);
+    return;
+  }
   const trat = NUCLEOS[p.nucleo].tratamento;
   if (trat.tipo === 'nenhum') return;
   const tarefas = [];
@@ -636,7 +685,7 @@ async function lerCompleta(id) {
     try { p = await nuvem.ler(id); await local.gravarPub(p); } catch (e) { if (!p) throw e; }
   }
   if (!p) throw new Error('publicação não encontrada');
-  if (p.cards.map((c) => migrarCard(p.nucleo, c)).some(Boolean)) migradas.add(p);
+  if (!ehV2(p) && p.cards.map((c) => migrarCard(p.nucleo, c)).some(Boolean)) migradas.add(p);
   await carregarImagens(p);
   return p;
 }
@@ -700,7 +749,7 @@ async function duplicarPublicacao(id) {
   if (!p && nuvem.ativa()) p = await nuvem.ler(id);
   if (!p) return;
   const agora = new Date().toISOString();
-  const copia = { ...structuredClone(p), id: uid('p'), titulo: `${tituloDe(p)} (cópia)`, criado: agora, atualizado: agora, enviadoEm: '', arquivado: false };
+  const copia = { ...structuredClone(p), id: uid('p'), titulo: `${ehV2(p) ? p.titulo || 'Sem título' : tituloDe(p)} (cópia)`, criado: agora, atualizado: agora, enviadoEm: '', arquivado: false };
   const novos = new Map(copia.cards.map((c) => [c.id, uid('c')]));
   copia.cards.forEach((c) => {
     c.id = novos.get(c.id);
@@ -787,7 +836,24 @@ const CAMPOS_PIN = [
   { k: 'creditosEn', rot: 'Créditos em inglês', dica: 'Fecham a descrição dos pins em inglês.', soComEn: true },
 ];
 
+/** Dados da publicação v2: título, código do artefato, código da publicação e a combinação de cor. */
+function renderGlobaisV2() {
+  const g = pub.globais;
+  const campo = (k, rot, valor, ph, dica) => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="text" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
+  const cores = Object.entries(COMBINACOES).map(([k, c]) => `<button data-cor-pub="${k}" class="${pub.cor === k ? 'ativo' : ''}" aria-pressed="${pub.cor === k}" title="${k}">
+      <i class="amostra amostra-v2" style="background:${c.fundo};color:${c.tinta}">Aa</i></button>`).join('');
+  $('#globaisPub').innerHTML = `
+    ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
+    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
+    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no cabeçalho e no nome dos arquivos.')}
+    <div class="campo opcao"><span>Combinação${info('Fundo e texto de todos os cards da publicação. Cada card pode ter a sua, em Dados do card.')}</span>
+      <div class="seg seg-amostras" role="group" aria-label="Combinação">${cores}</div></div>
+    <div class="pub-datas" id="datasPub">${datasDaPublicacao()}</div>
+    <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. O .zip leva o mesmo nome, sem o número.')}</p>`;
+}
+
 function renderGlobais() {
+  if (v2()) { renderGlobaisV2(); return; }
   const n = nucleo();
   const g = pub.globais;
   const pin = ehPin();
@@ -828,6 +894,13 @@ function aoMudarGlobal(k, v) {
     $('#pubTitulo').value = v;
     document.title = `${tituloDe(pub)} · Universo`;
     salvar();
+    if (v2()) atualizarCabecalhosV2();
+    return;
+  }
+  if (v2()) {
+    pub.globais[k] = v;
+    salvar();
+    atualizarCabecalhosV2();
     return;
   }
   pub.globais[k] = v;
@@ -843,7 +916,34 @@ function aoMudarGlobal(k, v) {
 
 // ---- Modelos, em grupos recolhíveis ----------------------------------------
 
+/** Universais v2: cada universal com as suas variantes (miniaturas). */
+const EX_MINI = {
+  titulo: 'Lorem ipsum dolor sit amet.',
+  corpo: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+  legenda: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
+};
+function renderModelosV2() {
+  const c = cardAtivo();
+  const fechados = prefs.get('gruposFechadosV2', []);
+  $('#modelos').classList.remove('pins');
+  $('#modelos').innerHTML = UNIVERSAIS.map((u) => `<details class="grupo-modelos" data-grupo="${u.id}" ${fechados.includes(u.id) ? '' : 'open'}>
+      <summary><span>${u.cod} · ${esc(u.nome)}</span><small>${u.variantes.length}</small></summary>
+      <div class="modelos">${u.variantes.map((v) => `
+        <button class="modelo ${c?.modelo === u.id && varianteDe(c).id === v.id ? 'ativo' : ''}" data-modelo="${u.id}" data-variante="${v.id}">
+          <div class="mini">${renderCardV2({ card: cardV2('m', u.id, v.id), indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
+          <span class="cod">${u.cod}${u.variantes.length > 1 ? ` ${v.id}` : ''}</span>
+          <b>${esc(v.nome)}${info(u.desc)}</b>
+        </button>`).join('')}</div>
+    </details>`).join('');
+  requestAnimationFrame(escalarMiniaturas);
+}
+const marcarModeloAtivo = () => {
+  const c = cardAtivo();
+  $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === c?.modelo && (!v2() || b.dataset.variante === varianteDe(c).id)));
+};
+
 function renderModelos() {
+  if (v2()) { renderModelosV2(); return; }
   const n = nucleo();
   const g = pub.globais;
   const atual = cardAtivo()?.modelo;
@@ -876,8 +976,20 @@ function escalarMiniaturas() {
     if (!k) return;
     c.style.transform = `scale(${k})`;
     c.dataset.k = k;
-    ajustarLayout(c);
+    if (!c.classList.contains('card2')) ajustarLayout(c);
   });
+}
+
+/** v2: troca o universal e a variante do card; textos e imagens ficam (mesmas chaves). */
+function aplicarUniversal(id, variante) {
+  const c = cardAtivo();
+  if (!c || (c.modelo === id && c.variante === variante)) return;
+  c.modelo = id;
+  c.variante = variante;
+  salvar();
+  renderTrilho();
+  marcarModeloAtivo();
+  renderImagens();
 }
 
 function aplicarModelo(id) {
@@ -910,7 +1022,7 @@ function renderImagens() {
   const el = $('#imagens');
   if (!c) { el.innerHTML = ''; return; }
   renderOpcoes();
-  const slots = slotsDe(pub.nucleo, c);
+  const slots = v2() ? slotsV2(c) : slotsDe(pub.nucleo, c);
   const n = nucleo();
   const dica = slots.length
     ? 'Valem só para este card. Clique numa área vazia do card para adicionar, arraste um arquivo sobre ela ou arraste a imagem para reenquadrar.'
@@ -926,7 +1038,7 @@ function renderImagens() {
         <div class="img-icones"><button type="button" class="ui-acao" data-acao="trocar" data-slot="${s}">Adicionar</button></div></div></div>`;
       continue;
     }
-    const trat = n.tratamento.tipo !== 'nenhum'
+    const trat = !v2() && n.tratamento.tipo !== 'nenhum'
       ? `<button data-acao="tratada" data-slot="${s}" class="${!semTratamento(im) ? 'ativo' : ''}">${n.tratamentoNome.split(',')[0]}</button>
          <button data-acao="original" data-slot="${s}" class="${semTratamento(im) ? 'ativo' : ''}">Original</button>`
       : '';
@@ -1078,8 +1190,24 @@ const FAIXAS = [
 
 // ---- Personalização do card (opções do modelo) ------------------------------
 
+function renderOpcoesV2(c) {
+  const el = $('#opcoes');
+  $('#textos').hidden = true; $('#textos').innerHTML = '';
+  $('#ficha').hidden = true; $('#ficha').innerHTML = '';
+  el.hidden = false;
+  const atual = COMBINACOES[c.cor] ? c.cor : '';
+  const amostra = (k) => `<i class="amostra amostra-v2" style="background:${COMBINACOES[k].fundo};color:${COMBINACOES[k].tinta}">Aa</i>`;
+  el.innerHTML = `<h3>Personalização${info('Universal e variante: escolha à direita. A combinação vem da publicação; aqui o card pode ter a sua.')}</h3>
+    <div class="opcao"><span>Combinação</span>
+      <div class="seg seg-amostras" role="group" aria-label="Combinação do card">
+        <button data-cor-card="" class="${atual ? '' : 'ativo'}" aria-pressed="${!atual}" title="A da publicação">Pub.</button>
+        ${Object.keys(COMBINACOES).map((k) => `<button data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${k}">${amostra(k)}</button>`).join('')}
+      </div></div>`;
+}
+
 function renderOpcoes() {
   const c = cardAtivo();
+  if (c && v2()) { renderOpcoesV2(c); return; }
   const el = $('#opcoes');
   const m = c && modeloDe(pub.nucleo, c.modelo);
   if (!m) {
@@ -1249,16 +1377,18 @@ function renderTrilho() {
     const en = c.pin?.idioma === 'en' ? ' · EN' : '';
     if (i === pub.ativo) h += lado(-1);
     h += `<div class="peca ${i === pub.ativo ? 'ativa' : ''} ${lateral ? 'lateral' : ''}" data-id="${c.id}" data-i="${i}">
-      <span class="num">${String(i + 1).padStart(2, '0')} · ${codigoDe(pub.nucleo, c.modelo)}${en}</span>${i === pub.ativo ? icones : ''}
-      <div class="moldura" style="--k:${kk};--alt:${altDe()}px"><div class="${classeCard()} editar">${renderCard({
-        card: c, indice: i, total: pub.cards.length, nucleo: n, globais: pub.globais, modo: 'editar', fonteImagem,
-      })}</div>${guiasSvg(altDe())}</div>
+      <span class="num">${String(i + 1).padStart(2, '0')} · ${v2() ? codigoV2(c) : codigoDe(pub.nucleo, c.modelo)}${en}</span>${i === pub.ativo ? icones : ''}
+      <div class="moldura" style="--k:${kk};--alt:${altDe()}px">${v2()
+        ? renderCardV2({ card: c, indice: i, total: pub.cards.length, pub, modo: i === pub.ativo ? 'editar' : 'miniatura', fonteImagem })
+        : `<div class="${classeCard()} editar">${renderCard({
+          card: c, indice: i, total: pub.cards.length, nucleo: n, globais: pub.globais, modo: 'editar', fonteImagem,
+        })}</div>`}${guiasSvg(altDe())}</div>
     </div>`;
     if (i === pub.ativo) h += lado(1);
   }
   trilho.innerHTML = h;
-  $$('.card', trilho).forEach(ajustarLayout);
-  atualizarAvisosFicha();
+  if (v2()) requestAnimationFrame(() => conferirTextos(trilho));
+  else { $$('.card', trilho).forEach(ajustarLayout); atualizarAvisosFicha(); }
 
   const largura = vis.length * (LARG * k + gap) + 70;
   trilho.classList.toggle('rolavel', largura > trilho.clientWidth);
@@ -1266,10 +1396,21 @@ function renderTrilho() {
   renderBarra();
 }
 
+/** v2: título e códigos mudam só o cabeçalho; redesenha o trilho sem perder o foco do campo. */
+let timerCab;
+function atualizarCabecalhosV2() {
+  clearTimeout(timerCab);
+  timerCab = setTimeout(() => {
+    renderTrilho();
+    const cod = $('#globaisPub .pub-codigo code');
+    if (cod) cod.textContent = `${nomeV2(pub)} - 01.jpg`;
+  }, 150);
+}
+
 function renderBarra() {
   const c = cardAtivo();
   $('#posicao').textContent = `${ehPin() ? 'Pin' : 'Card'} ${pub.ativo + 1} de ${pub.cards.length}`;
-  $('#modeloAtual').textContent = c ? `· ${modeloDe(pub.nucleo, c.modelo).nome}` : '';
+  $('#modeloAtual').textContent = !c ? '' : v2() ? `· ${universalDe(c).nome} · ${varianteDe(c).nome}` : `· ${modeloDe(pub.nucleo, c.modelo).nome}`;
   $('#navEsq').disabled = pub.ativo <= 0;
   $('#navDir').disabled = pub.ativo >= pub.cards.length - 1;
   $$('#modos button').forEach((b) => b.classList.toggle('ativo', b.dataset.modo === modo));
@@ -1283,11 +1424,23 @@ function irPara(i) {
   pub.ativo = novo;
   local.gravarPub(pub); // só a posição, neste navegador: trocar de card não é alteração da publicação
   renderTrilho();
-  $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === cardAtivo().modelo));
+  marcarModeloAtivo();
   renderImagens();
 }
 
 function adicionarCard(depois = true) {
+  if (v2()) {
+    const c = cardV2(uid('c'), 'u03', 'A');
+    const pos = depois ? pub.ativo + 1 : pub.ativo;
+    pub.cards.splice(pos, 0, c);
+    pub.ativo = pos;
+    salvar();
+    renderTrilho();
+    marcarModeloAtivo();
+    renderImagens();
+    aviso('Card adicionado. Escolha o universal à direita.');
+    return;
+  }
   const pin = ehPin();
   const lista = modelosDo(pub.nucleo, formatoDe(pub)).filter((m) => grupoDe(m) === (pin ? 'pin' : 'corpo'));
   const i = lista.findIndex((m) => m.id === cardAtivo()?.modelo);
@@ -1383,7 +1536,7 @@ function dataArquivo(p = pub) {
 }
 const nomeBase = (p = pub) => slug(p.titulo || p.globais.projeto) || (ehPin(p) ? 'projeto' : 'post');
 /** Post: AAMMDD-NNN-nn-assunto.jpg · Pin: AAMMDD-NNN-nn-assunto-pin.jpg (versão em inglês: …-en-pin.jpg). */
-const nomeArquivo = (i, p = pub) => (ehPin(p)
+const nomeArquivo = (i, p = pub) => (ehV2(p) ? `${nomeV2(p)} - ${String(i + 1).padStart(2, '0')}.jpg` : ehPin(p)
   ? `${codigoPin(i, p)}-${nomeBase(p)}${p.cards[i].pin?.idioma === 'en' ? '-en' : ''}-pin.jpg`
   : `${dataArquivo(p)}-${String(i + 1).padStart(3, '0')}-${NUCLEOS[p.nucleo].sigla}-${nomeBase(p)}.jpg`);
 
@@ -1397,6 +1550,16 @@ function naVez(fn) {
 
 async function montarCard(p, i) {
   const host = $('#exportador');
+  if (ehV2(p)) {
+    host.innerHTML = renderCardV2({ card: p.cards[i], indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
+    const no = host.firstElementChild;
+    await document.fonts.load('800 75px Coda');
+    await document.fonts.load('400 32px "Public Sans"');
+    await document.fonts.load('700 18px "Public Sans"');
+    await document.fonts.ready;
+    await Promise.all($$('img', no).map((im) => im.decode().catch(() => {})));
+    return no;
+  }
   host.innerHTML = `<div class="${classeCard(p)}">${renderCard({
     card: p.cards[i], indice: i, total: p.cards.length, nucleo: NUCLEOS[p.nucleo], globais: p.globais, modo: 'exportar',
     fonteImagem: (c, s) => fonteImagem(c, s, p),
@@ -1494,7 +1657,7 @@ async function exportarTudo(p = pub, { progresso = aviso } = {}) {
     zip.file('textos.txt', pinterest.textosDoLote({ projeto: p.globais.projeto || tituloDe(p), nucleo: `Odisse ${NUCLEOS[p.nucleo].nome}`, pins: lote }));
   }
   const u = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
-  baixar(u, `${dataArquivo(p)}-${NUCLEOS[p.nucleo].sigla}-${nomeBase(p)}${pin ? '-pins' : ''}.zip`);
+  baixar(u, ehV2(p) ? `${nomeV2(p)}.zip` : `${dataArquivo(p)}-${NUCLEOS[p.nucleo].sigla}-${nomeBase(p)}${pin ? '-pins' : ''}.zip`);
   setTimeout(() => URL.revokeObjectURL(u), 4000);
   aviso(pin
     ? `Lote exportado (.zip, com textos.txt).${pendentes ? ` ${pendentes} ${pendentes === 1 ? 'pin tem' : 'pins têm'} avisos — veja o textos.txt.` : ''}`
@@ -1815,6 +1978,7 @@ function ligarEventos() {
     const campo = $('#globais [data-k="__titulo"]');
     if (campo) campo.value = pub.titulo;
     salvar();
+    if (v2()) atualizarCabecalhosV2();
   });
 
   // Informações padrão
@@ -1825,6 +1989,8 @@ function ligarEventos() {
   });
 
   glob.addEventListener('click', (e) => {
+    const cp = e.target.closest('[data-cor-pub]');
+    if (cp) { pub.cor = cp.dataset.corPub; salvar(); renderGlobais(); renderTrilho(); renderModelos(); renderImagens(); return; }
     const o = e.target.closest('[data-origem]');
     if (o) { pub.globais.origem = o.dataset.origem; salvar(); renderGlobais(); return; }
     const b = e.target.closest('[data-trat]');
@@ -1842,14 +2008,15 @@ function ligarEventos() {
   $('#modelos').addEventListener('click', (e) => {
     if (e.target.closest('.info')) return;
     const b = e.target.closest('[data-modelo]');
-    if (b) aplicarModelo(b.dataset.modelo);
+    if (b && v2()) aplicarUniversal(b.dataset.modelo, b.dataset.variante);
+    else if (b) aplicarModelo(b.dataset.modelo);
   });
   $('#modelos').addEventListener('toggle', (e) => {
     const d = e.target.closest('details[data-grupo]');
     if (!d) return;
-    const fechados = new Set(prefs.get('gruposFechados', []));
+    const fechados = new Set(prefs.get(v2() ? 'gruposFechadosV2' : 'gruposFechados', []));
     if (d.open) fechados.delete(d.dataset.grupo); else fechados.add(d.dataset.grupo);
-    prefs.set('gruposFechados', [...fechados]);
+    prefs.set(v2() ? 'gruposFechadosV2' : 'gruposFechados', [...fechados]);
     if (d.open) requestAnimationFrame(escalarMiniaturas);
   }, true);
 
@@ -1892,6 +2059,13 @@ function ligarEventos() {
   });
   // Opções do card
   $('#opcoes').addEventListener('click', (e) => {
+    const cc = e.target.closest('[data-cor-card]');
+    if (cc) {
+      const c = cardAtivo();
+      if (cc.dataset.corCard) c.cor = cc.dataset.corCard; else delete c.cor;
+      salvar(); renderTrilho(); renderImagens();
+      return;
+    }
     const b = e.target.closest('[data-op]');
     if (!b) return;
     const c = cardAtivo();
@@ -2082,6 +2256,7 @@ function ligarEventos() {
     const el = e.target.closest('[data-campo]');
     if (!el) return;
     cardAtivo().campos[el.dataset.campo] = limparHtml(el.innerHTML);
+    if (v2()) { conferirTextos(el.closest('.card2')); salvar(); return; }
     if (el.dataset.fit) ajustar(el);
     if (el.dataset.cresce) crescer(el);
     refluir(el.closest('.card')); // imagens em bloco acompanham o texto que cresce ou encolhe

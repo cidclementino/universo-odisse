@@ -11,7 +11,7 @@ const EX = {
   legenda: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
 };
 const EX_CAPA = { ...EX, titulo: 'Lorem ipsum dolor sit.' };
-const PUB = { nucleo: 'arquitetos', globais: { artefato: 'Código do artefato', titulo: 'Título', codigo: '001' } };
+const PUB = { nucleo: 'arquitetos', titulo: 'Título', globais: { artefato: 'Código do artefato', codigo: '001' } };
 
 const est = { cor: 'cor1' };
 let raiz = null, ligado = false;
