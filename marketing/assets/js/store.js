@@ -60,6 +60,8 @@ export function resumo(pub) {
     salvoEm: pub.salvoEm || '',
     enviadoEm: pub.enviadoEm || '',
     arquivado: !!pub.arquivado,
+    sistema: pub.sistema || 1,
+    codigo: pub.globais?.codigo || '',
     capa: pub.capa || '',
   };
 }

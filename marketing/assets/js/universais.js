@@ -1,26 +1,79 @@
-// Cards v2 (3:4) — os universais do Figma "publicações - padrão".
-// Cada universal tem variantes; cada variante é uma lista de peças em posição fixa no card 1080 × 1440
-// (x, y, largura, altura). Não há véu, carimbo, selo nem cor por núcleo: o núcleo é só um nome no cabeçalho
-// e a cor vem de uma das 6 combinações (da publicação ou do card).
+// Cards — os universais do Figma "publicações - padrão" (posts 3:4) e os pins 2:3.
+// Cada universal tem variantes; cada variante é uma lista de peças em posição fixa no card (x, y, largura, altura).
+// O núcleo é só um nome no cabeçalho; a cor vem de uma das 6 combinações, escolhida card a card.
 //
-// Card v2: { id, modelo: 'u03', variante: 'C', cor?: 'cor2', campos: { titulo, corpo, legenda }, imgs: { i1, i2… } }
-// Publicação v2: { sistema: 2, nucleo, titulo, cor: 'cor1', globais: { artefato, codigo }, cards: […] }
+// Card: { id, modelo: 'u03', variante: 'C', cor: 'cor2', campos: { titulo, corpo, legenda }, imgs: { i1, i2… }, pin? }
+// Publicação: { sistema: 2, formato: '3x4' | 'pin', nucleo, titulo, globais: { artefato, codigo, … }, cards: […] }
+//
+// Combinações e estilos de texto têm valores de fábrica aqui; os editados na página Padrões (padroes.js) entram por
+// cima com aplicarPadroes(), que também gera o CSS de cores e textos (<style id="padroes-cards">).
 
-import { mark } from './marks.js';
+import { mao } from './marks.js';
 import { NUCLEOS } from './nucleos.js';
 
 export const SISTEMA = 2;
 
-/** Combinações fundo / tinta. */
-export const COMBINACOES = {
-  cor1: { fundo: '#FBF8F1', tinta: '#202020' },
-  cor2: { fundo: '#1F4A73', tinta: '#FBF8F1' },
-  cor3: { fundo: '#EBCF9E', tinta: '#1C2130' },
-  cor4: { fundo: '#D9772B', tinta: '#FBF8F1' },
-  cor5: { fundo: '#F5B841', tinta: '#5A2617' },
-  cor6: { fundo: '#5A2617', tinta: '#F5B841' },
+/** Formatos: post 1080 × 1440; pin desenhado em 1080 × 1620 e exportado em 1000 × 1500. */
+export const FORMATOS = {
+  '3x4': { id: '3x4', nome: 'Post 3:4', larg: 1080, alt: 1440, canvas: [1080, 1440] },
+  pin: { id: 'pin', nome: 'Pin 2:3', larg: 1000, alt: 1500, canvas: [1080, 1620] },
+};
+
+// ---------------------------------------------------------------------------
+// Padrões: combinações de cor e estilos de texto (valores de fábrica)
+
+export const CORES_FABRICA = {
+  cor1: { nome: 'Papel', fundo: '#FBF8F1', tinta: '#202020' },
+  cor2: { nome: 'Azul', fundo: '#1F4A73', tinta: '#FBF8F1' },
+  cor3: { nome: 'Areia', fundo: '#EBCF9E', tinta: '#1C2130' },
+  cor4: { nome: 'Laranja', fundo: '#D9772B', tinta: '#FBF8F1' },
+  cor5: { nome: 'Amarelo', fundo: '#F5B841', tinta: '#5A2617' },
+  cor6: { nome: 'Terra', fundo: '#5A2617', tinta: '#F5B841' },
 };
 export const COR_PADRAO = 'cor1';
+
+export const FAMILIAS = { coda: "'Coda', 'Arial Black', sans-serif", public: "'Public Sans', 'Helvetica Neue', Arial, sans-serif" };
+export const FAMILIA_NOME = { coda: 'Coda', public: 'Public Sans' };
+export const PESOS_DA_FAMILIA = { coda: [800], public: [400, 700] };
+
+export const TEXTOS_FABRICA = {
+  titulo1: { nome: 'Pub_título_001', uso: 'Título da capa (U-01).', familia: 'coda', peso: 800, tamanho: 125, entrelinha: 140, tracking: 0, caixaAlta: true },
+  titulo2: { nome: 'Pub_título_002', uso: 'Títulos dos demais cards e dos pins.', familia: 'coda', peso: 800, tamanho: 75, entrelinha: 85, tracking: 0, caixaAlta: true },
+  corpo: { nome: 'Pub_corpo', uso: 'Corpo e legendas.', familia: 'public', peso: 400, tamanho: 32, entrelinha: 38, tracking: 0, caixaAlta: false },
+  rotulo: { nome: 'Pub_rótulo', uso: 'Cabeçalho (a contagem sai em negrito, 700).', familia: 'public', peso: 400, tamanho: 18, entrelinha: 21, tracking: 0, caixaAlta: true },
+};
+
+/** Valores em uso (fábrica + editados). Objetos mutáveis: aplicarPadroes() os atualiza no lugar. */
+export const COMBINACOES = structuredClone(CORES_FABRICA);
+export const TEXTOS = structuredClone(TEXTOS_FABRICA);
+
+const SELETOR_TEXTO = {
+  titulo1: '.card2 .c2-titulo.capa',
+  titulo2: '.card2 .c2-titulo',
+  corpo: '.card2 .c2-corpo, .card2 .c2-legenda',
+  rotulo: '.card2 .c2-ident',
+};
+
+/** CSS das combinações e dos estilos de texto. */
+export function cssDosPadroes() {
+  const cores = Object.entries(COMBINACOES).map(([k, c]) => `.card2[data-cor="${k}"]{--fundo:${c.fundo};--tinta:${c.tinta}}`);
+  const textos = ['titulo2', 'titulo1', 'corpo', 'rotulo'].map((k) => {
+    const t = TEXTOS[k];
+    return `${SELETOR_TEXTO[k]}{font-family:${FAMILIAS[t.familia] || FAMILIAS.public};font-weight:${t.peso};font-size:${t.tamanho}px;`
+      + `line-height:${t.entrelinha}px;letter-spacing:${t.tracking}em;text-transform:${t.caixaAlta ? 'uppercase' : 'none'}}`;
+  });
+  return [...cores, ...textos].join('\n');
+}
+
+/** Aplica padrões editados ({ cores, textos }, só as diferenças) sobre a fábrica e reescreve o CSS. */
+export function aplicarPadroes(p = {}) {
+  for (const k of Object.keys(CORES_FABRICA)) COMBINACOES[k] = { ...CORES_FABRICA[k], ...(p.cores?.[k] || {}) };
+  for (const k of Object.keys(TEXTOS_FABRICA)) TEXTOS[k] = { ...TEXTOS_FABRICA[k], ...(p.textos?.[k] || {}) };
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('padroes-cards');
+  if (!el) { el = document.createElement('style'); el.id = 'padroes-cards'; document.head.appendChild(el); }
+  el.textContent = cssDosPadroes();
+}
 
 // ---------------------------------------------------------------------------
 // Peças: i = imagem · t = título · c = corpo · l = legenda
@@ -42,6 +95,7 @@ const PRANCHA = [
 /** U-05 E · Grade: 5 colunas de 192 px, 19 quadrados (a última fila incompleta). */
 const GRADE = Array.from({ length: 19 }, (_, k) => i(20 + (k % 5) * 212, 70 + Math.floor(k / 5) * 243, 192, 192));
 
+/** Posts 3:4. */
 export const UNIVERSAIS = [
   { id: 'u01', cod: 'U-01', nome: 'Capa', desc: 'Título no topo, imagem no meio e legenda na base.', variantes: [
     { id: 'A', nome: 'Título · imagem · legenda', pecas: [t(20, 80, 1040, 260, { capa: true }), i(20, 370, 1040, 950), l(20, 1340, 1040, 80)] },
@@ -100,10 +154,30 @@ export const UNIVERSAIS = [
   ] },
 ];
 
-export const UNIV_POR_ID = Object.fromEntries(UNIVERSAIS.map((u) => [u.id, u]));
+/** Pins 2:3 (canvas 1080 × 1620; conteúdo de y 70 a 1600). Sem contagem no cabeçalho: cada pin circula sozinho. */
+export const PINS = [
+  { id: 'p01', cod: 'P-01', nome: 'Pôster', desc: 'Imagem de borda a borda, sem cabeçalho.', variantes: [
+    { id: 'A', nome: 'Imagem plena', semCab: true, pecas: [i(0, 0, 1080, 1620)] },
+  ] },
+  { id: 'p02', cod: 'P-02', nome: 'Imagem', desc: 'Imagem a partir do topo do conteúdo, com o cabeçalho.', variantes: [
+    { id: 'A', nome: '1040 × 1530', pecas: [i(20, 70, 1040, 1530)] },
+    { id: 'B', nome: '1040 × 1350', pecas: [i(20, 70, 1040, 1350)] },
+  ] },
+  { id: 'p03', cod: 'P-03', nome: 'Título + imagem', desc: 'Título (até três linhas) no topo e a imagem até a base.', variantes: [
+    { id: 'A', nome: 'Título · imagem', pecas: [t(20, 70, 1040, 260), i(20, 350, 1040, 1250)] },
+  ] },
+  { id: 'p04', cod: 'P-04', nome: 'Imagem + legenda', desc: 'Imagem a partir do topo e legenda na base.', variantes: [
+    { id: 'A', nome: 'Imagem · legenda', pecas: [i(20, 70, 1040, 1400), l(20, 1490, 1040, 110)] },
+  ] },
+];
 
-/** Publicação nova: Capa e Texto; o resto entra pelo +. */
-export const SEQUENCIA = [['u01', 'A'], ['u08', 'A']];
+export const UNIV_POR_ID = Object.fromEntries([...UNIVERSAIS, ...PINS].map((u) => [u.id, u]));
+export const universaisDo = (formato) => (formato === 'pin' ? PINS : UNIVERSAIS);
+
+/** Publicação nova: posts com Capa e Texto; pins com um pôster. O resto entra pelo +. */
+export const SEQUENCIA = { '3x4': [['u01', 'A'], ['u08', 'A']], pin: [['p01', 'A']] };
+/** Card novo pelo +. */
+export const CARD_NOVO = { '3x4': ['u03', 'A'], pin: ['p02', 'A'] };
 
 /** Textos de exemplo (aparecem como sugestão nos campos vazios). */
 export const EXEMPLO = {
@@ -115,6 +189,10 @@ export const EXEMPLO = {
 
 // ---------------------------------------------------------------------------
 
+export const ehV2 = (p) => p?.sistema === SISTEMA;
+export const formatoDaPub = (p) => p?.formato || '3x4';
+export const ehPin = (p) => formatoDaPub(p) === 'pin';
+
 export const universalDe = (card) => UNIV_POR_ID[card?.modelo] || UNIVERSAIS[0];
 export function varianteDe(card) {
   const u = universalDe(card);
@@ -125,8 +203,17 @@ export function codigoV2(card) {
   const u = universalDe(card);
   return u.variantes.length > 1 ? `${u.cod} ${varianteDe(card).id}` : u.cod;
 }
-/** Combinação do card: a dele, ou a da publicação. */
+/** Combinação do card (publicações das primeiras versões guardavam uma cor só, na publicação). */
 export const corDe = (card, pub) => (COMBINACOES[card?.cor] ? card.cor : COMBINACOES[pub?.cor] ? pub.cor : COR_PADRAO);
+
+/** Card novo (campos vazios: os textos de exemplo aparecem só como sugestão no editor). */
+export const cardV2 = (id, modelo = 'u03', variante = 'A', cor = COR_PADRAO) => ({ id, modelo, variante, cor, campos: {}, imgs: {} });
+
+/** Nome dos arquivos: título + código da publicação (Vestiários VRV 003). */
+export function nomeV2(p) {
+  const base = [p?.titulo, p?.globais?.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ');
+  return base.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'Publicação';
+}
 
 /** Chave de cada peça: imagens i1, i2…; textos titulo, corpo, legenda. */
 function chaves(pecas) {
@@ -135,27 +222,14 @@ function chaves(pecas) {
 }
 /** Áreas de imagem da variante: [[chave, rótulo]]. */
 export function slotsV2(card) {
-  const pecas = varianteDe(card).pecas;
-  const ks = chaves(pecas);
-  const imgs = ks.filter((k) => k.startsWith('i'));
-  return imgs.map((k, n) => [k, imgs.length > 1 ? `Imagem ${n + 1}` : 'Imagem']);
+  const ks = chaves(varianteDe(card).pecas).filter((k) => k.startsWith('i'));
+  return ks.map((k, n) => [k, ks.length > 1 ? `Imagem ${n + 1}` : 'Imagem']);
 }
-/** Textos da variante, na ordem: ['titulo', 'corpo']. */
-export const textosV2 = (card) => chaves(varianteDe(card).pecas).filter((k) => !k.startsWith('i'));
 
 /** Duas cores do Diagrama (escuros → tinta, claros → fundo), no formato do tratar() de imaging.js. */
 export function tratamentoDiagrama(cor) {
   const c = COMBINACOES[cor] || COMBINACOES[COR_PADRAO];
-  return { tipo: 'duotone', paradas: [c.tinta, c.fundo], grao: 0, difusao: 0 };
-}
-/** Publicação no sistema v2? */
-export const ehV2 = (p) => p?.sistema === SISTEMA;
-/** Card novo (campos vazios: os textos de exemplo aparecem só como sugestão no editor). */
-export const cardV2 = (id, modelo = 'u03', variante = 'A') => ({ id, modelo, variante, campos: {}, imgs: {} });
-/** Nome dos arquivos: título + código da publicação (Vestiários VRV 003). */
-export function nomeV2(p) {
-  const base = [p?.titulo, p?.globais?.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ');
-  return base.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'Publicação';
+  return { paradas: [c.tinta, c.fundo] };
 }
 /** O card tem diagrama? (a imagem precisa do tratamento de duas cores) */
 export const temDiagrama = (card) => varianteDe(card).pecas.some((p) => p.diagrama);
@@ -169,14 +243,17 @@ const pad3 = (n) => String(n).padStart(3, '0');
 const SETA = '<svg class="c2-seta" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><path d="M0 5h14.5M10.5 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 
 /** Cabeçalho: mão (Estúdio 02) + ODISSE / NÚCLEO / ARTEFATO / TÍTULO / CÓDIGO / P001 — 008 →
- *  No último card a seta gira 180°. */
+ *  No último card a seta gira 180°. Nos pins não há contagem. */
 function cabecalho(pub, indice, total) {
   const g = pub?.globais || {};
   const nuc = NUCLEOS[pub?.nucleo]?.nome || '';
-  const partes = ['Odisse', nuc, g.artefato, pub?.titulo ?? g.titulo, g.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc);
-  const ultimo = indice === total - 1;
-  const conta = `<b>P${pad3(indice + 1)} — ${pad3(total)}${SETA.replace('c2-seta', ultimo ? 'c2-seta volta' : 'c2-seta')}</b>`;
-  return `<div class="c2-cab">${mark('mao', 30)}<div class="c2-ident">${partes.join(' / ')} / ${conta}</div></div>`;
+  const partes = ['Odisse', nuc, g.artefato, pub?.titulo, g.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc);
+  let txt = partes.join(' / ');
+  if (!ehPin(pub)) {
+    const seta = SETA.replace('c2-seta', indice === total - 1 ? 'c2-seta volta' : 'c2-seta');
+    txt += ` / <b>P${pad3(indice + 1)} — ${pad3(total)}${seta}</b>`;
+  }
+  return `<div class="c2-cab">${mao(30)}<div class="c2-ident">${txt}</div></div>`;
 }
 
 function imagem(p, chave, card, opc) {
@@ -190,7 +267,7 @@ function imagem(p, chave, card, opc) {
     return `<div ${base}><img src="${src}" alt="" draggable="false" style="object-position:${ox}% ${oy}%;transform-origin:${ox}% ${oy}%;transform:scale(${z})">${pontos}</div>`;
   }
   if (opc.modo === 'exportar' && p.diagrama) return '';
-  const rot = opc.modo === 'editar' ? `<span class="c2-vazio">+ Imagem</span>` : '';
+  const rot = opc.modo === 'editar' ? '<span class="c2-vazio">+ Imagem</span>' : '';
   return `<div ${base} data-vazio="1">${rot}${pontos}</div>`;
 }
 
@@ -207,8 +284,8 @@ function texto(p, chave, card, opc) {
 }
 
 /**
- * Card v2 inteiro (o elemento .card2).
- * opc: { card, indice, total, pub, modo: 'editar' | 'exportar' | 'miniatura' | 'catalogo', fonteImagem, exemplo }
+ * Card inteiro (o elemento .card2).
+ * opc: { card, indice, total, pub, modo: 'editar' | 'exportar' | 'miniatura' | 'catalogo', fonteImagem, exemplo, cor }
  */
 export function renderCardV2(opc) {
   const { card, indice = 0, total = 1, pub } = opc;
@@ -216,13 +293,30 @@ export function renderCardV2(opc) {
   const ks = chaves(v.pecas);
   const pecas = v.pecas.map((p, n) => (p.k === 'i' ? imagem(p, ks[n], card, opc) : texto(p, ks[n], card, opc))).join('');
   const cab = v.semCab ? '' : cabecalho(pub, indice, total);
-  return `<div class="card2${opc.modo === 'editar' ? ' editar' : ''}" data-cor="${corDe(card, pub)}">${pecas}${cab}</div>`;
+  const cls = ['card2', ehPin(pub) ? 'pin' : '', opc.modo === 'editar' ? 'editar' : ''].filter(Boolean).join(' ');
+  return `<div class="${cls}" data-cor="${opc.cor || corDe(card, pub)}">${pecas}${cab}</div>`;
 }
 
 /** Editor: marca as caixas de texto cujo conteúdo passa da altura da caixa (o corpo não se ajusta sozinho). */
 export function conferirTextos(raiz) {
-  raiz.querySelectorAll('.card2 .c2-txt').forEach((el) => {
+  raiz?.querySelectorAll('.card2 .c2-txt').forEach((el) => {
     const miolo = el.firstElementChild;
     el.classList.toggle('estoura', !!miolo && miolo.scrollHeight > el.clientHeight + 1);
   });
+}
+
+/** Esquema da variante: imagens cheias, textos em linhas (o card reduzido). */
+export function esquemaV2(v, alt = 1440) {
+  const pecas = v.pecas.map((p) => {
+    if (p.k === 'i') return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" class="e-img"/>`;
+    const h = p.k === 't' ? 64 : 30, passo = p.k === 't' ? 100 : 56;
+    const n = Math.max(1, Math.min(p.k === 't' ? 2 : 3, Math.floor(p.h / passo)));
+    const y0 = p.base ? p.y + p.h - n * passo : p.meio ? p.y + (p.h - n * passo) / 2 : p.y;
+    return Array.from({ length: n }, (_, j) => {
+      const w = p.w * (j === n - 1 ? 0.6 : 1);
+      const x = p.centro ? p.x + (p.w - w) / 2 : p.x;
+      return `<rect x="${x}" y="${y0 + j * passo}" width="${w}" height="${h}" rx="6" class="e-txt"/>`;
+    }).join('');
+  }).join('');
+  return `<svg viewBox="0 0 1080 ${alt}" aria-hidden="true">${v.semCab ? '' : '<rect x="20" y="22" width="40" height="26" rx="4" class="e-txt"/>'}${pecas}</svg>`;
 }

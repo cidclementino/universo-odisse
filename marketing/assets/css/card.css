@@ -1,175 +1,82 @@
-/* Card 3:4 — 1080 × 1440 px. Valores do Manual do sistema Odisse (seções 03–05). */
+/* Card — post 1080 × 1440 e pin 1080 × 1620 (exportado em 1000 × 1500). Figma "publicações - padrão".
+   Margem 20 · cabeçalho em y 20 (30 px) · conteúdo a partir de y 70.
+   As combinações de cor (--fundo, --tinta) e os estilos de texto (família, peso, corpo, entrelinha, tracking)
+   vêm de universais.js (aplicarPadroes → <style id="padroes-cards">), editáveis na página Padrões. */
 
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-display: block;
-  font-weight: 100 900;
-  src: url('../fonts/inter-latin-opsz-normal.woff2') format('woff2-variations');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-display: block;
-  font-weight: 100 900;
-  src: url('../fonts/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
+@font-face { font-family: 'Coda'; font-style: normal; font-weight: 800; font-display: block;
+  src: url('../fonts/coda-latin-800-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Coda'; font-style: normal; font-weight: 800; font-display: block;
+  src: url('../fonts/coda-latin-ext-800-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/public-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/public-sans-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 700; font-display: block;
+  src: url('../fonts/public-sans-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 700; font-display: block;
+  src: url('../fonts/public-sans-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
-.card {
+.card2 {
   position: relative;
-  width: 1080px;
-  height: 1440px;
+  width: 1080px; height: 1440px;
   overflow: hidden;
-  isolation: isolate; /* a mesclagem do véu fica dentro do card */
-  background: #FAFAF7;
-  color: #3F4B57;
-  font-family: 'Inter', sans-serif;
-  font-optical-sizing: auto;
+  isolation: isolate;
+  --fundo: #FBF8F1; --tinta: #202020;
+  background: var(--fundo);
+  color: var(--tinta);
+  font-family: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: geometricPrecision;
-  font-feature-settings: 'ss01' 0, 'cv11' 1;
 }
-.card * { box-sizing: border-box; }
-/* Pin 2:3 — desenhado em 1080 × 1620 e exportado em 1000 × 1500 */
-.card.pin { height: 1620px; }
+.card2 * { box-sizing: border-box; }
+.card2.pin { height: 1620px; }
+.card2 > * { position: absolute; }
 
-.card .bloco,
-.card .slot,
-.card .cab,
-.card .selo,
-.card .fluxo,
-.card .legenda { position: absolute; }
-
-.card .bloco { pointer-events: none; }
-
-/* Imagens */
-.card .slot { overflow: hidden; }
-.card .slot img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  user-select: none;
+/* Cabeçalho: mão (selo Estúdio 02) + identificação, Pub_rótulo 18/21 */
+.card2 .c2-cab { left: 20px; top: 20px; width: 1040px; height: 30px; display: flex; align-items: center; z-index: 3; }
+.card2 .c2-cab .mark { flex: none; display: block; }
+.card2 .c2-ident {
+  margin-left: auto; white-space: nowrap; overflow: hidden;
+  display: flex; align-items: center; gap: .3em;
 }
-.card .slot.contain img { object-fit: contain; }
+.card2 .c2-ident b { font-weight: 700; display: inline-flex; align-items: center; gap: .3em; }
+.card2 .c2-seta { display: block; flex: none; }
+.card2 .c2-seta.volta { transform: rotate(180deg); }
 
-/* Carimbo do cabeçalho — caixa tripartida (núcleo · tema · contagem), estilo Rótulo.
-   Centrada na linha dos pontos. As laterais têm a largura do texto mais o respiro; o tema ocupa
-   o resto, à esquerda. Cor e fundo do carimbo inteiro (sem partição): colorirPontos. */
-.card .carimbo {
-  position: absolute; z-index: 3;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  white-space: nowrap;
-}
-/* encostado no topo, de lado a lado: só o filete de baixo e o que separa o tema da contagem */
-.card .carimbo .cel {
-  display: flex; align-items: center; min-width: 0;
-  padding: 0 var(--e-proximo);
-  border: 0 solid currentColor; border-bottom-width: 1.5px;
-  overflow: hidden;
-}
-.card .carimbo .cel.meio { justify-content: flex-start; text-align: left; padding-left: var(--e-margem); border-right-width: 1.5px; }
-.card .carimbo .cel.dir { justify-content: flex-end; gap: var(--e-proximo); padding-right: var(--e-margem); }
-.card .carimbo .seta { display: block; flex: none; }
+/* Imagens: pontos de 10 px a 20 px dos cantos, na cor do fundo */
+.card2 .c2-img { overflow: hidden; background: #D9D9D9; z-index: 1; }
+.card2 .c2-img img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.card2 .c2-img.contain { background: transparent; }
+.card2 .c2-img.contain img { object-fit: contain; }
+.card2 .c2-p { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--fundo); z-index: 2; pointer-events: none; }
+.card2 .c2-p.a { left: 20px; top: 20px; } .card2 .c2-p.b { right: 20px; top: 20px; }
+.card2 .c2-p.c { left: 20px; bottom: 20px; } .card2 .c2-p.d { right: 20px; bottom: 20px; }
 
-/* Pontos — 2 de cada lado: dentro do carimbo e na altura do selo (cor calculada em colorirPontos) */
-.card .ponto { position: absolute; border-radius: 50%; z-index: 4; pointer-events: none; background: #3F4B57; }
-
-/* Linha de contexto da capa: uma linha só */
-/* linha de contexto das capas: até 5 linhas, na largura inteira do bloco */
-.card .linha:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
-
-/* Linha de contexto vazia não ocupa espaço (no editor, só o aviso aparece por cima) */
-.card .linha:empty { height: 0; margin-top: 0 !important; overflow: visible; }
-.card .t-capa + .linha:empty::before { display: block; padding-top: var(--e-proximo); }
-
-/* Legenda no topo: à direita, logo abaixo do carimbo */
-.card .legenda-topo { position: absolute; z-index: 3; text-align: right; max-width: 460px; display: flex; flex-direction: column; align-items: flex-end; }
-
-/* Selo — rodapé central, faixa y 1340–1408 */
-.card .selo { left: 0; right: 0; display: flex; justify-content: center; z-index: 3; }
-.card .mark { display: block; }
-
-/* Blocos de texto em fluxo */
-.card .fluxo { display: flex; flex-direction: column; z-index: 2; pointer-events: none; }
-.card .fluxo > * { pointer-events: auto; }
-.card .fluxo.fim { justify-content: flex-end; }
-/* Texto desligado não deixa espaço: o primeiro elemento do bloco não carrega o respiro de quem saiu */
-.card .fluxo > [data-txt]:first-child,
-.card .fluxo.fim > :first-child { margin-top: 0 !important; }
-.card .fluxo.meio { justify-content: center; }
-
-/* Tipografia — uma família, contraste extremo. Corpo, peso, entrelinha e tracking
-   vêm de padroes.js (TEXTO), gerados em <style id="padroes-css">. */
-.card .t-citacao b, .card .t-texto b, .card .t-legenda b { font-weight: 700; }
-.card .t-capa, .card .t-titulo, .card .t-chamada, .card .t-texto, .card .t-legenda, .card .t-citacao, .card .t-rotulo {
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-.card .carimbo .cab-txt { display: inline; }
-.card .ficha-linha.empilhada { grid-template-columns: 1fr; gap: var(--e-justo); }
-.card .ficha.distribuir .ficha-linha { padding: var(--e-filete) 0 var(--e-bloco); }
-.card .ficha-r { padding-right: 20px; }
-
-/* Assinatura de capa */
-.card .assinatura {
-  display: flex; align-items: center; gap: var(--e-proximo);
-}
-
-/* Ficha — rótulo na coluna 1, valor na coluna 5 */
-.card .ficha { border-top: 1.5px solid; }
-.card .ficha-linha {
-  display: grid;
-  grid-template-columns: 330.67px 1fr;
-  align-items: baseline;
-  padding: var(--e-filete) 0;
-  border-bottom: 1.5px solid;
-}
-
-/* Legenda de imagem — pé, à esquerda */
-.card .legenda {
-  left: var(--e-margem); bottom: 34px; width: 380px; z-index: 3;
-  display: flex; flex-direction: column; gap: var(--e-justo);
-}
-
-.card .contatos { display: flex; flex-direction: column; }
-.card .lockup { display: flex; align-items: center; gap: var(--e-proximo); }
+/* Textos: caixas fixas, sem ajuste de corpo */
+.card2 .c2-txt { display: flex; flex-direction: column; z-index: 2; white-space: pre-wrap; overflow-wrap: break-word; }
+.card2 .c2-txt > div { min-height: 1em; }
+.card2 .c2-txt.base { justify-content: flex-end; }
+.card2 .c2-txt.meio { justify-content: center; }
+.card2 .c2-txt.centro { text-align: center; }
+.card2 .c2-txt p { margin: 0; }
+.card2 .c2-corpo p + p { margin-top: 20px; }
+.card2 .c2-txt b { font-weight: 700; }
 
 /* ---- Somente no editor ------------------------------------------------ */
-.card.editar [contenteditable] { outline: none; cursor: text; border-radius: 2px; }
-.card.editar [contenteditable]:empty::before {
-  content: attr(data-ph);
-  opacity: .42;
+.card2.editar [contenteditable] { outline: none; cursor: text; }
+.card2.editar [contenteditable]:empty::before { content: attr(data-ph); opacity: .42; }
+.card2.editar .c2-txt:hover { box-shadow: 0 0 0 2px rgba(127, 140, 152, .35); }
+.card2.editar .c2-txt:focus-within { box-shadow: 0 0 0 3px rgba(60, 130, 220, .75); }
+.card2.editar .c2-txt.estoura { box-shadow: 0 0 0 3px rgba(214, 64, 48, .85); }
+.card2.editar .c2-img { cursor: grab; }
+.card2.editar .c2-img[data-vazio] { cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.card2 .c2-vazio {
+  font: 600 26px/1 'Public Sans', sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  color: #202020; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;
 }
-.card.editar [contenteditable]:hover { box-shadow: 0 0 0 2px rgba(127, 140, 152, .35); }
-.card.editar [contenteditable]:focus { box-shadow: 0 0 0 3px rgba(60, 130, 220, .75); }
-.card.editar [data-global] { cursor: pointer; }
-.card.editar [data-global]:hover { box-shadow: 0 0 0 2px rgba(187, 130, 72, .55); }
-.card.editar .slot { cursor: grab; }
-.card.editar .slot:active { cursor: grabbing; }
-.card .slot[data-vazio] {
-  cursor: pointer;
-  background-color: #E6E8EB;
-  background-image: repeating-linear-gradient(-45deg, rgba(63,75,87,.07) 0 2px, transparent 2px 22px);
-  display: flex; align-items: center; justify-content: center;
-}
-.card .slot-vazio {
-  font: 600 26px/1 'Inter', sans-serif;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: #3F4B57;
-  background: rgba(250,250,247,.9);
-  padding: 18px 26px;
-  border-radius: 999px;
-}
-.card .slot-vazio b { font-size: 34px; margin-right: 6px; }
-.card .slot.alvo { box-shadow: inset 0 0 0 6px rgba(60,130,220,.9); }
-.card .fluxo.meio { justify-content: center; }
-
-/* Peças editoriais e de trabalho (O-15 a O-19) */
-.card .folha-solta { position: absolute; box-shadow: 0 2px 0 rgba(0,0,0,.12), 0 24px 48px rgba(0,0,0,.28); }
-.card .duo { position: absolute; pointer-events: none; }
-.card .caixa-alta { text-transform: uppercase; letter-spacing: .02em; font-weight: 500; }

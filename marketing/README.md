@@ -16,52 +16,38 @@ aquele repo guarda a **API** (Worker + KV), descrita no README dele.
 
 ## Publicações (`#/publicacoes/posts`, `#/publicacoes/pins`)
 
-Nas peças da `base/v2`. Abas Posts 3:4 · Pins 2:3 → Cabeçalho → os **cartões de núcleo** para criar (um clique
-cria e abre o editor) → Seção **Arquivo**: busca, Segmentados de núcleo, Ativas/Arquivadas, ordem (últimas
-salvas ou criadas) e vista (Grade ou Lista, lembradas neste navegador).
+Nas peças da `base/v2`. Abas Posts 3:4 · Pins 2:3 → Cabeçalho → **um** cartão de criar (o núcleo se escolhe no editor)
+→ Seção **Arquivo**: busca, Segmentados de núcleo, Ativas/Arquivadas, ordem e vista (Grade ou Lista).
 
-- **Cada publicação** mostra a capa, o núcleo, os cards (ou pins), a **situação no pool** (fora do pool, no pool
-  para agendar, agendada, publicada; nos pins, quantos estão no pool), as datas automáticas (**criada**, **último
-  salvamento** e **envio ao pool**) e a ação do momento: **Enviar ao pool** (ou "Enviar N ao pool", os pins que
-  faltam), **Abrir no calendário** (`#/calendario/item/<id>`, que abre o item na semana dele) ou **Restaurar**. O
-  menu ⋯ tem Abrir no editor, Duplicar, Baixar (.zip) e **Arquivar** (nada se apaga; volta por Arquivadas).
-- **Situação no pool:** sai dos itens do pool com `pub` igual ao id da publicação (`situacaoNoPool` em app.js).
-  Clicar na situação abre a Gaveta com o que está no pool, em que dia, e as datas.
-- **Alterada depois do envio** (salva depois de `enviadoEm`, com algo ainda não publicado): o pool é atualizado
-  sozinho. No editor, depois de cada salvamento na nuvem; no arquivo, ao abrir a página (o que foi salvo noutra
-  hora ou noutro computador). O reenvio automático só atualiza o que já está no pool (pins novos entram pelo
-  Enviar ao pool) e nunca mexe no que já foi publicado; mantém dia, encaixe e origem.
-- **Segundo plano:** enviar, reenviar e baixar do arquivo rodam uma publicação de cada vez; o cartão mostra o
-  andamento. O gerador de arquivos (`#exportador`) é um só, usado uma vez de cada vez (`naVez`), pelo editor e
-  pelo arquivo. As funções de exportação recebem a publicação (`p`, padrão a aberta).
+- **Cada publicação** mostra a capa, o nome (título + código da publicação), o núcleo, os cards, a **situação no
+  pool**, as datas automáticas e a ação do momento (**Enviar ao pool**, **Abrir no calendário** ou **Restaurar**). O
+  menu ⋯ tem Abrir no editor, Duplicar, Baixar (.zip) e **Arquivar**.
+- **Sistema anterior:** as publicações feitas antes dos universais (sem `sistema: 2`) são arquivadas sozinhas, uma vez
+  (`arquivarAntigas`, ao abrir o arquivo), e ficam como **registro**: capa, nome, datas e métricas, sem abrir no editor.
+- **Alterada depois do envio:** o pool é atualizado sozinho (editor e arquivo), sem mexer no que já foi publicado.
+- **Segundo plano:** enviar, reenviar e baixar rodam uma publicação de cada vez, pelo mesmo `#exportador`.
 
 ## Editor (`#/p/<id>[/<card>]`)
 
-- **Barra:** à esquerda, voltar ao formato e Salvo às…; no centro, núcleo e nome; à direita, Salvar · **Exportar
-  card** (o card em destaque, JPG) · **Exportar tudo** (carrossel ou lote, .zip) · **Enviar ao pool** (só quando
-  falta algo no pool).
-- **Dados da publicação:** nome e rótulo do cabeçalho (pins: projeto, link padrão, créditos, origem). Não há
-  campo de data: embaixo ficam, só para leitura, a **situação no pool** (abre a Gaveta) e as datas automáticas
-  (criada, salva, enviada).
-- **Código dos arquivos** (`AAMMDD-NNN-sigla`): a data é a de **criação**. Publicações antigas guardam a data
-  escolhida à mão (`globais.dataPublicacao`) e continuam com ela, para os nomes e os links já enviados não mudarem.
-- **Palco:** em cima, posição e modelo, guias (Diagonais, Terços, 1080×1080) e a vista 3 · Todos. Duplicar e
-  excluir são ícones no canto de cima do card em destaque. De cada lado dele, uma caixa compacta com **+** (card
-  novo antes ou depois) e a **seta de mover** para aquele lado. Embaixo, os números dos cards. As setas das pontas
-  e as do teclado trocam de card (não é alteração da publicação).
-- **Imagens do card:** miniatura, nome e tamanho, ícones de trocar e remover; zoom e posição com a barra e o
-  valor numa caixa (a unidade dentro dela).
+- **Barra:** voltar, Salvo às…, núcleo e título, Salvar · Exportar card · Exportar tudo · Enviar ao pool.
+- **Dados da publicação:** núcleo (lista), título, código do artefato, código da publicação; nos pins, também link de
+  destino, créditos e origem. Embaixo, a situação no pool, as datas e o nome dos arquivos.
+- **Dados do card:** Personalização (variante do universal, em esquemas, e a combinação de cor — só aqui), Imagens
+  (trocar, remover, zoom e posição) e, nos pins, os campos do Pinterest.
+- **Coluna da direita:** os universais do formato, um de cada, sempre na combinação padrão.
+- **Cards** (`universais.js`): posts U-01…U-11 (1080 × 1440) e pins P-01…P-04 (1080 × 1620, exportados em 1000 ×
+  1500). Posições fixas, margem 20, cabeçalho `ODISSE / NÚCLEO / ARTEFATO / TÍTULO / CÓDIGO / P001 — 008 →` (a seta
+  gira no último card; os pins não têm contagem), pontos na cor do fundo. As caixas de texto não ajustam o corpo: a
+  que estoura fica marcada em vermelho. O Diagrama (U-07) sai em duas cores da combinação, em pixels (`imaging.js`).
+- **Arquivos:** `Título 003 - 01.jpg` por card (pin em inglês: `… - 02 EN.jpg`) e `Título 003.zip`; JPG 0,86.
 - **Salvamento:** rascunho contínuo neste navegador (IndexedDB); nuvem ao criar, no Salvar (Ctrl+S), ao exportar,
   ao sair do editor e a cada 20 minutos se houver alteração.
-- **Personalização:** cada opção com o rótulo acima do seletor (6 px) e 16 px até a seguinte.
-- Exportação sempre em JPG 0,86: post 1080 × 1440; pin 1000 × 1500 (desenhado em 1080 × 1620).
 
 ### Pins 2:3 (Pinterest)
 
-Segue `odisse-estrategia-pinterest.pdf`. Cada publicação de pins é um projeto (peça ou texto), com 8 a 15 pins;
-começa com 1 e os outros entram pelo +, herdando a composição do pin ativo. Modelo universal P-01 (Imagem plena ·
-Foto sobre painel · Título + imagem). Campos do Pinterest por pin (idioma, título, descrição, alt, pasta, link,
-tipo; **+ Versão em inglês** ligada por `pin.par`). UTMs: `utm_source=pinterest`, `utm_medium=social`,
+Segue `odisse-estrategia-pinterest.pdf`. Cada publicação de pins é um projeto (peça ou texto); o + acrescenta um pin
+(P-02 A) com a pasta, o link e o tipo do pin ativo. Campos do Pinterest por pin (idioma, título, descrição, alt, pasta,
+link, tipo; **+ Versão em inglês** ligada por `pin.par`). UTMs: `utm_source=pinterest`, `utm_medium=social`,
 `utm_campaign=<sigla>-<projeto>`, `utm_content=<AAMMDD-NNN-sigla>[-en]`, `utm_term=<pasta>`. Lote em `.zip` com o
 `textos.txt`. As **pastas do perfil** ficam em Estratégia › Plataformas › Pinterest (`cfg:pin-pastas`).
 
@@ -74,21 +60,11 @@ grupo).
 
 ## Padrões (`#/padroes`)
 
-Nas peças da `base/v2`, sem barra de números. Abas Modelos · Estilos de texto · Espaçamentos · Véu e carimbo
-(`#/padroes`, `/texto`, `/espaco`, `/veu`).
-
-- **Modelos:** cada modelo uma vez (universais, o pin e os específicos do núcleo escolhido), desenhado com os
-  módulos reais. **Ver como** troca o núcleo; Formato, Texto de teste (Curto · Exemplo · Longo) e Imagens (fotos
-  geradas ou vazias). A **bancada** do modelo escolhido: nome editável, um núcleo ou os quatro lado a lado, guias,
-  **Conferência** nos quatro núcleos (bloco que não cabe, texto abaixo de y 1260, palavra maior que a coluna, linhas
-  da ficha que saíram), Personalização e Textos como variáveis de teste e **Tornar padrão**.
-- **Estilos de texto:** corpo, peso, entrelinha e tracking editáveis; cada mudança refaz a conferência.
-- **Espaçamentos:** só leitura (montam o grid dos modelos; mudam no código).
-- **Véu e carimbo:** fator de cada nível, véu e carimbo dos cards novos, prévia no O-08. A cor do véu vem da Marca.
-- **Gravação** (`padroes-cards.js`): só a diferença para o código, em `cfg:padroes-cards` (nuvem) e
-  `meta/padroes-cards` (IndexedDB). As edições ficam num rascunho até **Salvar padrões**; fora da página vale o
-  gravado. Nomes, fatores do véu e estilos de texto valem na hora para todos os cards; padrões de opção e de texto,
-  véu e carimbo entram só nos **cards novos** (`padraoInicial`, no `novoCard` e ao trocar de modelo).
+Nas peças da `base/v2`. **Combinações de cor** (6: nome, fundo e texto, com contraste e RGB), **Estilos de texto**
+(Pub_título_001, Pub_título_002, Pub_corpo, Pub_rótulo: família, peso, corpo, entrelinha, tracking e caixa) e o
+catálogo dos **Universais** (posts e pins, em qualquer combinação). As edições aparecem na hora, só nesta página, até
+**Salvar padrões** (`padroes.js` → `cfg:padroes-cards`, versão 2, só a diferença para a fábrica de `universais.js`);
+saindo sem salvar, volta o gravado. Gravados, valem para todos os cards, inclusive os que já existem.
 
 ## Métricas (`#/metricas`)
 
@@ -100,16 +76,17 @@ escolhida à mão. Arquivos em `assets/js/pagina-metricas.js` e `assets/js/metri
 
 ```
 index.html                    vistas (início, editor, padrões, calendário, estratégia, métricas)
-assets/css/card.css           o card (grid, tipografia, elementos fixos)
-assets/css/app.css            interface: editor (classes antigas) e as peças mk- das páginas da v2
+assets/css/card.css           o card (fontes Coda e Public Sans, cabeçalho, imagens, pontos, textos)
+assets/css/app.css            interface: editor e as peças mk- das páginas da v2
+assets/fonts/                 Coda 800 e Public Sans 400/700 (OFL), hospedadas para a exportação
 assets/js/app.js              rotas, Publicações (arquivo), editor, exportação, envio ao pool
-assets/js/templates.js        modelos de card (3:4 e pin), carimbo, textos, preenchimento
+assets/js/universais.js       universais (posts e pins), combinações, estilos de texto, desenho do card
+assets/js/padroes.js · pagina-padroes.js   padrões editados (nuvem) e a página Padrões
 assets/js/pinterest.js        pins: pastas, campos, UTMs, textos.txt
 assets/js/pool.js             pool de mídias: itens, repetição, distribuição
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
-assets/js/padroes.js · padroes-cards.js · pagina-padroes.js   estilos, espaçamentos, padrões editados e a página Padrões
-assets/js/nucleos.js · marca.js · marks.js · imaging.js   núcleos, Marca, selos, tratamento de imagem
+assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho, leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
 vendor/                       html-to-image e JSZip

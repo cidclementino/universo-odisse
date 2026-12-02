@@ -1,5 +1,4 @@
-// Leitura de imagens e tratamentos de cada núcleo (manual, seção 08).
-// O tratamento é aplicado em pixels, para que a exportação em PNG saia idêntica à tela.
+// Leitura de imagens e o tratamento em duas cores do Diagrama.
 
 const MAX_LADO = 2400;
 
@@ -35,7 +34,7 @@ export async function lerArquivo(file) {
   }
 }
 
-/** Gera uma rampa de 256 cores a partir das paradas do duotone. */
+/** Rampa de 256 cores entre as paradas (da mais escura à mais clara). */
 function rampa(paradas) {
   const cores = paradas.map(hexRgb);
   const lut = new Uint8ClampedArray(256 * 3);
@@ -50,37 +49,31 @@ function rampa(paradas) {
 
 const cache = new Map();
 
-/** Aplica o tratamento do núcleo. Resultado em cache por (imagem, tratamento). */
-export async function tratar(src, tratamento) {
-  if (!src || !tratamento || tratamento.tipo === 'nenhum') return src;
-  const chave = src.length + ':' + src.slice(-64) + JSON.stringify(tratamento);
+/** Duas cores (ou mais) aplicadas pela luminância: { paradas: [escuro, claro] }. Em pixels, para a exportação
+ *  sair igual à tela. Resultado em cache por (imagem, paradas). Usado no Diagrama (U-07). */
+export async function tratar(src, { paradas } = {}) {
+  if (!src || !paradas?.length) return src;
+  const chave = src.length + ':' + src.slice(-64) + paradas.join(',');
   if (cache.has(chave)) return cache.get(chave);
-
   const img = await carregar(src);
   const w = img.naturalWidth, h = img.naturalHeight;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  if (tratamento.difusao) ctx.filter = `blur(${(tratamento.difusao * Math.max(w, h)) / 1440}px)`;
+  ctx.fillStyle = '#FFFFFF'; // PNG transparente: o vazio conta como claro (vira o fundo)
+  ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0);
-  ctx.filter = 'none';
-
   const dados = ctx.getImageData(0, 0, w, h);
   const p = dados.data;
-  const lut = rampa(tratamento.paradas);
-  const grao = (tratamento.grao || 0) * 255;
-  // contraste leve antes do mapeamento, como nos posts de referência
+  const lut = rampa(paradas);
   for (let i = 0; i < p.length; i += 4) {
-    let l = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
-    l = (l - 128) * 1.12 + 128;
-    if (grao) l += (Math.random() - 0.5) * grao;
-    l = l < 0 ? 0 : l > 255 ? 255 : l | 0;
+    const l = Math.round(0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]);
     p[i] = lut[l * 3];
     p[i + 1] = lut[l * 3 + 1];
     p[i + 2] = lut[l * 3 + 2];
   }
   ctx.putImageData(dados, 0, 0);
-  const out = c.toDataURL('image/jpeg', 0.9);
+  const out = c.toDataURL('image/png');
   cache.set(chave, out);
   return out;
 }

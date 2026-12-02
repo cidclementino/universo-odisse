@@ -5,7 +5,6 @@ import { REDES, resumo, agrupar, engaj, ganhoSeguidores, somaDias, mediaDias, va
 import { esc, n, nc, pct, dec, dataCurta, sinal, linha, barras, divisao, mapaCalor } from './graficos.js';
 import { resumoOdissePublico } from './leituras.js';
 import { NUCLEOS, ORDEM_NUCLEOS } from '../nucleos.js';
-import { modelosDo } from '../templates.js';
 import { UNIV_POR_ID } from '../universais.js';
 
 const info = (t) => `<span class="info" tabindex="0" data-info="${esc(t)}">i</span>`;
@@ -90,11 +89,9 @@ const AGRUPAR = [
   ['modelo', 'Modelo de capa'], ['dia', 'Dia da semana'], ['faixa', 'Horário'],
 ];
 
+/** Universal da capa (U-01 Capa); modelos do sistema anterior aparecem pelo id guardado. */
 function codigoModelo(nucleo, modeloId) {
-  if (UNIV_POR_ID[modeloId]) return `${UNIV_POR_ID[modeloId].cod} ${UNIV_POR_ID[modeloId].nome}`; // cards v2
-  const lista = modelosDo(nucleo);
-  const i = lista.findIndex((m) => m.id === modeloId);
-  return i < 0 ? null : `${NUCLEOS[nucleo].sigla.toUpperCase()}-${String(i + 1).padStart(2, '0')} ${lista[i].nome}`;
+  return UNIV_POR_ID[modeloId] ? `${UNIV_POR_ID[modeloId].cod} ${UNIV_POR_ID[modeloId].nome}` : null;
 }
 
 const chaveGrupo = {

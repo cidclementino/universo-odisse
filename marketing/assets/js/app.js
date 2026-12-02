@@ -4,26 +4,21 @@
 // Gerar arquivos (exportar, enviar ao pool) funciona com qualquer publicação, aberta ou não: as funções recebem
 // a publicação (`p`, padrão a aberta) e passam uma de cada vez pelo #exportador.
 
-import { NUCLEOS, ORDEM_NUCLEOS, padroesDoNucleo, COR, tintaSobre } from './nucleos.js';
-import {
-  modelosDo, modeloDe, codigoDe, slotsDe, migrarCard, opcoesDe, opcoesDoModelo, SEQUENCIAS, SEQUENCIA_PIN, GRUPOS, grupoDe, renderCard, exemploDe, ajustarLayout, ajustar, crescer, refluir, textosDe, estruturaDe, opcoesDoVeu, CHAVES_VEU, OP_VEU, LARG,
-} from './templates.js';
+import { NUCLEOS, ORDEM_NUCLEOS } from './nucleos.js';
 import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
 import { renderEstrategia } from './pagina-estrategia.js';
-import { mark } from './marks.js';
+import { mao } from './marks.js';
 import { lerArquivo, tratar } from './imaging.js';
 import * as local from './store.js';
 import * as nuvem from './nuvem.js';
-import { instalarPadroes, MACROS, TEXTO_POR_CLASSE, FORMATO_POR_ID } from './padroes.js';
-import { carregarMarca } from './marca.js';
+import { carregarPadroes, atualizarDaNuvem as padroesDaNuvem } from './padroes.js';
 import { renderPadroes } from './pagina-padroes.js';
-import { carregarLocal as carregarPadroesCards, atualizarDaNuvem as padroesCardsDaNuvem, padraoInicial } from './padroes-cards.js';
 import { renderMetricas } from './pagina-metricas.js';
 import {
-  ehV2, SISTEMA, COMBINACOES, UNIVERSAIS, UNIV_POR_ID, SEQUENCIA as SEQUENCIA_V2, cardV2, universalDe, varianteDe, codigoV2, corDe,
-  slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2,
+  ehV2, SISTEMA, FORMATOS, COMBINACOES, TEXTOS, universaisDo, SEQUENCIA, CARD_NOVO, cardV2, universalDe, varianteDe, codigoV2,
+  corDe, slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2, esquemaV2,
 } from './universais.js';
 import { abas, cabecalho, segmentado, secao, bandeja, lista, etiqueta, quando, acao, link, icone, medidor, gaveta } from '/base/v2/componentes.js';
 
@@ -31,7 +26,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VERSAO = 4; // 4: modelos universais (O-01…O-11) com opções por card
+const VERSAO = 5; // 5: só o sistema v2 (universais); as publicações anteriores ficam arquivadas, como registro
+const LARG = 1080;
 /** Ícone (i): o texto de ajuda aparece ao pousar o mouse. */
 const info = (txt) => (txt ? ` <span class="info" tabindex="0" data-info="${esc(txt)}">i</span>` : '');
 
@@ -83,10 +79,7 @@ const cardAtivo = () => pub?.cards[pub.ativo];
 // Formatos: '3x4' (posts do Instagram, padrão das publicações antigas) e 'pin' (Pinterest).
 const formatoDe = (p) => p?.formato || '3x4';
 const ehPin = (p = pub) => formatoDe(p) === 'pin';
-const altDe = (p = pub) => FORMATO_POR_ID[formatoDe(p)].canvas[1];
-const classeCard = (p = pub) => (ehPin(p) ? 'card pin' : 'card');
-/** Publicação aberta (ou p) no sistema v2 (universais U-01…U-11). */
-const v2 = (p = pub) => ehV2(p);
+const altDe = (p = pub) => FORMATOS[formatoDe(p)].canvas[1];
 /** Subpáginas de Publicações: [rota, formato, nome]. */
 const SUBPAGINAS = [['posts', '3x4', 'Posts 3:4'], ['pins', 'pin', 'Pins 2:3']];
 const rotaDoFormato = (f) => SUBPAGINAS.find((x) => x[1] === f)?.[0] || 'posts';
@@ -94,53 +87,36 @@ let formatoInicio = prefs.get('formatoInicio', '3x4');
 /** As informações padrão lembradas por núcleo são separadas por formato. */
 const chaveGlobais = (nucleoId, formato) => (formato === 'pin' ? 'globais-pin:' : 'globais:') + nucleoId;
 
-function novoCard(modelo, nucleoId, formato = '3x4') {
-  const c = { id: uid('c'), modelo, campos: exemploDe(nucleoId, modelo), imgs: {} };
-  // os padrões editados na página Padrões entram no card quando ele nasce (as publicações antigas não mudam)
-  const ini = padraoInicial(nucleoId, modelo);
-  if (Object.keys(ini.opcoes).length) c.opcoes = ini.opcoes;
-  if (Object.keys(ini.textos).length) c.textos = ini.textos;
-  if (formato === 'pin') c.pin = pinterest.pinVazio(nucleoId);
+/** Card novo: o universal pedido, na cor dada; o pin já nasce com os campos do Pinterest. */
+function novoCard(modelo, variante, cor, p) {
+  const c = cardV2(uid('c'), modelo, variante, cor);
+  if (ehPin(p)) c.pin = pinterest.pinVazio(p.nucleo);
   return c;
 }
 
-async function novaPublicacao(nucleoId, formato = '3x4') {
-  const ultimos = (await local.lerMeta(chaveGlobais(nucleoId, formato))) || {};
+/** Publicação nova (posts ou pins). O núcleo começa no Estúdio e se troca no editor. */
+async function novaPublicacao(formato = '3x4', nucleoId = 'estudio') {
   const agora = new Date().toISOString();
-  const globais = { ...padroesDoNucleo(nucleoId), ...ultimos };
-  delete globais.dataPublicacao; // o campo saiu: a data dos arquivos é a de criação
-  if (formato !== 'pin') {
-    // posts 3:4: sistema v2 (universais). O núcleo é só um nome no cabeçalho.
-    return {
-      id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, titulo: '', cor: 'cor1',
-      globais: { artefato: '', codigo: '' },
-      cards: SEQUENCIA_V2.map(([m, v]) => ({ ...cardV2(uid('c'), m, v), cor: 'cor1' })),
-      ativo: 0, criado: agora, atualizado: agora, capa: '',
-    };
-  }
-  if (formato === 'pin') {
-    // o link é de cada projeto; os créditos, lembrados do último projeto do núcleo
-    globais.link = '';
-    globais.projeto = ''; // cada publicação de pins é um projeto, peça ou texto novo
-    globais.creditos = ultimos.creditos ?? pinterest.CREDITOS[nucleoId].pt;
-    globais.creditosEn = ultimos.creditosEn ?? pinterest.CREDITOS[nucleoId].en;
-  }
-  return {
-    id: uid('p'),
-    versao: VERSAO,
-    formato,
-    nucleo: nucleoId,
-    titulo: '',
-    globais,
-    cards: (formato === 'pin' ? SEQUENCIA_PIN : SEQUENCIAS[nucleoId]).map((m) => novoCard(m, nucleoId, formato)),
-    ativo: 0,
-    criado: agora,
-    atualizado: agora,
-    capa: '',
+  const p = {
+    id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, titulo: '',
+    globais: { artefato: '', codigo: '' }, cards: [], ativo: 0, criado: agora, atualizado: agora, capa: '',
   };
+  if (formato === 'pin') {
+    // link de cada projeto; créditos lembrados do último projeto de pins do núcleo
+    const ultimos = (await local.lerMeta(chaveGlobais(nucleoId, formato))) || {};
+    Object.assign(p.globais, {
+      link: '', origem: ultimos.origem || 'acervo',
+      creditos: ultimos.creditos ?? pinterest.CREDITOS[nucleoId].pt,
+      creditosEn: ultimos.creditosEn ?? pinterest.CREDITOS[nucleoId].en,
+    });
+  }
+  p.cards = SEQUENCIA[formato].map(([m, v]) => novoCard(m, v, 'cor1', p));
+  return p;
 }
 
 const tituloDe = (p) => (ehV2(p) ? nomeV2(p) : p.titulo || p.globais?.projeto || 'Sem título');
+/** Nome do projeto para os links dos pins (utm_campaign). */
+const projetoDe = (p) => p.titulo || p.globais?.projeto || '';
 
 // ---------------------------------------------------------------------------
 // Salvamento
@@ -311,33 +287,16 @@ async function carregarImagens(p) {
 
 const tratadas = new Map();
 let timerReTrilho;
-/** Tratamento da imagem: v2 só no Diagrama (duas cores da combinação do card); v1, o do núcleo. */
-function tratamentoDe(card, p) {
-  if (ehV2(p)) return temDiagrama(card) ? tratamentoDiagrama(corDe(card, p)) : { tipo: 'nenhum' };
-  return NUCLEOS[p?.nucleo || 'estudio'].tratamento;
-}
-const chaveTrat = (card, p, ref) => (ehV2(p) ? `v2:${corDe(card, p)}:${ref}` : `${p.nucleo}:${ref}`);
+/** Só o Diagrama tem tratamento: a imagem em duas cores da combinação do card (null nos demais). */
+const tratamentoDe = (card, p) => (temDiagrama(card) ? tratamentoDiagrama(corDe(card, p)) : null);
+const chaveTrat = (trat, ref) => `${trat.paradas.join(',')}:${ref}`;
 function fonteImagem(card, slot, p = pub) {
   const im = card.imgs[slot];
   const src = im?.ref ? imagens.get(im.ref) : im?.src;
   if (!src) return null;
   const trat = tratamentoDe(card, p);
-  if (ehV2(p)) {
-    if (trat.tipo === 'nenhum') return src;
-    const k = chaveTrat(card, p, im.ref || card.id + slot);
-    if (typeof tratadas.get(k) === 'string') return tratadas.get(k);
-    if (!tratadas.has(k)) {
-      tratadas.set(k, null);
-      tratar(src, trat).then((out) => {
-        tratadas.set(k, out);
-        clearTimeout(timerReTrilho);
-        timerReTrilho = setTimeout(() => { if (pub && p === pub) { renderTrilho(); renderImagens(); } }, 30);
-      });
-    }
-    return src;
-  }
-  if (semTratamento(im, p) || trat.tipo === 'nenhum') return src;
-  const k = `${p.nucleo}:${im.ref || card.id + slot}`;
+  if (!trat) return src;
+  const k = chaveTrat(trat, im.ref || card.id + slot);
   if (typeof tratadas.get(k) === 'string') return tratadas.get(k);
   if (!tratadas.has(k)) {
     tratadas.set(k, null);
@@ -349,34 +308,16 @@ function fonteImagem(card, slot, p = pub) {
   }
   return src;
 }
-/** A imagem sai sem o tratamento do núcleo? Vale a escolha da própria imagem; senão, a da publicação. */
-function semTratamento(im, p = pub) {
-  return im.original ?? !!p?.globais?.semTratamento;
-}
 async function aguardarTratamentos(cards, p = pub) {
-  if (ehV2(p)) {
-    const tarefas = [];
-    for (const c of cards) {
-      const trat = tratamentoDe(c, p);
-      if (trat.tipo === 'nenhum') continue;
-      for (const im of Object.values(c.imgs || {})) {
-        const src = im?.ref ? imagens.get(im.ref) : null;
-        const k = chaveTrat(c, p, im?.ref);
-        if (src && typeof tratadas.get(k) !== 'string') tarefas.push(tratar(src, trat).then((o) => tratadas.set(k, o)));
-      }
-    }
-    await Promise.all(tarefas);
-    return;
-  }
-  const trat = NUCLEOS[p.nucleo].tratamento;
-  if (trat.tipo === 'nenhum') return;
   const tarefas = [];
-  for (const c of cards) for (const s of Object.keys(c.imgs)) {
-    const im = c.imgs[s];
-    const src = im?.ref ? imagens.get(im.ref) : null;
-    if (!src || semTratamento(im, p)) continue;
-    const k = `${p.nucleo}:${im.ref}`;
-    if (typeof tratadas.get(k) !== 'string') tarefas.push(tratar(src, trat).then((o) => tratadas.set(k, o)));
+  for (const c of cards) {
+    const trat = tratamentoDe(c, p);
+    if (!trat) continue;
+    for (const im of Object.values(c.imgs || {})) {
+      const src = im?.ref ? imagens.get(im.ref) : null;
+      const k = chaveTrat(trat, im?.ref);
+      if (src && typeof tratadas.get(k) !== 'string') tarefas.push(tratar(src, trat).then((o) => tratadas.set(k, o)));
+    }
   }
   await Promise.all(tarefas);
 }
@@ -489,22 +430,12 @@ function renderInicio() {
   const narq = doFormato.length - ativas.length;
   if (!narq) ui.arquivadas = false;
   const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : q === 1 ? 'publicação' : 'publicações');
-  const tileUnico = `<button type="button" class="tile tile-unico" data-criar="estudio" style="--painel:#FBF8F1;--tinta:#202020">
-      <span class="tile-selo">${mark('mao', 50)}</span>
-      <span class="tile-txt"><b>Nova publicação</b><small>Posts 3:4 · cards universais. O núcleo se escolhe no editor.</small></span>
+  const tiles = `<button type="button" class="tile tile-unico" data-criar="${fmt}">
+      <span class="tile-selo">${mao(50)}</span>
+      <span class="tile-txt"><b>${pins ? 'Novo projeto de pins' : 'Nova publicação'}</b><small>${pins ? 'Pins 2:3' : 'Posts 3:4'} · cards universais. O núcleo se escolhe no editor.</small></span>
       <span class="tile-mais">+ Criar</span>
       <span class="tile-qtd">${ativas.length} ${unid(ativas.length)}</span>
     </button>`;
-  const tiles = !pins ? tileUnico : ORDEM_NUCLEOS.map((id) => {
-    const n = NUCLEOS[id];
-    const qtd = ativas.filter((r) => r.nucleo === id).length;
-    return `<button type="button" class="tile" data-criar="${id}" style="--painel:${n.painel};--tinta:${tintaSobre(n.painel)}">
-      <span class="tile-selo">${mark(n.selo, 50)}</span>
-      <span class="tile-txt"><b>Odisse ${n.nome}</b><small>${n.conteudo}</small></span>
-      <span class="tile-mais">+ Criar</span>
-      <span class="tile-qtd">${qtd} ${unid(qtd)}</span>
-    </button>`;
-  }).join('');
   const filtros = `<div class="mk-filtros mk-pb-filtros">
       <input type="search" class="mk-busca" data-pb-busca placeholder="Buscar publicação" aria-label="Buscar publicação" value="${esc(ui.busca)}">
       ${segmentado([{ id: 'todos', rotulo: 'Todos' }, ...ORDEM_NUCLEOS.map((id) => ({ id, rotulo: NUCLEOS[id].nome }))], ui.filtro, 'pb-nuc', 'Núcleo')}
@@ -561,20 +492,22 @@ function renderArquivo() {
   corpo.innerHTML = bandeja(`<div class="mk-pb-grade${pins ? ' is-pins' : ''}">${sel.map(cartao).join('')}</div>`, { cartao: false });
 }
 
+/** Publicação do sistema anterior (arquivada como registro; não abre no editor). */
+const legado = (r) => (r.sistema || 0) !== SISTEMA && r.sistema != null;
+const nomeDoResumo = (r) => [r.titulo || 'Sem título', r.codigo].filter(Boolean).join(' ');
+
 function cartao(r) {
   const n = NUCLEOS[r.nucleo] || NUCLEOS.estudio;
   const pins = (r.formato || '3x4') === 'pin';
   const s = situacaoNoPool(r);
   const [txt, tom] = textoSituacao(r, s);
-  const capa = r.capa
-    ? `<img src="${r.capa}" alt="">`
-    : `<span class="mk-pb-sem-capa" style="background:${n.painel};color:${tintaSobre(n.painel)}">${mark(n.selo, 40)}</span>`;
+  const capa = r.capa ? `<img src="${r.capa}" alt="">` : `<span class="mk-pb-sem-capa">${mao(40)}</span>`;
   const enviada = s.itens.length && r.enviadoEm ? `<dt>Enviada</dt><dd${s.alterada ? ' class="is-atencao"' : ''}>${dataHora(r.enviadoEm)}</dd>` : '';
   return `<article class="mk-pb" data-pb="${esc(r.id)}">
     <a class="mk-pb__capa${pins ? ' is-pin' : ''}" href="#/p/${esc(r.id)}">${capa}<em>${r.ncards}</em></a>
     <div class="mk-pb__tx">
-      <a class="mk-pb__nome" href="#/p/${esc(r.id)}" title="${esc(r.titulo || 'Sem título')}">${esc(r.titulo || 'Sem título')}</a>
-      <span class="mk-pb__meta"><i style="background:${n.painel}"></i>${n.nome} · ${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}</span>
+      <a class="mk-pb__nome" href="#/p/${esc(r.id)}" title="${esc(nomeDoResumo(r))}">${esc(nomeDoResumo(r))}</a>
+      <span class="mk-pb__meta">${n.nome} · ${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}${legado(r) ? ' · sistema anterior' : ''}</span>
       <button type="button" class="mk-pb__pool" data-pb-pool="${esc(r.id)}" title="Ver no pool">${quando(txt, tom, { pequeno: true })}${pins && s.itens.length ? `<span class="mk-pb__med">${medidor(s.noPool, s.total)}</span>` : ''}</button>
       <dl class="mk-pb__datas"><dt>Criada</dt><dd>${dataHora(r.criado)}</dd><dt>Salva</dt><dd>${dataHora(r.atualizado)}${r.rascunho ? ' <b title="Alterações só neste computador, ainda não salvas na nuvem">não salvo</b>' : ''}</dd>${enviada}</dl>
     </div>
@@ -584,6 +517,7 @@ function cartao(r) {
 
 /** A ação do momento: Enviar ao pool (o que falta), Restaurar (arquivada) ou Abrir no calendário. */
 function botaoDoPool(r, s = situacaoNoPool(r)) {
+  if (legado(r)) return '';
   if (r.arquivado) return acao('Restaurar', { dados: { 'pb-restaurar': r.id } });
   if (tarefas.has(r.id)) return acao('Enviando…', { desligada: true });
   const pins = (r.formato || '3x4') === 'pin';
@@ -608,6 +542,12 @@ function abrirMenu(botao) {
   const m = document.createElement('div');
   m.className = 'mk-pb-menu';
   m.setAttribute('role', 'menu');
+  if (legado(r)) {
+    m.innerHTML = '<span class="mk-pb-menu__nota">Registro do sistema anterior: fica no arquivo, sem abrir no editor.</span>';
+    botao.after(m);
+    botao.setAttribute('aria-expanded', 'true');
+    return;
+  }
   m.innerHTML = `<a role="menuitem" href="#/p/${esc(id)}">Abrir no editor</a>
     <button type="button" role="menuitem" data-pb-duplicar="${esc(id)}">Duplicar</button>
     <button type="button" role="menuitem" data-pb-baixar="${esc(id)}">${pins ? 'Baixar lote (.zip)' : 'Baixar carrossel (.zip)'}</button>
@@ -682,7 +622,6 @@ function emSegundoPlano(id, texto, fn) {
 }
 const progresso = (id) => (texto) => { tarefas.set(id, texto); if (naInicio()) renderArquivo(); };
 
-const migradas = new WeakSet(); // cards de versões anteriores convertidos aos modelos universais ao abrir
 /** A publicação inteira (a cópia mais nova entre este navegador e a nuvem), com as imagens carregadas. */
 async function lerCompleta(id) {
   let p = await local.lerPub(id);
@@ -691,7 +630,6 @@ async function lerCompleta(id) {
     try { p = await nuvem.ler(id); await local.gravarPub(p); } catch (e) { if (!p) throw e; }
   }
   if (!p) throw new Error('publicação não encontrada');
-  if (!ehV2(p) && p.cards.map((c) => migrarCard(p.nucleo, c)).some(Boolean)) migradas.add(p);
   await carregarImagens(p);
   return p;
 }
@@ -707,7 +645,7 @@ function enviarDoArquivo(id, { auto = false } = {}) {
 /** Publicações alteradas depois do envio (salvas noutra hora ou noutro computador): reenvio automático. */
 function reenviarPendentes() {
   for (const r of resumos) {
-    if (r.arquivado || tarefas.has(r.id) || tentadas.has(r.id) || pub?.id === r.id) continue;
+    if (r.arquivado || legado(r) || tarefas.has(r.id) || tentadas.has(r.id) || pub?.id === r.id) continue;
     if (!alteradaDepoisDoEnvio(r)) continue;
     tentadas.add(r.id);
     enviarDoArquivo(r.id, { auto: true });
@@ -719,6 +657,34 @@ function baixarDoArquivo(id) {
     const p = await lerCompleta(id);
     await exportarTudo(p, { progresso: progresso(id) });
   });
+}
+
+/**
+ * Publicações do sistema anterior: arquivadas uma vez, como registro (ficam no arquivo e no pool; não abrem no editor).
+ * Também regrava as publicações novas cujo resumo ainda não diz o sistema. Uma de cada vez, por baixo.
+ */
+let conferindo = false;
+async function arquivarAntigas() {
+  if (conferindo) return;
+  conferindo = true;
+  const feitas = new Set((await local.lerMeta('sistema-conferido')) || []);
+  let mudou = false;
+  try {
+    for (const r of resumos.filter((x) => x.sistema == null && !feitas.has(x.id))) {
+      try {
+        const p = await nuvem.ler(r.id);
+        if (!ehV2(p)) p.arquivado = true;
+        await nuvem.gravar({ ...p, salvoEm: p.salvoEm || p.atualizado });
+        await local.gravarPub({ ...p });
+        feitas.add(r.id);
+        mudou = true;
+      } catch (e) { console.warn('conferência do sistema', r.id, e); }
+    }
+  } finally {
+    await local.gravarMeta('sistema-conferido', [...feitas]);
+    conferindo = false;
+  }
+  if (mudou && naInicio()) { await carregarArquivo(); renderInicio(); }
 }
 
 async function arquivarPublicacao(id, arquivar = true) {
@@ -741,10 +707,11 @@ async function abrirPublicacao(id) {
   if (tarefas.size) { aviso('Terminando o envio ao pool…'); await fila; }
   let p;
   try { p = await lerCompleta(id); } catch { aviso('Não foi possível abrir essa publicação.'); location.hash = '#/'; return; }
+  if (!ehV2(p)) { aviso('Publicação do sistema anterior: fica no arquivo, como registro.'); location.hash = '#/'; return; }
   pub = p;
   abertura.set(pub, pub.atualizado || '');
   pub.ativo = Math.min(pub.ativo || 0, pub.cards.length - 1);
-  if (migradas.has(pub) || (pub.versao || 0) < VERSAO) { pub.versao = VERSAO; salvar(); }
+  if ((pub.versao || 0) < VERSAO) { pub.versao = VERSAO; salvar(); }
   mostrar('editor');
   status(pendente() ? 'pendente' : 'salvo', pub.salvoEm);
   renderEditor();
@@ -755,7 +722,8 @@ async function duplicarPublicacao(id) {
   if (!p && nuvem.ativa()) p = await nuvem.ler(id);
   if (!p) return;
   const agora = new Date().toISOString();
-  const copia = { ...structuredClone(p), id: uid('p'), titulo: `${ehV2(p) ? p.titulo || 'Sem título' : tituloDe(p)} (cópia)`, criado: agora, atualizado: agora, enviadoEm: '', arquivado: false };
+  if (!ehV2(p)) return;
+  const copia = { ...structuredClone(p), id: uid('p'), titulo: `${p.titulo || 'Sem título'} (cópia)`, criado: agora, atualizado: agora, enviadoEm: '', arquivado: false };
   const novos = new Map(copia.cards.map((c) => [c.id, uid('c')]));
   copia.cards.forEach((c) => {
     c.id = novos.get(c.id);
@@ -774,12 +742,10 @@ async function duplicarPublicacao(id) {
 
 function renderEditor() {
   const n = nucleo();
-  document.documentElement.style.setProperty('--cor-nucleo', n.painel === COR.pessego || n.painel === COR.areia ? COR.ocre : n.painel);
-  $('#pubChip').innerHTML = mark(n.selo, 15);
-  $('#pubChip').style.cssText = `background:${n.painel};color:${tintaSobre(n.painel)}`;
+  $('#pubChip').innerHTML = mao(15);
   $('#pubNucleo').textContent = `Odisse ${n.nome}`;
   $('#pubTitulo').value = pub.titulo || '';
-  $('#pubTitulo').placeholder = pub.globais.projeto || 'Título da publicação';
+  $('#pubTitulo').placeholder = 'Título da publicação';
   document.title = `${tituloDe(pub)} · Universo`;
   const pin = ehPin();
   document.body.classList.toggle('editor-pin', pin);
@@ -826,119 +792,67 @@ function datasDaPublicacao(tarefa = tarefas.get(pub.id) || '') {
 
 // ---- Informações padrão ---------------------------------------------------
 
-const CAMPOS_GLOBAIS = [
-  { grupo: 'Dados da publicação', dica: 'Valem para todos os cards desta publicação.', campos: [
-    { k: '__titulo', rot: 'Nome da publicação' },
-    { k: 'projeto', rot: 'Rótulo do cabeçalho', rotElaia: 'Autoria', dica: 'Texto do canto superior direito dos cards.', dicaElaia: 'Canto superior direito dos cards, depois do texto fixo "Escrito por".' },
-  ] },
-];
-
-/** Dados da publicação de pins: projeto, link padrão e créditos (fecham a descrição de cada pin). */
-const CAMPOS_PIN = [
-  { k: '__titulo', rot: 'Nome da publicação' },
-  { k: 'projeto', rot: 'Projeto, peça ou texto', dica: 'Entra na campanha dos links (utm_campaign) e no nome dos arquivos, quando a publicação não tem nome.' },
-  { k: 'link', rot: 'Link de destino padrão', tipo: 'url', ph: 'https://projetos.odisse.com.br/…', dica: 'Página do projeto, da peça ou do texto (nunca a página inicial). Vale para os pins sem link próprio.' },
-  { k: 'creditos', rot: 'Créditos', dica: 'Fecham a descrição de cada pin: núcleo e parceiros, quando houver (fornecedor, fotógrafo).' },
-  { k: 'creditosEn', rot: 'Créditos em inglês', dica: 'Fecham a descrição dos pins em inglês.', soComEn: true },
-];
-
-/** Dados da publicação v2: título, código do artefato, código da publicação e a combinação de cor. */
-function renderGlobaisV2() {
-  const g = pub.globais;
-  const campo = (k, rot, valor, ph, dica) => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="text" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
-  const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
-  $('#globaisPub').innerHTML = `
-    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info('Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
-      <select data-k="__nucleo">${nucleos}</select></label>
-    ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
-    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
-    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no cabeçalho e no nome dos arquivos.')}
-    <div class="pub-datas" id="datasPub">${datasDaPublicacao()}</div>
-    <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. O .zip leva o mesmo nome, sem o número.')}</p>`;
-}
-
+/** Dados da publicação: núcleo, título, código do artefato e da publicação; nos pins, também link, créditos e origem. */
 function renderGlobais() {
-  if (v2()) { renderGlobaisV2(); return; }
-  const n = nucleo();
   const g = pub.globais;
   const pin = ehPin();
-  const campos = pin ? CAMPOS_PIN.filter((c) => !c.soComEn || pub.cards.some((x) => x.pin?.idioma === 'en')) : CAMPOS_GLOBAIS[0].campos;
-  let h = '';
-  for (const c of campos) {
-    const valor = c.k === '__titulo' ? pub.titulo : g[c.k];
-    const elaia = !pin && n.autoria && c.rotElaia;
-    const ph = c.ph || (c.k === '__titulo' ? 'Ex.: Apto RP 201 · lançamento' : '');
-    const input = `<input type="${c.tipo || 'text'}" data-k="${c.k}" value="${esc(valor)}"${ph ? ` placeholder="${esc(ph)}"` : ''}>`;
-    h += `<label class="campo" data-campo-global="${c.k}"><span>${elaia ? c.rotElaia : c.rot}${info(elaia ? c.dicaElaia : c.dica)}</span>${input}</label>`;
-  }
-  // Tratamento de imagem do núcleo (duotone): liga/desliga para todas as imagens da publicação
-  if (n.tratamento.tipo !== 'nenhum') {
-    const sem = !!g.semTratamento;
-    h += `<div class="campo opcao"><span>Tratamento das imagens${info(`${n.tratamentoNome}, automático no ${n.nome}. Vale para todas as imagens da publicação; cada imagem ainda pode ser trocada em Imagens.`)}</span>
-      <div class="seg" role="group" aria-label="Tratamento das imagens">
-        <button data-trat="nucleo" class="${sem ? '' : 'ativo'}" aria-pressed="${!sem}">${n.tratamentoNome.split(',')[0]}</button>
-        <button data-trat="original" class="${sem ? 'ativo' : ''}" aria-pressed="${sem}">Original</button>
-      </div></div>`;
-  }
-  // Origem (ordem de entrada no Pinterest): vai para o pool com cada pin
+  const campo = (k, rot, valor, ph, dica, tipo = 'text') => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="${tipo}" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
+  const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
+  let h = `
+    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info('Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
+      <select data-k="__nucleo">${nucleos}</select></label>
+    ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', pin ? 'Entra no cabeçalho, no nome dos arquivos e na campanha dos links (utm_campaign).' : 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
+    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
+    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no cabeçalho e no nome dos arquivos.')}`;
   if (pin) {
+    h += campo('link', 'Link de destino padrão', g.link, 'https://projetos.odisse.com.br/…', 'Página do projeto, da peça ou do texto (nunca a página inicial). Vale para os pins sem link próprio.', 'url');
+    h += campo('creditos', 'Créditos', g.creditos, '', 'Fecham a descrição de cada pin: núcleo e parceiros, quando houver (fornecedor, fotógrafo).');
+    if (pub.cards.some((x) => x.pin?.idioma === 'en')) h += campo('creditosEn', 'Créditos em inglês', g.creditosEn, '', 'Fecham a descrição dos pins em inglês.');
     const o = g.origem || 'acervo';
     h += `<div class="campo opcao"><span>Origem${info('Ordem de entrada: acervo (o que já está nos sites), fluxo contínuo (material novo) e imprensa. Cada pin leva a etiqueta ao pool de mídias; lá ela pode ser trocada.')}</span>
       <div class="seg" role="group" aria-label="Origem">${pool.ORIGENS.map(([v, r]) => `<button data-origem="${v}" class="${o === v ? 'ativo' : ''}" aria-pressed="${o === v}">${r}</button>`).join('')}</div></div>`;
   }
-  // datas automáticas (criação, último salvamento, envio ao pool) e o código dos arquivos
   h += `<div class="pub-datas" id="datasPub">${datasDaPublicacao()}</div>
-    <p class="pub-codigo">Código dos arquivos${pin ? ' e do utm_content' : ''}: <code>${esc(dataArquivo())}-001-${esc(nucleo().sigla)}</code>${info(pub.globais.dataPublicacao ? 'Data escolhida quando a publicação foi criada (campo antigo); fica assim para os nomes e links já enviados não mudarem.' : 'A data é a de criação da publicação; o número é a posição do card.')}</p>`;
+    <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. O .zip leva o mesmo nome, sem o número.')}</p>`;
   $('#globaisPub').innerHTML = h;
 }
 
-let timerGlobais;
 function aoMudarGlobal(k, v) {
   if (k === '__titulo') {
     pub.titulo = v;
     $('#pubTitulo').value = v;
     document.title = `${tituloDe(pub)} · Universo`;
     salvar();
-    if (v2()) atualizarCabecalhosV2();
+    atualizarCabecalhosV2();
+    if (ehPin()) atualizarPinterest();
     return;
   }
-  if (v2() && k === '__nucleo') {
+  if (k === '__nucleo') {
     pub.nucleo = v;
     salvar();
     renderEditor();
     return;
   }
-  if (v2()) {
-    pub.globais[k] = v;
-    salvar();
-    atualizarCabecalhosV2();
-    return;
-  }
   pub.globais[k] = v;
   salvar();
-  if (ehPin() && ['link', 'creditos', 'creditosEn', 'projeto'].includes(k)) atualizarPinterest();
-  clearTimeout(timerGlobais);
-  timerGlobais = setTimeout(() => {
-    renderTrilho();
-    renderModelos();
-    $('#pubTitulo').placeholder = pub.globais.projeto || 'Título da publicação';
-  }, 120);
+  if (ehPin() && ['link', 'creditos', 'creditosEn'].includes(k)) atualizarPinterest();
+  atualizarCabecalhosV2();
 }
 
-// ---- Modelos, em grupos recolhíveis ----------------------------------------
+// ---- Universais (coluna da direita) ------------------------------------------
 
-/** Universais v2: cada universal com as suas variantes (miniaturas). */
 const EX_MINI = {
   titulo: 'Lorem ipsum dolor sit amet.',
   corpo: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
   legenda: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
 };
-function renderModelosV2() {
+/** Os universais do formato, um de cada (variante A), sempre na combinação padrão. */
+function renderModelos() {
   const c = cardAtivo();
-  $('#modelos').classList.remove('pins');
-  $('#modelos').innerHTML = `<div class="modelos modelos-v2">${UNIVERSAIS.map((u) => `
+  $('#modelos').classList.toggle('pins', ehPin());
+  $('#modelos').innerHTML = `<div class="modelos modelos-v2">${universaisDo(formatoDe(pub)).map((u) => `
     <button class="modelo ${c?.modelo === u.id ? 'ativo' : ''}" data-modelo="${u.id}">
-      <div class="mini">${renderCardV2({ card: { ...cardV2('m', u.id, 'A'), cor: 'cor1' }, indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
+      <div class="mini">${renderCardV2({ card: cardV2('m', u.id, 'A'), indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI, cor: 'cor1' })}</div>
       <span class="cod">${u.cod}</span>
       <b>${esc(u.nome)}${info(u.desc)}</b>
     </button>`).join('')}</div>`;
@@ -948,47 +862,18 @@ const marcarModeloAtivo = () => {
   const c = cardAtivo();
   $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === c?.modelo));
 };
-
-function renderModelos() {
-  if (v2()) { renderModelosV2(); return; }
-  const n = nucleo();
-  const g = pub.globais;
-  const atual = cardAtivo()?.modelo;
-  const fechados = prefs.get('gruposFechados', []);
-  const lista = modelosDo(n.id, formatoDe(pub));
-  $('#modelos').classList.toggle('pins', ehPin());
-  $('#modelos').innerHTML = GRUPOS.map(([gid, gnome]) => {
-    const itens = lista.filter((m) => grupoDe(m) === gid);
-    if (!itens.length) return '';
-    return `<details class="grupo-modelos" data-grupo="${gid}" ${fechados.includes(gid) ? '' : 'open'}>
-      <summary><span>${gnome}</span><small>${itens.length}</small></summary>
-      <div class="modelos">${itens.map((m) => `
-        <button class="modelo ${m.id === atual ? 'ativo' : ''}" data-modelo="${m.id}">
-          <div class="mini"><div class="${classeCard()}">${renderCard({
-            card: { id: 'm-' + m.id, modelo: m.id, campos: exemploDe(n.id, m.id), imgs: {} },
-            indice: 0, total: 8, nucleo: n, globais: g, modo: 'miniatura', fonteImagem,
-          })}</div></div>
-          <span class="cod">${codigoDe(n.id, m.id)}</span>
-          <b>${m.nome}${info(m.desc)}</b>
-        </button>`).join('')}</div>
-    </details>`;
-  }).join('');
-  requestAnimationFrame(escalarMiniaturas);
-}
 function escalarMiniaturas() {
-  $$('#modelos details[open] .mini, #modelos .modelos-v2 .mini').forEach((mini) => {
+  $$('#modelos .mini').forEach((mini) => {
     const c = mini.firstElementChild;
     if (c.dataset.k) return;
     const k = mini.clientWidth / LARG;
     if (!k) return;
     c.style.transform = `scale(${k})`;
     c.dataset.k = k;
-    if (!c.classList.contains('card2')) ajustarLayout(c);
   });
 }
 
-/** v2: troca o universal e a variante do card; textos e imagens ficam (mesmas chaves). */
-/** v2: troca o universal (variante A) ou só a variante do card. Textos e imagens ficam (mesmas chaves). */
+/** Troca o universal (variante A) ou só a variante do card. Textos e imagens ficam (mesmas chaves). */
 function aplicarUniversal(id, variante) {
   const c = cardAtivo();
   if (!c) return;
@@ -1002,29 +887,6 @@ function aplicarUniversal(id, variante) {
   renderImagens();
 }
 
-function aplicarModelo(id) {
-  const c = cardAtivo();
-  if (!c || c.modelo === id) return;
-  const ex = exemploDe(pub.nucleo, id);
-  const exAntigo = exemploDe(pub.nucleo, c.modelo);
-  const campos = {};
-  for (const k of Object.keys(ex)) {
-    const escrito = c.campos[k] && c.campos[k] !== exAntigo[k];
-    campos[k] = escrito ? c.campos[k] : ex[k];
-  }
-  c.modelo = id;
-  c.campos = campos;
-  // o carimbo e o véu passam de um modelo para outro
-  // os padrões do modelo novo (página Padrões) entram por baixo
-  const ini = padraoInicial(pub.nucleo, id);
-  c.opcoes = { ...ini.opcoes, ...Object.fromEntries(['carimbo', ...CHAVES_VEU].filter((k) => c.opcoes?.[k]).map((k) => [k, c.opcoes[k]])) };
-  c.textos = { ...ini.textos, ...(c.textos || {}) };
-  salvar();
-  renderTrilho();
-  $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === id));
-  renderImagens();
-}
-
 // ---- Imagens do card -------------------------------------------------------
 
 function renderImagens() {
@@ -1032,8 +894,7 @@ function renderImagens() {
   const el = $('#imagens');
   if (!c) { el.innerHTML = ''; return; }
   renderOpcoes();
-  const slots = v2() ? slotsV2(c) : slotsDe(pub.nucleo, c);
-  const n = nucleo();
+  const slots = slotsV2(c);
   const dica = slots.length
     ? 'Valem só para este card. Clique numa área vazia do card para adicionar, arraste um arquivo sobre ela ou arraste a imagem para reenquadrar.'
     : 'Este modelo é só texto. Clique nos textos do card para editar.';
@@ -1048,10 +909,6 @@ function renderImagens() {
         <div class="img-icones"><button type="button" class="ui-acao" data-acao="trocar" data-slot="${s}">Adicionar</button></div></div></div>`;
       continue;
     }
-    const trat = !v2() && n.tratamento.tipo !== 'nenhum'
-      ? `<button data-acao="tratada" data-slot="${s}" class="${!semTratamento(im) ? 'ativo' : ''}">${n.tratamentoNome.split(',')[0]}</button>
-         <button data-acao="original" data-slot="${s}" class="${semTratamento(im) ? 'ativo' : ''}">Original</button>`
-      : '';
     const amplia = ehPin() ? ampliacao(c, s, im) : 0;
     let avisoRes = amplia > 1.02
       ? `<small class="img-aviso">Será ampliada ${Math.round((amplia - 1) * 100)}% na exportação (1000 × 1500). Prefira uma imagem maior.</small>` : '';
@@ -1066,7 +923,6 @@ function renderImagens() {
         </div>
       </div>
       ${avisoRes}
-      ${trat ? `<div class="seg img-trat" role="group" aria-label="Tratamento">${trat}</div>` : ''}
       <div class="faixas">${FAIXAS.map(([f, rot, min, max, passo, pad, unid]) => {
         const v = im[f] ?? pad;
         const mostrado = f === 'z' ? Math.round(v * 100) : Math.round(v * 10) / 10;
@@ -1100,7 +956,7 @@ function avisoDeUso(c, im) {
 function ampliacao(c, s, im) {
   const el = $(`#trilho .peca[data-id="${c.id}"] .slot[data-slot="${s}"]`);
   if (!el || !im.w || !im.h) return 0;
-  const k = FORMATO_POR_ID[formatoDe(pub)].larg / LARG;
+  const k = FORMATOS[formatoDe(pub)].larg / LARG;
   return Math.max(el.offsetWidth / im.w, el.offsetHeight / im.h) * (im.z ?? 1) * k;
 }
 
@@ -1198,150 +1054,24 @@ const FAIXAS = [
   ['y', 'Vert.', 0, 100, 0.5, 50, ''],
 ];
 
-// ---- Personalização do card (opções do modelo) ------------------------------
+// ---- Personalização do card: variante e combinação ----------------------------
 
-/** Esquema da variante: imagens cheias, textos em linhas (card 1080 × 1440 reduzido). */
-function esquemaV2(v) {
-  const pecas = v.pecas.map((p) => {
-    if (p.k === 'i') return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" class="e-img"/>`;
-    const alt = p.k === 't' ? 64 : 30, passo = p.k === 't' ? 100 : 56;
-    const n = Math.max(1, Math.min(p.k === 't' ? 2 : 3, Math.floor(p.h / passo)));
-    const y0 = p.base ? p.y + p.h - n * passo : p.meio ? p.y + (p.h - n * passo) / 2 : p.y;
-    return Array.from({ length: n }, (_, j) => {
-      const w = p.w * (j === n - 1 ? 0.6 : 1);
-      const x = p.centro ? p.x + (p.w - w) / 2 : p.x;
-      return `<rect x="${x}" y="${y0 + j * passo}" width="${w}" height="${alt}" rx="6" class="e-txt"/>`;
-    }).join('');
-  }).join('');
-  return `<svg viewBox="0 0 1080 1440" aria-hidden="true">${v.semCab ? '' : '<rect x="20" y="22" width="40" height="26" rx="4" class="e-txt"/>'}${pecas}</svg>`;
-}
-
-function renderOpcoesV2(c) {
+function renderOpcoes() {
+  const c = cardAtivo();
   const el = $('#opcoes');
-  $('#textos').hidden = true; $('#textos').innerHTML = '';
-  $('#ficha').hidden = true; $('#ficha').innerHTML = '';
+  if (!c) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const atual = corDe(c, pub);
   const u = universalDe(c), va = varianteDe(c);
   const variantes = u.variantes.length > 1 ? `<div class="v2-op"><span class="v2-op__rot">Variante <small>${va.id} · ${esc(va.nome)}</small></span>
-      <div class="v2-var" role="group" aria-label="Variante">${u.variantes.map((v) =>
-        `<button type="button" data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${v.id} · ${esc(v.nome)}">${esquemaV2(v)}<span>${v.id}</span></button>`).join('')}</div></div>` : '';
+      <div class="v2-var${ehPin() ? ' is-pin' : ''}" role="group" aria-label="Variante">${u.variantes.map((v) =>
+        `<button type="button" data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${v.id} · ${esc(v.nome)}">${esquemaV2(v, altDe())}<span>${v.id}</span></button>`).join('')}</div></div>` : '';
   el.innerHTML = `<h3>Personalização${info(`${u.cod} · ${u.nome}. O universal se escolhe à direita; aqui, a variante e a combinação de cor deste card.`)}</h3>
     ${variantes}
-    <div class="v2-op"><span class="v2-op__rot">Combinação <small>${atual.replace('cor', 'Cor ')}</small></span>
+    <div class="v2-op"><span class="v2-op__rot">Combinação <small>${esc(COMBINACOES[atual].nome)}</small></span>
       <div class="v2-cores" role="group" aria-label="Combinação do card">
-        ${Object.entries(COMBINACOES).map(([k, cc]) => `<button type="button" data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${k.replace('cor', 'Cor ')}" style="--f:${cc.fundo};--t:${cc.tinta}"><b>Aa</b></button>`).join('')}
+        ${Object.entries(COMBINACOES).map(([k, cc]) => `<button type="button" data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${esc(cc.nome)}" style="--f:${cc.fundo};--t:${cc.tinta}"><b>Aa</b></button>`).join('')}
       </div></div>`;
-}
-
-function renderOpcoes() {
-  const c = cardAtivo();
-  if (c && v2()) { renderOpcoesV2(c); return; }
-  const el = $('#opcoes');
-  const m = c && modeloDe(pub.nucleo, c.modelo);
-  if (!m) {
-    el.innerHTML = '';
-    el.hidden = true;
-    return;
-  }
-  const ops = opcoesDe(m, c, nucleo());
-  // Véu: só nos cards que desenham algum gradiente sobre a imagem; o de cima e o de baixo separados, só neste card
-  const lista = opcoesDoModelo(m, nucleo(), c);
-  for (const d of opcoesDoVeu(estruturaDe({ card: c, nucleo: nucleo(), globais: pub.globais }).veus, nucleo())) {
-    lista.push(d);
-    ops[d.k] = c.opcoes?.[d.k] ?? (d.k === 'veuBase' ? c.opcoes?.veu : null) ?? d.padrao;
-  }
-  el.hidden = false;
-  let grupo = null;
-  el.innerHTML = `<h3>Personalização${info('Opções de composição deste card. O preenchimento pinta o fundo do card e o carimbo cheio; as cores vêm da Marca, por núcleo. O véu é o gradiente sobre a imagem: o de cima e o de baixo têm cada um o seu nível, a sua cor (a do núcleo ou outra da Marca) e a sua mesclagem, só neste card.')}</h3>
-    ${lista.map((d) => {
-      const cab = d.grupo && d.grupo !== grupo ? `<div class="opcao-grupo">${d.grupo}</div>` : '';
-      grupo = d.grupo || null;
-      const nome = d.grupo ? `${d.grupo} · ${d.rot}` : d.rot;
-      return `${cab}<div class="opcao${d.grupo ? ' no-grupo' : ''}"><span>${d.rot}</span>
-      <div class="seg${d.amostras ? ' seg-amostras' : ''}" role="group" aria-label="${nome}">${d.valores.map(([v, rot, hex]) =>
-        `<button class="${ops[d.k] === v ? 'ativo' : ''}" data-op="${d.k}" data-v="${v}" aria-pressed="${ops[d.k] === v}"${d.amostras ? ` title="${rot}" aria-label="${rot}"` : ''}>${hex ? `<i class="amostra" style="background:${hex}"></i>` : ''}${d.amostras ? '' : rot}</button>`).join('')}</div></div>`;
-    }).join('')}`;
-  renderTextos(c);
-}
-
-/** Nome de cada texto no painel: o macro (Título / Corpo) e, quando ajuda, de qual texto se trata. */
-const QUAL_TEXTO = { linha: 'linha de contexto', citacao: 'citação', sub: 'subtítulo', p1t: 'etapa 01', p2t: 'etapa 02', p3t: 'etapa 03', contatoTitulo: 'chamada', contatoTexto: 'apoio' };
-const faixaDe = (cls) => {
-  const t = TEXTO_POR_CLASSE[cls];
-  return Array.isArray(t.tamanho) ? `${t.tamanho[0]}–${t.tamanho[1]} px` : `${t.tamanho} px`;
-};
-
-/** Textos do card: check · nome · estilo 01–03, e a caixa com o conteúdo, ligada ao canvas.
- *  No fechamento (O-10) esta seção é o próprio Fechamento: chamada e apoio valem para a publicação toda. */
-const CHAVES_GLOBAIS = new Set(['contatoTitulo', 'contatoTexto']);
-/** Ficha do card: rótulo e valor de cada linha, editáveis aqui. As linhas que não cabem no card
- *  (a imagem, o título e o corpo ocupam o espaço) saem dele e ficam marcadas com o aviso. */
-const textoPuro = (html) => String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ')
-  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-function renderFicha(c, fichas) {
-  const el = $('#ficha');
-  el.hidden = !fichas.length;
-  if (!fichas.length) { el.innerHTML = ''; return; }
-  const ex = exemploDe(pub.nucleo, c.modelo) || {};
-  const linhas = fichas.map(({ prefixo, linhas: n }) => Array.from({ length: n }, (_, j) => {
-    const k = `${prefixo}${j + 1}`;
-    const ph = (s) => esc(textoPuro(ex[s]) || '');
-    return `<div class="ficha-item" data-linha="${k}">
-      <span class="ficha-num">${String(j + 1).padStart(2, '0')}</span>
-      <input data-ficha="${k}r" value="${esc(textoPuro(c.campos?.[k + 'r']))}" placeholder="${ph(k + 'r') || 'Rótulo'}" aria-label="Rótulo da linha ${j + 1}">
-      <input data-ficha="${k}v" value="${esc(textoPuro(c.campos?.[k + 'v']))}" placeholder="${ph(k + 'v') || 'Valor'}" aria-label="Valor da linha ${j + 1}">
-      <small class="ficha-aviso" hidden>Suprimida por falta de espaço no card.</small>
-    </div>`;
-  }).join('')).join('');
-  el.innerHTML = `<h3>Ficha${info('Linhas da ficha (rótulo e valor). Só as preenchidas aparecem no card; as que não cabem, porque imagem, título e corpo ocupam o espaço, saem do card e ficam marcadas aqui.')}</h3>${linhas}`;
-  requestAnimationFrame(atualizarAvisosFicha);
-}
-
-/** Marca no painel as linhas preenchidas que o card suprimiu por falta de espaço. */
-function atualizarAvisosFicha() {
-  $$('#ficha .ficha-item').forEach((item) => {
-    const k = item.dataset.linha;
-    const noCard = $(`#trilho .peca.ativa .card [data-linha="${k}"]`);
-    const sup = !!noCard?.dataset.suprimida;
-    item.classList.toggle('suprimida', sup);
-    item.querySelector('.ficha-aviso').hidden = !sup;
-  });
-}
-
-function renderTextos(c) {
-  const el = $('#textos');
-  const ordem = { titulo: 0, corpo: 1 };
-  const est = estruturaDe({ card: c, nucleo: nucleo(), globais: pub.globais });
-  renderFicha(c, est.fichas);
-  const lista = est.textos.sort((x, y) => ordem[x.macro] - ordem[y.macro]);
-  el.hidden = !lista.length;
-  if (!lista.length) { el.innerHTML = ''; return; }
-  const fech = grupoDe(modeloDe(pub.nucleo, c.modelo)) === 'fechamento';
-  const ex = exemploDe(pub.nucleo, c.modelo) || {};
-  const itens = lista.map(({ chave, macro, padrao, ativo }) => {
-    const conf = c.textos?.[chave] || {};
-    const atual = conf.estilo && MACROS[macro].classes.includes(conf.estilo) ? conf.estilo : padrao;
-    const nome = MACROS[macro].nome + (QUAL_TEXTO[chave] ? ` · ${QUAL_TEXTO[chave]}` : '');
-    const global = CHAVES_GLOBAIS.has(chave);
-    const valor = global ? esc(pub.globais[chave] || '') : (c.campos?.[chave] || '');
-    const ph = esc(String(ex[chave] || nome).replace(/<[^>]+>/g, ''));
-    return `<div class="texto-item${ativo ? '' : ' off'}">
-      <div class="texto-cab">
-        <label class="check"><input type="checkbox" data-txt-ativo="${chave}" ${ativo ? 'checked' : ''}> ${nome}</label>
-        <div class="seg" role="group" aria-label="Estilo de ${nome}">${MACROS[macro].classes.map((cls, i) => {
-          const est = TEXTO_POR_CLASSE[cls];
-          return `<button class="${cls === atual ? 'ativo' : ''}" data-txt-estilo="${chave}" data-v="${cls}" title="${est.nome} · ${faixaDe(cls)}${cls === padrao ? ' · padrão do modelo' : ''}" aria-pressed="${cls === atual}" ${ativo ? '' : 'disabled'}>${String(i + 1).padStart(2, '0')}</button>`;
-        }).join('')}</div>
-      </div>
-      <div class="texto-caixa" contenteditable="true" spellcheck="true" data-txt-campo="${chave}"${global ? ' data-txt-global' : ''} data-ph="${ph}">${valor}</div>
-    </div>`;
-  }).join('');
-  const titulo = fech ? 'Fechamento' : 'Textos';
-  const dica = fech
-    ? 'Chamada e texto de apoio do fechamento valem para toda a publicação. Site, telefone e e-mail vêm da Marca, de acordo com o núcleo.'
-    : 'Estilo de cada texto entre os três do seu macro (Título 01–03, Corpo 01–03). Desligado, o texto sai e a imagem ou o vazio ocupam o lugar.';
-  el.innerHTML = `<h3>${titulo}${info(dica)}</h3>${itens}`;
 }
 
 function atualizarImgNoCard(cardId, slot) {
@@ -1379,7 +1109,6 @@ function escala(qtd) {
 
 function renderTrilho() {
   if (!pub) return;
-  const n = nucleo();
   const trilho = $('#trilho');
   const vis = indicesVisiveis();
   const { k, gap } = escala(vis.length);
@@ -1406,18 +1135,13 @@ function renderTrilho() {
     const en = c.pin?.idioma === 'en' ? ' · EN' : '';
     if (i === pub.ativo) h += lado(-1);
     h += `<div class="peca ${i === pub.ativo ? 'ativa' : ''} ${lateral ? 'lateral' : ''}" data-id="${c.id}" data-i="${i}">
-      <span class="num">${String(i + 1).padStart(2, '0')} · ${v2() ? codigoV2(c) : codigoDe(pub.nucleo, c.modelo)}${en}</span>${i === pub.ativo ? icones : ''}
-      <div class="moldura" style="--k:${kk};--alt:${altDe()}px">${v2()
-        ? renderCardV2({ card: c, indice: i, total: pub.cards.length, pub, modo: i === pub.ativo ? 'editar' : 'miniatura', fonteImagem })
-        : `<div class="${classeCard()} editar">${renderCard({
-          card: c, indice: i, total: pub.cards.length, nucleo: n, globais: pub.globais, modo: 'editar', fonteImagem,
-        })}</div>`}${guiasSvg(altDe())}</div>
+      <span class="num">${String(i + 1).padStart(2, '0')} · ${codigoV2(c)}${en}</span>${i === pub.ativo ? icones : ''}
+      <div class="moldura" style="--k:${kk};--alt:${altDe()}px">${renderCardV2({ card: c, indice: i, total: pub.cards.length, pub, modo: i === pub.ativo ? 'editar' : 'miniatura', fonteImagem })}${guiasSvg(altDe())}</div>
     </div>`;
     if (i === pub.ativo) h += lado(1);
   }
   trilho.innerHTML = h;
-  if (v2()) requestAnimationFrame(() => conferirTextos(trilho));
-  else { $$('.card', trilho).forEach(ajustarLayout); atualizarAvisosFicha(); }
+  requestAnimationFrame(() => conferirTextos(trilho));
 
   const largura = vis.length * (LARG * k + gap) + 70;
   trilho.classList.toggle('rolavel', largura > trilho.clientWidth);
@@ -1425,7 +1149,7 @@ function renderTrilho() {
   renderBarra();
 }
 
-/** v2: título e códigos mudam só o cabeçalho; redesenha o trilho sem perder o foco do campo. */
+/** Título e códigos mudam só o cabeçalho; redesenha o trilho sem perder o foco do campo. */
 let timerCab;
 function atualizarCabecalhosV2() {
   clearTimeout(timerCab);
@@ -1439,7 +1163,7 @@ function atualizarCabecalhosV2() {
 function renderBarra() {
   const c = cardAtivo();
   $('#posicao').textContent = `${ehPin() ? 'Pin' : 'Card'} ${pub.ativo + 1} de ${pub.cards.length}`;
-  $('#modeloAtual').textContent = !c ? '' : v2() ? `· ${universalDe(c).nome} · ${varianteDe(c).nome}` : `· ${modeloDe(pub.nucleo, c.modelo).nome}`;
+  $('#modeloAtual').textContent = c ? `· ${universalDe(c).nome} · ${varianteDe(c).nome}` : '';
   $('#navEsq').disabled = pub.ativo <= 0;
   $('#navDir').disabled = pub.ativo >= pub.cards.length - 1;
   $$('#modos button').forEach((b) => b.classList.toggle('ativo', b.dataset.modo === modo));
@@ -1457,34 +1181,20 @@ function irPara(i) {
   renderImagens();
 }
 
+/** Card novo pelo +: U-03 A (pin: P-02 A), na cor do card ativo; o pin novo herda pasta, link e tipo do ativo. */
 function adicionarCard(depois = true) {
-  if (v2()) {
-    const c = { ...cardV2(uid('c'), 'u03', 'A'), cor: corDe(cardAtivo(), pub) };
-    const pos = depois ? pub.ativo + 1 : pub.ativo;
-    pub.cards.splice(pos, 0, c);
-    pub.ativo = pos;
-    salvar();
-    renderTrilho();
-    marcarModeloAtivo();
-    renderImagens();
-    aviso('Card adicionado. Escolha o universal à direita.');
-    return;
-  }
-  const pin = ehPin();
-  const lista = modelosDo(pub.nucleo, formatoDe(pub)).filter((m) => grupoDe(m) === (pin ? 'pin' : 'corpo'));
-  const i = lista.findIndex((m) => m.id === cardAtivo()?.modelo);
-  const sugestao = lista[(i + 1) % lista.length].id;
-  const c = novoCard(sugestao, pub.nucleo, formatoDe(pub));
-  // o pin novo segue a composição do pin ativo (o mesmo projeto costuma manter o registro)
-  if (pin && cardAtivo()?.opcoes) c.opcoes = { ...cardAtivo().opcoes };
+  const [m, v] = CARD_NOVO[formatoDe(pub)];
+  const ativo = cardAtivo();
+  const c = novoCard(m, v, corDe(ativo, pub), pub);
+  if (c.pin && ativo?.pin) Object.assign(c.pin, { pasta: ativo.pin.pasta, link: ativo.pin.link, tipo: ativo.pin.tipo });
   const pos = depois ? pub.ativo + 1 : pub.ativo;
   pub.cards.splice(pos, 0, c);
   pub.ativo = pos;
   salvar();
   renderTrilho();
-  renderModelos();
+  marcarModeloAtivo();
   renderImagens();
-  aviso(pin ? 'Pin adicionado.' : 'Card adicionado. Escolha o modelo à direita.');
+  aviso(`${ehPin() ? 'Pin adicionado' : 'Card adicionado'}. Escolha o universal à direita.`);
 }
 
 function duplicarCard() {
@@ -1555,19 +1265,13 @@ function abrirSeletor(cardId, slot) {
 // ---- Exportação -------------------------------------------------------------
 // Todas recebem a publicação (padrão: a aberta). O #exportador é um só: um arquivo de cada vez (naVez).
 
-const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-/** AAMMDD dos arquivos e do código dos pins: a data de criação. Publicações antigas guardam a data escolhida à mão
- *  (o campo saiu do editor), para os nomes e os links já enviados não mudarem. */
+/** AAMMDD do código dos pins (utm_content): a data de criação. */
 function dataArquivo(p = pub) {
-  const v = p.globais?.dataPublicacao;
-  const d = v ? new Date(v + 'T12:00:00') : p.criado ? new Date(p.criado) : new Date();
+  const d = p.criado ? new Date(p.criado) : new Date();
   return `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
-const nomeBase = (p = pub) => slug(p.titulo || p.globais.projeto) || (ehPin(p) ? 'projeto' : 'post');
-/** Post: AAMMDD-NNN-nn-assunto.jpg · Pin: AAMMDD-NNN-nn-assunto-pin.jpg (versão em inglês: …-en-pin.jpg). */
-const nomeArquivo = (i, p = pub) => (ehV2(p) ? `${nomeV2(p)} - ${String(i + 1).padStart(2, '0')}.jpg` : ehPin(p)
-  ? `${codigoPin(i, p)}-${nomeBase(p)}${p.cards[i].pin?.idioma === 'en' ? '-en' : ''}-pin.jpg`
-  : `${dataArquivo(p)}-${String(i + 1).padStart(3, '0')}-${NUCLEOS[p.nucleo].sigla}-${nomeBase(p)}.jpg`);
+/** Título + código da publicação + número do card: "Vestiários VRV 003 - 01.jpg" (pin em inglês: "… - 02 EN.jpg"). */
+const nomeArquivo = (i, p = pub) => `${nomeV2(p)} - ${String(i + 1).padStart(2, '0')}${p.cards[i].pin?.idioma === 'en' ? ' EN' : ''}.jpg`;
 
 let vez = Promise.resolve();
 /** Um uso do #exportador de cada vez (editor e segundo plano dividem o mesmo). */
@@ -1579,36 +1283,23 @@ function naVez(fn) {
 
 async function montarCard(p, i) {
   const host = $('#exportador');
-  if (ehV2(p)) {
-    host.innerHTML = renderCardV2({ card: p.cards[i], indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
-    const no = host.firstElementChild;
-    await document.fonts.load('800 75px Coda');
-    await document.fonts.load('400 32px "Public Sans"');
-    await document.fonts.load('700 18px "Public Sans"');
-    await document.fonts.ready;
-    await Promise.all($$('img', no).map((im) => im.decode().catch(() => {})));
-    return no;
-  }
-  host.innerHTML = `<div class="${classeCard(p)}">${renderCard({
-    card: p.cards[i], indice: i, total: p.cards.length, nucleo: NUCLEOS[p.nucleo], globais: p.globais, modo: 'exportar',
-    fonteImagem: (c, s) => fonteImagem(c, s, p),
-  })}</div>`;
+  host.innerHTML = renderCardV2({ card: p.cards[i], indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
   const no = host.firstElementChild;
+  await Promise.all([`${TEXTOS.titulo2.peso} 75px Coda`, '400 32px "Public Sans"', '700 18px "Public Sans"'].map((f) => document.fonts.load(f).catch(() => {})));
   await document.fonts.ready;
-  ajustarLayout(no);
   await Promise.all($$('img', no).map((im) => im.decode().catch(() => {})));
   return no;
 }
 
 /** JPG otimizado, sRGB, qualidade 0,86 (bom equilíbrio para redes que recomprimem).
- *  Post: 1080 × 1440. Pin: 1000 × 1500, desenhado em 1080 × 1620 e reduzido (a margem de 52 vira 48). */
+ *  Post: 1080 × 1440. Pin: 1000 × 1500, desenhado em 1080 × 1620 e reduzido. */
 const QUALIDADE_JPG = 0.86;
 function gerarArquivo(i, p = pub) {
   return naVez(async () => {
     const no = await montarCard(p, i);
-    const f = FORMATO_POR_ID[formatoDe(p)];
+    const f = FORMATOS[formatoDe(p)];
     const [w, h] = f.canvas;
-    const opc = { width: w, height: h, canvasWidth: f.larg, canvasHeight: f.alt, pixelRatio: 1, cacheBust: false, backgroundColor: COR.papel };
+    const opc = { width: w, height: h, canvasWidth: f.larg, canvasHeight: f.alt, pixelRatio: 1, cacheBust: false };
     await window.htmlToImage.toCanvas(no, opc); // 1ª passada carrega as fontes
     const canvas = await window.htmlToImage.toCanvas(no, opc);
     $('#exportador').innerHTML = '';
@@ -1620,7 +1311,7 @@ function gerarCapa(p) {
   if (!p.cards.length) return Promise.resolve('');
   return naVez(async () => {
     const no = await montarCard(p, 0);
-    const url = await window.htmlToImage.toJpeg(no, { width: LARG, height: altDe(p), pixelRatio: 0.25, quality: 0.82, backgroundColor: COR.papel });
+    const url = await window.htmlToImage.toJpeg(no, { width: LARG, height: altDe(p), pixelRatio: 0.25, quality: 0.82 });
     $('#exportador').innerHTML = '';
     return url;
   });
@@ -1648,7 +1339,7 @@ async function exportarCard() {
 
 const codigoPin = (i, p = pub) => `${dataArquivo(p)}-${String(i + 1).padStart(3, '0')}-${NUCLEOS[p.nucleo].sigla}`;
 const linkDoPin = (i, p = pub) => pinterest.linkFinal(p.cards[i].pin || {}, p.globais, {
-  sigla: NUCLEOS[p.nucleo].sigla, projeto: p.globais.projeto || p.titulo, codigo: codigoPin(i, p),
+  sigla: NUCLEOS[p.nucleo].sigla, projeto: projetoDe(p), codigo: codigoPin(i, p),
 });
 
 /** Lote de pins: o que vai para o textos.txt (seção 07 da estratégia do Pinterest). */
@@ -1683,10 +1374,10 @@ async function exportarTudo(p = pub, { progresso = aviso } = {}) {
   if (pin) {
     const lote = lotePins(p);
     pendentes = lote.filter((x) => x.avisos.length).length;
-    zip.file('textos.txt', pinterest.textosDoLote({ projeto: p.globais.projeto || tituloDe(p), nucleo: `Odisse ${NUCLEOS[p.nucleo].nome}`, pins: lote }));
+    zip.file('textos.txt', pinterest.textosDoLote({ projeto: projetoDe(p) || tituloDe(p), nucleo: `Odisse ${NUCLEOS[p.nucleo].nome}`, pins: lote }));
   }
   const u = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
-  baixar(u, ehV2(p) ? `${nomeV2(p)}.zip` : `${dataArquivo(p)}-${NUCLEOS[p.nucleo].sigla}-${nomeBase(p)}${pin ? '-pins' : ''}.zip`);
+  baixar(u, `${nomeV2(p)}.zip`);
   setTimeout(() => URL.revokeObjectURL(u), 4000);
   aviso(pin
     ? `Lote exportado (.zip, com textos.txt).${pendentes ? ` ${pendentes} ${pendentes === 1 ? 'pin tem' : 'pins têm'} avisos — veja o textos.txt.` : ''}`
@@ -1757,7 +1448,7 @@ async function enviarAoPool(p = pub, { auto = false, silencioso = false, progres
       const it = {
         ...(ant || {}),
         id, rede: pin ? 'pinterest' : 'instagram', formato: formatoDe(p), pub: p.id, card: pin ? card.id : null,
-        nucleo: p.nucleo, projeto: p.globais.projeto || tituloDe(p), titulo: pin ? l.titulo : tituloDe(p),
+        nucleo: p.nucleo, projeto: projetoDe(p) || tituloDe(p), titulo: pin ? l.titulo : tituloDe(p),
         imagens: imgs, miniatura: mini,
         pin: pin ? { titulo: l.titulo, descricao: l.descricao, alt: l.alt, pasta: card.pin?.pasta || '', pastaNome: l.pasta, link: l.link, idioma: l.idioma, tipo: l.tipo } : null,
         avisos: pin ? l.avisos : [],
@@ -1904,6 +1595,7 @@ async function rotear() {
     if (mudouLista) await montarResumos();
     if (mudouLista || mudouPool) renderInicio();
     reenviarPendentes();
+    arquivarAntigas();
   }
 }
 
@@ -2007,7 +1699,7 @@ function ligarEventos() {
     const campo = $('#globais [data-k="__titulo"]');
     if (campo) campo.value = pub.titulo;
     salvar();
-    if (v2()) atualizarCabecalhosV2();
+    atualizarCabecalhosV2();
   });
 
   // Informações padrão
@@ -2019,33 +1711,15 @@ function ligarEventos() {
 
   glob.addEventListener('click', (e) => {
     const o = e.target.closest('[data-origem]');
-    if (o) { pub.globais.origem = o.dataset.origem; salvar(); renderGlobais(); return; }
-    const b = e.target.closest('[data-trat]');
-    if (!b) return;
-    pub.globais.semTratamento = b.dataset.trat === 'original';
-    // a escolha da publicação passa a valer para todas as imagens (as escolhas imagem a imagem são zeradas)
-    for (const c of pub.cards) for (const im of Object.values(c.imgs || {})) if (im) delete im.original;
-    salvar();
-    renderGlobais();
-    renderTrilho();
-    renderImagens();
+    if (o) { pub.globais.origem = o.dataset.origem; salvar(); renderGlobais(); }
   });
 
   // Modelos
   $('#modelos').addEventListener('click', (e) => {
     if (e.target.closest('.info')) return;
     const b = e.target.closest('[data-modelo]');
-    if (b && v2()) aplicarUniversal(b.dataset.modelo);
-    else if (b) aplicarModelo(b.dataset.modelo);
+    if (b) aplicarUniversal(b.dataset.modelo);
   });
-  $('#modelos').addEventListener('toggle', (e) => {
-    const d = e.target.closest('details[data-grupo]');
-    if (!d) return;
-    const fechados = new Set(prefs.get(v2() ? 'gruposFechadosV2' : 'gruposFechados', []));
-    if (d.open) fechados.delete(d.dataset.grupo); else fechados.add(d.dataset.grupo);
-    prefs.set(v2() ? 'gruposFechadosV2' : 'gruposFechados', [...fechados]);
-    if (d.open) requestAnimationFrame(escalarMiniaturas);
-  }, true);
 
   // Imagens
   const imgs = $('#imagens');
@@ -2056,8 +1730,6 @@ function ligarEventos() {
     const s = b.dataset.slot;
     if (b.dataset.acao === 'trocar') { abrirSeletor(c.id, s); return; }
     if (b.dataset.acao === 'remover') delete c.imgs[s];
-    if (b.dataset.acao === 'original') c.imgs[s].original = true;
-    if (b.dataset.acao === 'tratada') c.imgs[s].original = false;
     salvar();
     renderTrilho();
     renderImagens();
@@ -2089,16 +1761,7 @@ function ligarEventos() {
     const cc = e.target.closest('[data-cor-card]');
     if (cc) { cardAtivo().cor = cc.dataset.corCard; salvar(); renderTrilho(); renderImagens(); return; }
     const cv = e.target.closest('[data-variante-card]');
-    if (cv) { aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard); return; }
-    const b = e.target.closest('[data-op]');
-    if (!b) return;
-    const c = cardAtivo();
-    // card antigo: o véu de baixo seguia o de cima; ao mexer no de cima, o de baixo fica com o nível que tinha
-    const fixar = b.dataset.op === 'veu' && c.opcoes?.veuBase == null ? { veuBase: c.opcoes?.veu ?? OP_VEU.padrao } : {};
-    c.opcoes = { ...(c.opcoes || {}), ...fixar, [b.dataset.op]: b.dataset.v };
-    salvar();
-    renderTrilho();
-    renderImagens();
+    if (cv) aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard);
   });
   // Pinterest: campos do pin ativo
   const pinEl = $('#pinterest');
@@ -2129,73 +1792,6 @@ function ligarEventos() {
     }
   });
 
-  // Textos do card: estilo (01–03 do macro) e ligado/desligado
-  const mudarTexto = (chave, mudanca) => {
-    const c = cardAtivo();
-    c.textos = { ...(c.textos || {}), [chave]: { ...(c.textos?.[chave] || {}), ...mudanca } };
-    salvar();
-    renderTrilho();
-    renderOpcoes();
-  };
-  const textos = $('#textos');
-  textos.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-txt-estilo]');
-    if (b && !b.disabled) mudarTexto(b.dataset.txtEstilo, { estilo: b.dataset.v });
-  });
-  textos.addEventListener('change', (e) => {
-    const k = e.target.dataset?.txtAtivo;
-    if (k) mudarTexto(k, { ativo: e.target.checked });
-  });
-  // Caixa de texto do painel ↔ texto no card
-  textos.addEventListener('input', (e) => {
-    const cx = e.target.closest('[data-txt-campo]');
-    if (!cx) return;
-    const k = cx.dataset.txtCampo;
-    if (cx.dataset.txtGlobal !== undefined) { aoMudarGlobal(k, cx.innerText.replace(/\n+$/, '')); return; }
-    const html = limparHtml(cx.innerHTML);
-    cardAtivo().campos[k] = html;
-    const el = $(`#trilho .peca.ativa [data-campo="${k}"]`);
-    if (el) {
-      el.innerHTML = html;
-      if (el.dataset.fit) ajustar(el);
-      if (el.dataset.cresce) crescer(el);
-      refluir(el.closest('.card'));
-      atualizarAvisosFicha();
-    }
-    salvar();
-  });
-  textos.addEventListener('keydown', (e) => {
-    const cx = e.target.closest('[data-txt-campo]');
-    if (!cx) return;
-    if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertLineBreak'); }
-    if (e.key === 'Escape') cx.blur();
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && cx.dataset.txtGlobal === undefined) { e.preventDefault(); document.execCommand('bold'); }
-  });
-  textos.addEventListener('paste', (e) => {
-    if (!e.target.closest('[data-txt-campo]')) return;
-    e.preventDefault();
-    document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
-  });
-  // Ficha: rótulo e valor de cada linha
-  let timerFicha;
-  $('#ficha').addEventListener('input', (e) => {
-    const k = e.target.dataset?.ficha;
-    if (!k) return;
-    const c = cardAtivo();
-    c.campos = c.campos || {};
-    c.campos[k] = esc(e.target.value);
-    const el = $(`#trilho .peca.ativa .card [data-campo="${k}"]`);
-    if (el && el.closest('.ficha-linha')?.style.display !== 'none') {
-      el.textContent = e.target.value;
-      refluir(el.closest('.card'));
-      atualizarAvisosFicha();
-    } else {
-      // linha que ainda não está no card (vazia até agora): redesenha
-      clearTimeout(timerFicha);
-      timerFicha = setTimeout(renderTrilho, 250);
-    }
-    salvar();
-  });
   // Macrosseções recolhíveis (lembradas)
   $$('#globais details.macro').forEach((d) => {
     if (prefs.get('macrosFechadas', []).includes(d.dataset.macro)) d.open = false;
@@ -2266,8 +1862,6 @@ function ligarEventos() {
     if (!peca) return;
     const i = Number(peca.dataset.i);
     if (i !== pub.ativo) { irPara(i); return; }
-    const g = e.target.closest('[data-global]');
-    if (g) { focarGlobal(g.dataset.global); return; }
     const vazio = e.target.closest('.slot[data-vazio]');
     if (vazio) abrirSeletor(peca.dataset.id, vazio.dataset.slot);
   });
@@ -2280,15 +1874,7 @@ function ligarEventos() {
     const el = e.target.closest('[data-campo]');
     if (!el) return;
     cardAtivo().campos[el.dataset.campo] = limparHtml(el.innerHTML);
-    if (v2()) { conferirTextos(el.closest('.card2')); salvar(); return; }
-    if (el.dataset.fit) ajustar(el);
-    if (el.dataset.cresce) crescer(el);
-    refluir(el.closest('.card')); // imagens em bloco acompanham o texto que cresce ou encolhe
-    const caixa = $(`#textos [data-txt-campo="${el.dataset.campo}"]`);
-    if (caixa && document.activeElement !== caixa) caixa.innerHTML = el.innerHTML;
-    const campoFicha = $(`#ficha [data-ficha="${el.dataset.campo}"]`);
-    if (campoFicha) campoFicha.value = textoPuro(el.innerHTML);
-    atualizarAvisosFicha();
+    conferirTextos(el.closest('.card2'));
     salvar();
   });
   trilho.addEventListener('focusout', (e) => {
@@ -2377,51 +1963,9 @@ function ligarEventos() {
   new ResizeObserver(() => { if (pub) renderTrilho(); }).observe($('#trilhoWrap'));
 }
 
-function focarGlobal(k) {
-  const alvo = $(`#globais [data-campo-global="${k}"]`) || $(`#textos [data-txt-campo="${k}"]`)?.closest('.texto-item');
-  if (!alvo) return;
-  alvo.closest('details.macro')?.setAttribute('open', '');
-  alvo.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  alvo.classList.remove('pisca');
-  void alvo.offsetWidth;
-  alvo.classList.add('pisca');
-  (alvo.querySelector('input, textarea, [contenteditable]'))?.focus();
-}
-
 function erroExport(err) {
   console.error(err);
   aviso('Não foi possível exportar. Abra o editor por um servidor (veja o README).');
-}
-
-// ---------------------------------------------------------------------------
-// Migração das versões anteriores (carrossel único por núcleo, imagens embutidas)
-
-async function migrar() {
-  const antigo = await local.ler('estado');
-  if (!antigo?.decks || (await local.lerMeta('migrado'))) return;
-  for (const id of ORDEM_NUCLEOS) {
-    const d = antigo.decks[id];
-    if (!d) continue;
-    await local.gravarMeta('globais:' + id, d.globais);
-    const temImagem = d.cards?.some((c) => Object.values(c.imgs || {}).some((im) => im?.src));
-    if (!temImagem || antigo.versao !== 2) continue;
-    const p = await novaPublicacao(id);
-    p.titulo = `${d.globais?.projeto || NUCLEOS[id].nome} (rascunho anterior)`;
-    p.globais = { ...p.globais, ...d.globais };
-    p.cards = await Promise.all(d.cards.map(async (c) => {
-      const imgs = {};
-      for (const [s, im] of Object.entries(c.imgs || {})) {
-        if (!im?.src) continue;
-        const ref = uid('i');
-        await local.gravarImg(ref, im.src);
-        const { src, ...resto } = im;
-        imgs[s] = { ...resto, ref };
-      }
-      return { ...c, imgs };
-    }));
-    await local.gravarPub(p);
-  }
-  await local.gravarMeta('migrado', true);
 }
 
 // ---------------------------------------------------------------------------
@@ -2452,14 +1996,11 @@ function ligarDicas() {
 }
 
 async function iniciar() {
-  instalarPadroes();
-  await carregarPadroesCards(); // os padrões editados (página Padrões) antes de desenhar qualquer card
-  padroesCardsDaNuvem().then((mudou) => { if (mudou && pub) renderTrilho(); });
+  await carregarPadroes(); // combinações e estilos de texto (página Padrões) antes de desenhar qualquer card
+  padroesDaNuvem().then((mudou) => { if (mudou && pub) { renderTrilho(); renderModelos(); renderImagens(); } });
   ligarDicas();
   status('pronto');
-  carregarMarca(); // por baixo: o site abre com a cópia guardada da Marca
-  await migrar();
-  await document.fonts.load('700 112px Inter').catch(() => {});
+  await Promise.all(['800 75px Coda', '400 32px "Public Sans"', '700 18px "Public Sans"'].map((f) => document.fonts.load(f).catch(() => {})));
   await document.fonts.ready;
   ligarEventos();
   await rotear();
