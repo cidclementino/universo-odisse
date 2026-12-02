@@ -1,0 +1,94 @@
+/* Card v2 (3:4) — 1080 × 1440 px. Figma "publicações - padrão".
+   Margem 20 · cabeçalho em y 20 (30 px) · conteúdo a partir de y 70 · 6 combinações de cor.
+   Estilos de texto: Pub_título_001/002 (Coda ExtraBold), Pub_corpo e Pub_rótulo (Public Sans). */
+
+@font-face { font-family: 'Coda'; font-style: normal; font-weight: 800; font-display: block;
+  src: url('../fonts/coda-latin-800-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Coda'; font-style: normal; font-weight: 800; font-display: block;
+  src: url('../fonts/coda-latin-ext-800-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/public-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/public-sans-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 700; font-display: block;
+  src: url('../fonts/public-sans-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Public Sans'; font-style: normal; font-weight: 700; font-display: block;
+  src: url('../fonts/public-sans-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* Combinações (fundo / tinta) */
+.card2[data-cor="cor1"] { --fundo: #FBF8F1; --tinta: #202020; }
+.card2[data-cor="cor2"] { --fundo: #1F4A73; --tinta: #FBF8F1; }
+.card2[data-cor="cor3"] { --fundo: #EBCF9E; --tinta: #1C2130; }
+.card2[data-cor="cor4"] { --fundo: #D9772B; --tinta: #FBF8F1; }
+.card2[data-cor="cor5"] { --fundo: #F5B841; --tinta: #5A2617; }
+.card2[data-cor="cor6"] { --fundo: #5A2617; --tinta: #F5B841; }
+
+.card2 {
+  position: relative;
+  width: 1080px; height: 1440px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--fundo);
+  color: var(--tinta);
+  font-family: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+.card2 * { box-sizing: border-box; }
+.card2 > * { position: absolute; }
+
+/* Cabeçalho: mão (selo Estúdio 02) + identificação, Pub_rótulo 18/21 */
+.card2 .c2-cab { left: 20px; top: 20px; width: 1040px; height: 30px; display: flex; align-items: center; z-index: 3; }
+.card2 .c2-cab .mark { flex: none; display: block; }
+.card2 .c2-ident {
+  margin-left: auto; white-space: nowrap; overflow: hidden;
+  font: 400 18px/21px 'Public Sans', sans-serif; letter-spacing: 0; text-transform: uppercase;
+  display: flex; align-items: center; gap: .3em;
+}
+.card2 .c2-ident b { font-weight: 700; display: inline-flex; align-items: center; gap: .3em; }
+.card2 .c2-seta { display: block; flex: none; }
+.card2 .c2-seta.volta { transform: rotate(180deg); }
+
+/* Imagens: pontos de 10 px a 20 px dos cantos, na cor do fundo */
+.card2 .c2-img { overflow: hidden; background: #D9D9D9; z-index: 1; }
+.card2 .c2-img img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.card2 .c2-img.contain { background: transparent; }
+.card2 .c2-img.contain img { object-fit: contain; }
+.card2 .c2-p { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--fundo); z-index: 2; pointer-events: none; }
+.card2 .c2-p.a { left: 20px; top: 20px; } .card2 .c2-p.b { right: 20px; top: 20px; }
+.card2 .c2-p.c { left: 20px; bottom: 20px; } .card2 .c2-p.d { right: 20px; bottom: 20px; }
+
+/* Textos: caixas fixas, sem ajuste de corpo */
+.card2 .c2-txt { display: flex; flex-direction: column; z-index: 2; white-space: pre-wrap; overflow-wrap: break-word; }
+.card2 .c2-txt > div { min-height: 1em; }
+.card2 .c2-txt.base { justify-content: flex-end; }
+.card2 .c2-txt.meio { justify-content: center; }
+.card2 .c2-txt.centro { text-align: center; }
+.card2 .c2-titulo { font: 800 75px/85px 'Coda', 'Arial Black', sans-serif; letter-spacing: 0; text-transform: uppercase; } /* Pub_título_002 */
+.card2 .c2-titulo.capa { font-size: 125px; line-height: 140px; }                                                     /* Pub_título_001 */
+.card2 .c2-corpo, .card2 .c2-legenda { font: 400 32px/38px 'Public Sans', sans-serif; letter-spacing: 0; }          /* Pub_corpo */
+.card2 .c2-txt p { margin: 0; }
+.card2 .c2-corpo p + p { margin-top: 20px; }
+.card2 .c2-txt b { font-weight: 700; }
+
+/* ---- Somente no editor ------------------------------------------------ */
+.card2.editar [contenteditable] { outline: none; cursor: text; }
+.card2.editar [contenteditable]:empty::before { content: attr(data-ph); opacity: .42; }
+.card2.editar .c2-txt:hover { box-shadow: 0 0 0 2px rgba(127, 140, 152, .35); }
+.card2.editar .c2-txt:focus-within { box-shadow: 0 0 0 3px rgba(60, 130, 220, .75); }
+.card2.editar .c2-txt.estoura { box-shadow: 0 0 0 3px rgba(214, 64, 48, .85); }
+.card2.editar .c2-img { cursor: grab; }
+.card2.editar .c2-img[data-vazio] {
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background-image: repeating-linear-gradient(-45deg, rgba(0,0,0,.06) 0 2px, transparent 2px 22px);
+}
+.card2 .c2-vazio {
+  font: 600 26px/1 'Public Sans', sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  color: #202020; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;
+}

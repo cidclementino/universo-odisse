@@ -317,6 +317,14 @@ body.vista-padroes .inicio, body.vista-padroes .pub-barra, body.vista-padroes .e
 body:not(.vista-padroes) .padroes { display: none; }
 .padroes { overflow-y: auto; background: var(--ui-painel); padding: 26px 32px 48px; color: var(--ui-texto); font: 400 13px/1.45 var(--ui-fonte); }
 @media (max-width: 760px) { .padroes { padding: 18px 16px 24px; } }
+/* Catálogo dos universais v2 (card de 1080 × 1440 reduzido a 30%) */
+.mk-cat-desc { margin: 0 0 14px; color: var(--ui-texto-2); max-width: 760px; }
+.mk-cat-fila { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 12px; }
+.mk-cat-peca { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.mk-cat-peca figcaption { font-size: 12px; color: var(--ui-texto-2); }
+.mk-cat-peca figcaption b { color: var(--ui-texto); }
+.mk-cat-moldura { width: 324px; height: 432px; overflow: hidden; border-radius: 2px; box-shadow: 0 0 0 1px var(--ui-linha); }
+.mk-cat-moldura > .card2 { transform: scale(.3); transform-origin: 0 0; pointer-events: none; }
 .mk-pd-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mk-pd-pend { color: var(--ui-destaque-texto); font-weight: 600; }
 .mk-pd-vazio { color: var(--ui-texto-3); padding: 16px; margin: 0; }
