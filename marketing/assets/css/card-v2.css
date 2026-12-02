@@ -84,10 +84,7 @@
 .card2.editar .c2-txt:focus-within { box-shadow: 0 0 0 3px rgba(60, 130, 220, .75); }
 .card2.editar .c2-txt.estoura { box-shadow: 0 0 0 3px rgba(214, 64, 48, .85); }
 .card2.editar .c2-img { cursor: grab; }
-.card2.editar .c2-img[data-vazio] {
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
-  background-image: repeating-linear-gradient(-45deg, rgba(0,0,0,.06) 0 2px, transparent 2px 22px);
-}
+.card2.editar .c2-img[data-vazio] { cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .card2 .c2-vazio {
   font: 600 26px/1 'Public Sans', sans-serif; letter-spacing: .06em; text-transform: uppercase;
   color: #202020; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;
