@@ -322,6 +322,27 @@ body:not(.vista-padroes) .padroes { display: none; }
   font: 800 10px/1 'Coda', sans-serif; font-style: normal; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 .nucleo-tiles:has(.tile-unico) { grid-template-columns: minmax(0, 320px); }
 .modelos-v2 { padding: 4px 0 18px; }
+/* Personalização do card v2: variante em esquemas, combinação em amostras */
+.v2-op { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.v2-op__rot { font-size: 12px; font-weight: 600; color: var(--ardosia); }
+.v2-op__rot small { font-weight: 400; color: var(--ardosia-2, #7F8C98); margin-left: 6px; }
+.v2-var { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; }
+.v2-var button { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+  font-size: 11px; font-weight: 600; line-height: 1; color: var(--ardosia-2, #7F8C98); }
+.v2-var svg { display: block; width: 100%; aspect-ratio: 3 / 4; background: #FFFFFF; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--linha-2, #D5D9DE); transition: box-shadow .12s ease; }
+.v2-var .e-img { fill: #C9CED4; }
+.v2-var .e-txt { fill: #8E98A3; }
+.v2-var button:hover svg { box-shadow: inset 0 0 0 1px var(--ardosia-2, #7F8C98); }
+.v2-var button.ativo { color: var(--ardosia); }
+.v2-var button.ativo svg { box-shadow: 0 0 0 2px var(--azul); }
+.v2-var button.ativo .e-img { fill: #A9B3BE; }
+.v2-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.v2-cores button { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; background: var(--f); color: var(--t);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); display: flex; align-items: center; justify-content: center; transition: transform .12s ease; }
+.v2-cores button b { font: 800 12px/1 'Coda', sans-serif; }
+.v2-cores button:hover { transform: scale(1.06); }
+.v2-cores button.ativo { box-shadow: inset 0 0 0 1px rgba(0,0,0,.14), 0 0 0 2px #FFFFFF, 0 0 0 4px var(--azul); }
 .seg-amostras button .amostra.amostra-v2 { width: 26px; height: 20px; vertical-align: middle; }
 /* Catálogo dos universais v2 (card de 1080 × 1440 reduzido a 30%) */
 .mk-cat-desc { margin: 0 0 14px; color: var(--ui-texto-2); max-width: 760px; }

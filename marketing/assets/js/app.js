@@ -938,7 +938,7 @@ function renderModelosV2() {
   $('#modelos').classList.remove('pins');
   $('#modelos').innerHTML = `<div class="modelos modelos-v2">${UNIVERSAIS.map((u) => `
     <button class="modelo ${c?.modelo === u.id ? 'ativo' : ''}" data-modelo="${u.id}">
-      <div class="mini">${renderCardV2({ card: { ...cardV2('m', u.id, 'A'), cor: c ? corDe(c, pub) : 'cor1' }, indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
+      <div class="mini">${renderCardV2({ card: { ...cardV2('m', u.id, 'A'), cor: 'cor1' }, indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
       <span class="cod">${u.cod}</span>
       <b>${esc(u.nome)}${info(u.desc)}</b>
     </button>`).join('')}</div>`;
@@ -1200,6 +1200,22 @@ const FAIXAS = [
 
 // ---- Personalização do card (opções do modelo) ------------------------------
 
+/** Esquema da variante: imagens cheias, textos em linhas (card 1080 × 1440 reduzido). */
+function esquemaV2(v) {
+  const pecas = v.pecas.map((p) => {
+    if (p.k === 'i') return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" class="e-img"/>`;
+    const alt = p.k === 't' ? 64 : 30, passo = p.k === 't' ? 100 : 56;
+    const n = Math.max(1, Math.min(p.k === 't' ? 2 : 3, Math.floor(p.h / passo)));
+    const y0 = p.base ? p.y + p.h - n * passo : p.meio ? p.y + (p.h - n * passo) / 2 : p.y;
+    return Array.from({ length: n }, (_, j) => {
+      const w = p.w * (j === n - 1 ? 0.6 : 1);
+      const x = p.centro ? p.x + (p.w - w) / 2 : p.x;
+      return `<rect x="${x}" y="${y0 + j * passo}" width="${w}" height="${alt}" rx="6" class="e-txt"/>`;
+    }).join('');
+  }).join('');
+  return `<svg viewBox="0 0 1080 1440" aria-hidden="true">${v.semCab ? '' : '<rect x="20" y="22" width="40" height="26" rx="4" class="e-txt"/>'}${pecas}</svg>`;
+}
+
 function renderOpcoesV2(c) {
   const el = $('#opcoes');
   $('#textos').hidden = true; $('#textos').innerHTML = '';
@@ -1207,15 +1223,14 @@ function renderOpcoesV2(c) {
   el.hidden = false;
   const atual = corDe(c, pub);
   const u = universalDe(c), va = varianteDe(c);
-  const amostra = (k) => `<i class="amostra amostra-v2" style="background:${COMBINACOES[k].fundo};color:${COMBINACOES[k].tinta}">Aa</i>`;
-  const variantes = u.variantes.length > 1 ? `<div class="opcao"><span>Variante</span>
-      <div class="seg seg-variantes" role="group" aria-label="Variante">${u.variantes.map((v) =>
-        `<button data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${esc(v.nome)}">${v.id} · ${esc(v.nome)}</button>`).join('')}</div></div>` : '';
+  const variantes = u.variantes.length > 1 ? `<div class="v2-op"><span class="v2-op__rot">Variante <small>${va.id} · ${esc(va.nome)}</small></span>
+      <div class="v2-var" role="group" aria-label="Variante">${u.variantes.map((v) =>
+        `<button type="button" data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${v.id} · ${esc(v.nome)}">${esquemaV2(v)}<span>${v.id}</span></button>`).join('')}</div></div>` : '';
   el.innerHTML = `<h3>Personalização${info(`${u.cod} · ${u.nome}. O universal se escolhe à direita; aqui, a variante e a combinação de cor deste card.`)}</h3>
     ${variantes}
-    <div class="opcao"><span>Combinação</span>
-      <div class="seg seg-amostras" role="group" aria-label="Combinação do card">
-        ${Object.keys(COMBINACOES).map((k) => `<button data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${k}">${amostra(k)}</button>`).join('')}
+    <div class="v2-op"><span class="v2-op__rot">Combinação <small>${atual.replace('cor', 'Cor ')}</small></span>
+      <div class="v2-cores" role="group" aria-label="Combinação do card">
+        ${Object.entries(COMBINACOES).map(([k, cc]) => `<button type="button" data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${k.replace('cor', 'Cor ')}" style="--f:${cc.fundo};--t:${cc.tinta}"><b>Aa</b></button>`).join('')}
       </div></div>`;
 }
 
@@ -2072,7 +2087,7 @@ function ligarEventos() {
   // Opções do card
   $('#opcoes').addEventListener('click', (e) => {
     const cc = e.target.closest('[data-cor-card]');
-    if (cc) { cardAtivo().cor = cc.dataset.corCard; salvar(); renderTrilho(); renderModelos(); renderImagens(); return; }
+    if (cc) { cardAtivo().cor = cc.dataset.corCard; salvar(); renderTrilho(); renderImagens(); return; }
     const cv = e.target.closest('[data-variante-card]');
     if (cv) { aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard); return; }
     const b = e.target.closest('[data-op]');
