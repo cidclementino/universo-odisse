@@ -320,6 +320,8 @@ body:not(.vista-padroes) .padroes { display: none; }
 /* Amostras das combinações v2 (fundo / tinta) */
 .amostra-v2 { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 20px; border-radius: 3px;
   font: 800 10px/1 'Coda', sans-serif; font-style: normal; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.nucleo-tiles:has(.tile-unico) { grid-template-columns: minmax(0, 320px); }
+.modelos-v2 { padding: 4px 0 18px; }
 .seg-amostras button .amostra.amostra-v2 { width: 26px; height: 20px; vertical-align: middle; }
 /* Catálogo dos universais v2 (card de 1080 × 1440 reduzido a 30%) */
 .mk-cat-desc { margin: 0 0 14px; color: var(--ui-texto-2); max-width: 760px; }

@@ -114,7 +114,7 @@ async function novaPublicacao(nucleoId, formato = '3x4') {
     return {
       id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, titulo: '', cor: 'cor1',
       globais: { artefato: '', codigo: '' },
-      cards: SEQUENCIA_V2.map(([m, v]) => cardV2(uid('c'), m, v)),
+      cards: SEQUENCIA_V2.map(([m, v]) => ({ ...cardV2(uid('c'), m, v), cor: 'cor1' })),
       ativo: 0, criado: agora, atualizado: agora, capa: '',
     };
   }
@@ -489,7 +489,13 @@ function renderInicio() {
   const narq = doFormato.length - ativas.length;
   if (!narq) ui.arquivadas = false;
   const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : q === 1 ? 'publicação' : 'publicações');
-  const tiles = ORDEM_NUCLEOS.map((id) => {
+  const tileUnico = `<button type="button" class="tile tile-unico" data-criar="estudio" style="--painel:#FBF8F1;--tinta:#202020">
+      <span class="tile-selo">${mark('mao', 50)}</span>
+      <span class="tile-txt"><b>Nova publicação</b><small>Posts 3:4 · cards universais. O núcleo se escolhe no editor.</small></span>
+      <span class="tile-mais">+ Criar</span>
+      <span class="tile-qtd">${ativas.length} ${unid(ativas.length)}</span>
+    </button>`;
+  const tiles = !pins ? tileUnico : ORDEM_NUCLEOS.map((id) => {
     const n = NUCLEOS[id];
     const qtd = ativas.filter((r) => r.nucleo === id).length;
     return `<button type="button" class="tile" data-criar="${id}" style="--painel:${n.painel};--tinta:${tintaSobre(n.painel)}">
@@ -840,14 +846,13 @@ const CAMPOS_PIN = [
 function renderGlobaisV2() {
   const g = pub.globais;
   const campo = (k, rot, valor, ph, dica) => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="text" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
-  const cores = Object.entries(COMBINACOES).map(([k, c]) => `<button data-cor-pub="${k}" class="${pub.cor === k ? 'ativo' : ''}" aria-pressed="${pub.cor === k}" title="${k}">
-      <i class="amostra amostra-v2" style="background:${c.fundo};color:${c.tinta}">Aa</i></button>`).join('');
+  const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
   $('#globaisPub').innerHTML = `
+    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info('Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
+      <select data-k="__nucleo">${nucleos}</select></label>
     ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
     ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
     ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no cabeçalho e no nome dos arquivos.')}
-    <div class="campo opcao"><span>Combinação${info('Fundo e texto de todos os cards da publicação. Cada card pode ter a sua, em Dados do card.')}</span>
-      <div class="seg seg-amostras" role="group" aria-label="Combinação">${cores}</div></div>
     <div class="pub-datas" id="datasPub">${datasDaPublicacao()}</div>
     <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. O .zip leva o mesmo nome, sem o número.')}</p>`;
 }
@@ -897,6 +902,12 @@ function aoMudarGlobal(k, v) {
     if (v2()) atualizarCabecalhosV2();
     return;
   }
+  if (v2() && k === '__nucleo') {
+    pub.nucleo = v;
+    salvar();
+    renderEditor();
+    return;
+  }
   if (v2()) {
     pub.globais[k] = v;
     salvar();
@@ -924,22 +935,18 @@ const EX_MINI = {
 };
 function renderModelosV2() {
   const c = cardAtivo();
-  const fechados = prefs.get('gruposFechadosV2', []);
   $('#modelos').classList.remove('pins');
-  $('#modelos').innerHTML = UNIVERSAIS.map((u) => `<details class="grupo-modelos" data-grupo="${u.id}" ${fechados.includes(u.id) ? '' : 'open'}>
-      <summary><span>${u.cod} · ${esc(u.nome)}</span><small>${u.variantes.length}</small></summary>
-      <div class="modelos">${u.variantes.map((v) => `
-        <button class="modelo ${c?.modelo === u.id && varianteDe(c).id === v.id ? 'ativo' : ''}" data-modelo="${u.id}" data-variante="${v.id}">
-          <div class="mini">${renderCardV2({ card: cardV2('m', u.id, v.id), indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
-          <span class="cod">${u.cod}${u.variantes.length > 1 ? ` ${v.id}` : ''}</span>
-          <b>${esc(v.nome)}${info(u.desc)}</b>
-        </button>`).join('')}</div>
-    </details>`).join('');
+  $('#modelos').innerHTML = `<div class="modelos modelos-v2">${UNIVERSAIS.map((u) => `
+    <button class="modelo ${c?.modelo === u.id ? 'ativo' : ''}" data-modelo="${u.id}">
+      <div class="mini">${renderCardV2({ card: { ...cardV2('m', u.id, 'A'), cor: c ? corDe(c, pub) : 'cor1' }, indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI })}</div>
+      <span class="cod">${u.cod}</span>
+      <b>${esc(u.nome)}${info(u.desc)}</b>
+    </button>`).join('')}</div>`;
   requestAnimationFrame(escalarMiniaturas);
 }
 const marcarModeloAtivo = () => {
   const c = cardAtivo();
-  $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === c?.modelo && (!v2() || b.dataset.variante === varianteDe(c).id)));
+  $$('.modelo', $('#modelos')).forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === c?.modelo));
 };
 
 function renderModelos() {
@@ -969,7 +976,7 @@ function renderModelos() {
   requestAnimationFrame(escalarMiniaturas);
 }
 function escalarMiniaturas() {
-  $$('#modelos details[open] .mini').forEach((mini) => {
+  $$('#modelos details[open] .mini, #modelos .modelos-v2 .mini').forEach((mini) => {
     const c = mini.firstElementChild;
     if (c.dataset.k) return;
     const k = mini.clientWidth / LARG;
@@ -981,11 +988,14 @@ function escalarMiniaturas() {
 }
 
 /** v2: troca o universal e a variante do card; textos e imagens ficam (mesmas chaves). */
+/** v2: troca o universal (variante A) ou só a variante do card. Textos e imagens ficam (mesmas chaves). */
 function aplicarUniversal(id, variante) {
   const c = cardAtivo();
-  if (!c || (c.modelo === id && c.variante === variante)) return;
+  if (!c) return;
+  const v = variante || (c.modelo === id ? c.variante : 'A');
+  if (c.modelo === id && c.variante === v) return;
   c.modelo = id;
-  c.variante = variante;
+  c.variante = v;
   salvar();
   renderTrilho();
   marcarModeloAtivo();
@@ -1195,12 +1205,16 @@ function renderOpcoesV2(c) {
   $('#textos').hidden = true; $('#textos').innerHTML = '';
   $('#ficha').hidden = true; $('#ficha').innerHTML = '';
   el.hidden = false;
-  const atual = COMBINACOES[c.cor] ? c.cor : '';
+  const atual = corDe(c, pub);
+  const u = universalDe(c), va = varianteDe(c);
   const amostra = (k) => `<i class="amostra amostra-v2" style="background:${COMBINACOES[k].fundo};color:${COMBINACOES[k].tinta}">Aa</i>`;
-  el.innerHTML = `<h3>Personalização${info('Universal e variante: escolha à direita. A combinação vem da publicação; aqui o card pode ter a sua.')}</h3>
+  const variantes = u.variantes.length > 1 ? `<div class="opcao"><span>Variante</span>
+      <div class="seg seg-variantes" role="group" aria-label="Variante">${u.variantes.map((v) =>
+        `<button data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${esc(v.nome)}">${v.id} · ${esc(v.nome)}</button>`).join('')}</div></div>` : '';
+  el.innerHTML = `<h3>Personalização${info(`${u.cod} · ${u.nome}. O universal se escolhe à direita; aqui, a variante e a combinação de cor deste card.`)}</h3>
+    ${variantes}
     <div class="opcao"><span>Combinação</span>
       <div class="seg seg-amostras" role="group" aria-label="Combinação do card">
-        <button data-cor-card="" class="${atual ? '' : 'ativo'}" aria-pressed="${!atual}" title="A da publicação">Pub.</button>
         ${Object.keys(COMBINACOES).map((k) => `<button data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${k}">${amostra(k)}</button>`).join('')}
       </div></div>`;
 }
@@ -1430,7 +1444,7 @@ function irPara(i) {
 
 function adicionarCard(depois = true) {
   if (v2()) {
-    const c = cardV2(uid('c'), 'u03', 'A');
+    const c = { ...cardV2(uid('c'), 'u03', 'A'), cor: corDe(cardAtivo(), pub) };
     const pos = depois ? pub.ativo + 1 : pub.ativo;
     pub.cards.splice(pos, 0, c);
     pub.ativo = pos;
@@ -1989,8 +2003,6 @@ function ligarEventos() {
   });
 
   glob.addEventListener('click', (e) => {
-    const cp = e.target.closest('[data-cor-pub]');
-    if (cp) { pub.cor = cp.dataset.corPub; salvar(); renderGlobais(); renderTrilho(); renderModelos(); renderImagens(); return; }
     const o = e.target.closest('[data-origem]');
     if (o) { pub.globais.origem = o.dataset.origem; salvar(); renderGlobais(); return; }
     const b = e.target.closest('[data-trat]');
@@ -2008,7 +2020,7 @@ function ligarEventos() {
   $('#modelos').addEventListener('click', (e) => {
     if (e.target.closest('.info')) return;
     const b = e.target.closest('[data-modelo]');
-    if (b && v2()) aplicarUniversal(b.dataset.modelo, b.dataset.variante);
+    if (b && v2()) aplicarUniversal(b.dataset.modelo);
     else if (b) aplicarModelo(b.dataset.modelo);
   });
   $('#modelos').addEventListener('toggle', (e) => {
@@ -2060,12 +2072,9 @@ function ligarEventos() {
   // Opções do card
   $('#opcoes').addEventListener('click', (e) => {
     const cc = e.target.closest('[data-cor-card]');
-    if (cc) {
-      const c = cardAtivo();
-      if (cc.dataset.corCard) c.cor = cc.dataset.corCard; else delete c.cor;
-      salvar(); renderTrilho(); renderImagens();
-      return;
-    }
+    if (cc) { cardAtivo().cor = cc.dataset.corCard; salvar(); renderTrilho(); renderModelos(); renderImagens(); return; }
+    const cv = e.target.closest('[data-variante-card]');
+    if (cv) { aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard); return; }
     const b = e.target.closest('[data-op]');
     if (!b) return;
     const c = cardAtivo();
