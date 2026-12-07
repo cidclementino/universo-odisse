@@ -628,6 +628,10 @@ function desenharCub(regiao) {
         <span class="hon-param__rotulo">Fonte e competência</span>
         <span class="hon-param__nota"><b>${escHtml(r.fonte || '—')}</b> · ${escHtml(r.competencia_referencia || '—')}${r.pdf_origem ? ` · <a href="${escHtml(r.pdf_origem)}" target="_blank" rel="noopener">PDF de origem</a>` : ''}</span>
       </div>
+      <div class="hon-param hon-param--info" id="cub-rotina">
+        <span class="hon-param__rotulo">Rotina mensal</span>
+        <span class="hon-param__nota muted">Conferindo…</span>
+      </div>
     </div>
     <div class="rolagem"><table class="tabela ref-tabela">
       <thead><tr><th style="width:110px">Código</th><th>Descrição</th><th class="num">Honerado (R$/m²)</th><th class="num">Desonerado (R$/m²)</th></tr></thead>
@@ -649,6 +653,26 @@ function desenharCub(regiao) {
     </div>`;
   const sel = el.querySelector('#cub-regiao');
   if (sel) sel.onchange = (e) => desenharCub(e.target.value);
+  desenharRotinaCub();
+}
+
+// Situação da rotina mensal do CUB (data/cub-status.json, gravado pelo Actions dias 8 e 15)
+let CUB_STATUS = null;
+async function desenharRotinaCub() {
+  const caixa = document.querySelector('#cub-rotina .hon-param__nota');
+  if (!caixa) return;
+  try {
+    if (!CUB_STATUS) {
+      const res = await fetch('data/cub-status.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(res.status);
+      CUB_STATUS = await res.json();
+    }
+  } catch (_) { caixa.textContent = 'Situação indisponível.'; return; }
+  const st = CUB_STATUS;
+  const quando = st.verificado_em ? new Date(st.verificado_em).toLocaleDateString('pt-BR') : null;
+  const situacao = st.ok === true ? 'Em dia' : st.ok === false ? 'Falhou' : 'Ainda não rodou';
+  caixa.classList.remove('muted');
+  caixa.innerHTML = `<b>${situacao}</b>${quando ? ` · conferida em ${quando}` : ''}<br>${escHtml(st.mensagem || '')}`;
 }
 
 // ---------------------------------------------------------------- abas
