@@ -9,7 +9,9 @@
 <link rel="icon" href="https://marca.odisse.com.br/favicon/favicon-32x32.png" sizes="32x32">
 <link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css">
 <link rel="stylesheet" href="https://universo.odisse.com.br/base/v1/universo.css">
+<link rel="stylesheet" href="https://marca.odisse.com.br/v1/documentos/documentos.css">
 <link rel="stylesheet" href="styles.css?v=9420446e01">
+<link rel="stylesheet" href="contrato.css?v=ca72b08da6">
 </head>
 <body>
 
@@ -26,15 +28,11 @@
       </div>
     </div>
 
-    <!-- Contratos: o emissor ainda não existe -->
+    <!-- Contratos: lista (Para emitir · Contratos) e o emissor (#emitir/<proposta>), em contrato-emissor.js -->
     <section data-painel="contratos" hidden>
-      <div class="ct-cab"><h1>Contratos</h1></div>
-      <div class="ct-vazio">
-        <p><strong>O emissor de contratos ainda não está pronto.</strong></p>
-        <p>Por enquanto, o contrato assinado se registra no <a href="crm.html">Funil</a>, na ficha da oportunidade (Contrato e projeto), que cria o projeto no Projetos.
-          As cláusulas do contrato (15 seções, com o que vem de outras ferramentas) já se editam no <a href="#clausulas">Gestor de cláusulas</a>.</p>
-      </div>
+      <div id="ct-lista"><p class="small muted">Carregando…</p></div>
     </section>
+    <div id="ct-editor" hidden></div>
 
     <!-- Gestor de cláusulas -->
     <section data-painel="clausulas" hidden>
@@ -80,11 +78,19 @@
 <script src="config.js?v=07793b6f66"></script>
 <script src="auth.js?v=e863c71bd9"></script>
 <script>exigirAutenticacao();</script>
+<script src="data-loader.js?v=b1b3a59ba0"></script>
 <script src="store.js?v=66a6878146"></script>
+<script src="comercial.js?v=2dc7225c30"></script>
+<script src="calc.js?v=83d8ae0b16"></script>
+<script src="catalogo.js?v=413147a5ce"></script>
+<script src="pdf.js?v=54f7bd46cc"></script>
+<script src="proposta-doc.js?v=19895562ed"></script>
 <script src="contrato-minuta.js?v=e5b3dd4da1"></script>
+<script src="contrato-doc.js?v=84bd0d34f1"></script>
+<script src="contrato-emissor.js?v=7459b669bd"></script>
 <script>
 // ==========================================================================
-// Contratos (vendas). Aba Contratos: o emissor ainda não existe. Aba Gestor de cláusulas: as cláusulas do contrato
+// Contratos (vendas). Aba Contratos: a lista e o emissor (contrato-emissor.js). Aba Gestor de cláusulas: as cláusulas do contrato
 // (15 seções da minuta, contrato-minuta.js; grupo 'geral' de vendas_clausulas, 0027) e os textos das
 // cláusulas que aparecem no formulário da proposta — despesas reembolsáveis (tabela vendas_clausulas, 0019)
 // e cláusulas dos eventos do PGT (campo pgt_eventos.clausula; o vendas edita só esse campo). As propostas
@@ -418,16 +424,23 @@ function desenharEventos() {
 // ---------------------------------------------------------------- abas
 function ligarAbas() {
   const botoes = [...document.querySelectorAll('.ct-abas [data-aba]')];
-  const mostrar = (id) => {
-    botoes.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === id)));
-    document.querySelectorAll('[data-painel]').forEach((s) => { s.hidden = s.dataset.painel !== id; });
-    document.title = (id === 'clausulas' ? 'Gestor de cláusulas' : 'Contratos') + ' · Vendas — Odisse';
-    if (id === 'clausulas' && !ligarAbas.lido) { ligarAbas.lido = true; lerHonorarios(); lerGerais(); lerDespesas(); lerPgt(); }
+  const editor = document.getElementById('ct-editor');
+  const mostrar = async (id) => {
+    const emitir = id.startsWith('emitir/');
+    const aba = emitir ? 'contratos' : id;
+    botoes.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
+    document.querySelectorAll('[data-painel]').forEach((s) => { s.hidden = emitir || s.dataset.painel !== aba; });
+    document.querySelector('.ct-abas').hidden = emitir;
+    if (!emitir) editor.hidden = true;
+    document.title = (emitir ? 'Emitir contrato' : aba === 'clausulas' ? 'Gestor de cláusulas' : 'Contratos') + ' · Vendas — Odisse';
+    if (aba === 'clausulas' && !ligarAbas.lido) { ligarAbas.lido = true; lerHonorarios(); lerGerais(); lerDespesas(); lerPgt(); }
+    if (emitir || aba === 'contratos') await Emissor.rota();
   };
-  botoes.forEach((b) => b.onclick = () => { history.replaceState(null, '', '#' + b.dataset.aba); mostrar(b.dataset.aba); });
-  window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (botoes.some((b) => b.dataset.aba === id)) mostrar(id); });
+  const valido = (id) => botoes.some((b) => b.dataset.aba === id) || id.startsWith('emitir/');
+  botoes.forEach((b) => b.onclick = () => { history.pushState(null, '', '#' + b.dataset.aba); mostrar(b.dataset.aba); });
+  window.addEventListener('hashchange', () => { const id = location.hash.slice(1); mostrar(valido(id) ? id : 'contratos'); });
   const inicial = location.hash.slice(1);
-  mostrar(botoes.some((b) => b.dataset.aba === inicial) ? inicial : 'contratos');
+  mostrar(valido(inicial) ? inicial : 'contratos');
 }
 
 if (isAuthenticated()) { document.getElementById('app').hidden = false; ligarAbas(); }

@@ -26,6 +26,7 @@
 //   POST   revisoes/:id/resolver { versao, situacao: 'mesmo'|'diferentes', manter }  -> junta dois contatos
 //   GET    comercial/propostas?de=0&limite=10&q=…&simulacoes=0|so -> propostas leves com oportunidade e cliente, e o total
 //   GET    comercial/painel                   -> oportunidades abertas com cliente, co-clientes, última proposta e próxima ação
+//   GET    comercial/contratos                -> propostas que podem virar contrato e os contratos (emissor, 0029)
 //   GET    comercial/contatos[?arquivados=1]  -> pessoas e organizações com ligações e contagem de oportunidades
 //   GET    comercial/contatos/:id             -> ficha: registro, atuações, oportunidades (titular/co-cliente/contato), interações
 //   GET    producao/painel | producao/projetos/:id | producao/horas?de=&ate=   (ver producao.js)
@@ -52,7 +53,7 @@ import { rotasAcervo } from './acervo.js';
 import { rotasCredenciais, regraCredenciais } from './credenciais.js';
 import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
-import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas } from './regras.js';
+import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas, listaContratos } from './regras.js';
 
 export { proximoNumero };
 
@@ -775,6 +776,13 @@ export async function api(env, ferramenta, request, url, cors) {
       exigir('propostas', ferramenta, 'L');
       exigir('oportunidades', ferramenta, 'L');
       return json(await listaPropostas(env, url));
+    }
+    // comercial: propostas que podem virar contrato e os contratos (página Contratos do vendas)
+    if (rota === 'comercial' && id === 'contratos' && m === 'GET') {
+      exigir('contratos', ferramenta, 'L');
+      exigir('propostas', ferramenta, 'L');
+      exigir('oportunidades', ferramenta, 'L');
+      return json(await listaContratos(env));
     }
     // comercial: contatos (lista e ficha juntadas, para a tela de Contatos do vendas)
     if (rota === 'comercial' && id === 'contatos' && m === 'GET') {

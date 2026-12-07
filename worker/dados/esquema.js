@@ -123,6 +123,12 @@ export const TABELAS = {
       instagram: T('arroba', { rotulo: 'Instagram' }),
       cidade: T('texto', { max: 80, rotulo: 'Cidade' }),
       uf: T('uf', { rotulo: 'UF' }),
+      // 0029: endereço da sede (qualificação da organização contratante no contrato)
+      logradouro: T('texto', { max: 160, rotulo: 'Logradouro' }),
+      numero: T('texto', { max: 20, rotulo: 'Número' }),
+      complemento: T('texto', { max: 80, rotulo: 'Complemento' }),
+      bairro: T('texto', { max: 80, rotulo: 'Bairro' }),
+      cep: T('cep', { rotulo: 'CEP' }),
       observacoes: T('textoLongo', { max: 4000, rotulo: 'Observações' }),
     },
     permissoes: { hub: 'E', vendas: 'E', projetos: 'L', fornecedores: 'E', marketing: 'L', maquina: 'E', radar: 'E' },
@@ -595,8 +601,14 @@ export const TABELAS = {
       assinado_em: T('data', { rotulo: 'Assinado em' }),
       arquivo_assinado_id: T('ref', { prefixos: ['arq'], rotulo: 'Contrato assinado' }),
       observacoes: T('textoLongo', { max: 4000, rotulo: 'Observações' }),
+      // 0029: emissor de contratos — o PDF emitido (congelado) e o retrato das escolhas, sem dados pessoais
+      emitido_em: T('data', { rotulo: 'Emitido em' }),
+      arquivo_pdf_id: T('ref', { prefixos: ['arq'], rotulo: 'PDF emitido' }),
+      conteudo: T('json', { max: 200000, rotulo: 'Retrato do contrato' }),
     },
     imutaveis: ['tipo'],
+    // depois que o PDF é congelado, o que foi para o cliente não muda: para mudar, cancela-se e emite-se outro
+    congelado: { quando: 'arquivo_pdf_id', campos: ['proposta_id', 'valor_total', 'conteudo', 'emitido_em', 'arquivo_pdf_id'] },
     padroes: { tipo: 'principal', situacao: 'rascunho' },
     permissoes: { hub: 'L', vendas: 'E', projetos: 'E', maquina: 'E' },
     filtros: ['proposta_id', 'projeto_id', 'situacao', 'tipo', 'numero'],
