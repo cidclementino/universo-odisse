@@ -496,8 +496,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* tabelas (mesmo desenho da .u-tabela) */
 .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tabela th { text-align: left; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); padding: 8px 10px; border-bottom: 1px solid var(--linha-forte); }
-.tabela td { padding: 9px 10px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.tabela th { text-align: left; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ui-texto-3, #6B747D); padding: 8px 10px; border-bottom: 1px solid var(--linha); }
+.tabela td { padding: 9px 10px; border-bottom: 1px solid #EEF1F4; vertical-align: middle; }
 .tabela tbody tr:hover { background: var(--veu); }
 .tabela select { background: var(--elevada); color: var(--tinta); border: 1px solid var(--linha-forte); border-radius: 4px; padding: 3px 6px; font: inherit; font-size: 12.5px; }
 .tabela a { color: var(--tinta); font-weight: 500; }
@@ -608,9 +608,9 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .matriz td.centro { vertical-align: middle; }
 .somas td { font-size: 12px; color: var(--tinta-2); border-bottom: 0; font-weight: 600; }
 .somas td.ruim { color: var(--perigo); }
-.grupo-faixa { --g: var(--odisse-nevoa, #E6E8EB); display: flex; align-items: center; gap: 10px; margin: 30px 0 4px; padding: 7px 12px; border-left: 5px solid var(--g); background: color-mix(in srgb, var(--g) 45%, transparent); border-radius: 0 var(--raio-p) var(--raio-p) 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta); }
+.grupo-faixa { --g: var(--odisse-nevoa, #E6E8EB); display: flex; align-items: center; gap: 10px; margin: 32px 0 4px; padding: 7px 12px; background: color-mix(in srgb, var(--g) 45%, transparent); border-radius: var(--ui-raio-m, 8px); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--tinta); }
 .grupo-faixa:first-child { margin-top: 4px; }
-.cat-bloco { border-left: 5px solid var(--g, transparent); padding-left: 14px; margin-bottom: 18px; }
+.cat-bloco { padding: 0 4px; margin-bottom: 18px; }
 .cat-bloco h3 { font-size: 14px; font-weight: 650; margin: 14px 0 6px; }
 .tabela.usos { table-layout: fixed; min-width: 760px; }
 .tabela.usos td:nth-child(2) { overflow-wrap: anywhere; }
@@ -1266,3 +1266,7 @@ button.hon-total__n::after { content: ' ajustar'; font-size: 10px; font-weight: 
 .pp-quem small { font-size: 12.5px; color: var(--ui-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-quem small a { color: var(--ui-texto-2); }
 @media (max-width: 760px) { .pp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .pp-tile { min-height: 80px; padding: 12px; } }
+
+/* Referências: Abas e Cabeçalho da v2 no alto; as tabelas de cada aba seguem como peças do vendas */
+.ferramenta-vendas [data-painel] { margin-top: 22px; }
+.gestao__filtros .vd-busca { width: 280px; }
