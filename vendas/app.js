@@ -780,10 +780,12 @@ const Lista = (() => {
   const POR_PAGINA = 10;
   let de = 0, q = '', filtro = 'todas', ultimo = null, ligado = false, tBusca = null, rodada = 0;
 
-  const situacaoChip = (p) => {
-    const cls = p.situacao === 'aceita' ? 'chip--ok' : p.situacao === 'recusada' || p.situacao === 'expirada' ? 'chip--perda' : p.situacao === 'enviada' ? 'chip--cobre' : '';
-    return `<span class="chip ${cls}">${escHtml(nomeDe(SITUACOES_PROPOSTA, p.situacao))}</span>`;
-  };
+  // peças da v2 (Cabeçalho, Segmentado, Lista, Quando, Ação), o mesmo módulo que a casca usa
+  let V = null;
+  const pronto = import('/base/v2/componentes.js').then((m) => (V = m));
+
+  // situação: Quando com o tom (aceita ok; enviada aguardando; recusada e expirada sem tom, o texto diz)
+  const situacao = (p) => V.quando(nomeDe(SITUACOES_PROPOSTA, p.situacao), p.situacao === 'aceita' ? 'ok' : p.situacao === 'enviada' ? 'atencao' : '');
 
   let sincronizado = false;
   function quadros() {
@@ -832,25 +834,24 @@ const Lista = (() => {
     const pag = document.getElementById('pp-pag');
     const fim = Math.min(r.de + r.itens.length, r.total);
     info.textContent = r.total ? String(r.total) : '';
+    document.getElementById('pp-filtro').innerHTML = V.segmentado([{ id: 'todas', rotulo: 'Todas' }, { id: 'propostas', rotulo: 'Propostas' }, { id: 'simulacoes', rotulo: 'Simulações' }], filtro, 'pp-filtro', 'Filtrar');
     pag.innerHTML = r.total ? `<span class="pp-pag__faixa">${r.de + 1}–${fim} de ${r.total}</span>
-      <button type="button" class="pp-pag__seta" data-pag="-1" ${r.de === 0 ? 'disabled' : ''} title="Mais novas" aria-label="Mais novas">${SETA('m 9 3 -4 4 4 4')}</button>
-      <button type="button" class="pp-pag__seta" data-pag="1" ${fim >= r.total ? 'disabled' : ''} title="Mais antigas" aria-label="Mais antigas">${SETA('m 5 3 4 4 -4 4')}</button>` : '';
+      <button type="button" class="pp-pag__seta" data-pag="-1" ${r.de === 0 ? 'disabled' : ''} title="Mais novas" aria-label="Mais novas">${V.icone('anterior', 14, 2)}</button>
+      <button type="button" class="pp-pag__seta" data-pag="1" ${fim >= r.total ? 'disabled' : ''} title="Mais antigas" aria-label="Mais antigas">${V.icone('seta', 14, 2)}</button>` : '';
     pag.querySelectorAll('[data-pag]').forEach(b => { b.onclick = () => { de = Math.max(0, de + Number(b.dataset.pag) * POR_PAGINA); carregar(); }; });
-    if (!r.itens.length) { box.innerHTML = `<div class="pp-vazio">${q || filtro !== 'todas' ? 'Nenhuma proposta encontrada.' : 'Nenhuma proposta ainda.'}</div>`; return; }
-    box.innerHTML = r.itens.map(p => `
-      <div class="pp-linha${p.simulacao ? ' pp-linha--sim' : ''}">
-        <div class="pp-linha__cod"><strong>${escHtml(p.codigo)}</strong><span class="small muted">${p.data ? new Date(p.data + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}</span></div>
-        <div class="pp-linha__quem">
-          <span class="pp-linha__cliente">${p.simulacao ? 'Simulação' : escHtml(p.cliente_nome || '—')}</span>
-          <span class="small muted">${escHtml(p.titulo || '')}${p.oportunidade_id && !p.simulacao ? ` · <a href="crm.html#${p.oportunidade_id}">${escHtml(p.oportunidade_titulo || 'oportunidade')}</a>` : ''}${p.importada_de ? ' · importada' : ''}</span>
-        </div>
-        <div class="pp-linha__valor tabular">${fmtCentavos(p.valor_total)}</div>
-        <div>${situacaoChip(p)}</div>
-        <div class="pp-linha__acoes">
-          <button class="btn btn--ghost btn--small" data-pdf="${p.id}" title="${p.arquivo_pdf_id ? 'PDF guardado, como foi para o cliente' : 'Sem PDF guardado: remonta pelo cálculo'}">PDF</button>
-          <button class="btn btn--ghost btn--small" data-rev="${p.id}" title="Abre no editor com o mesmo número e a revisão seguinte">Revisão</button>
-        </div>
-      </div>`).join('');
+    box.innerHTML = V.bandeja(V.lista({
+      colunas: '150px minmax(0,1fr) 130px 110px auto', colunasCelular: '104px minmax(0,1fr) auto',
+      regua: [{ texto: 'Código · data' }, { texto: 'Cliente · projeto' }, { texto: 'Valor', fim: true, celular: false }, { texto: 'Situação', celular: false }, { texto: '' }],
+      linhas: r.itens.map(p => ({ celulas: [
+        { html: `<span class="pp-cod"><b>${escHtml(p.codigo)}</b>${V.quando(p.data ? new Date(p.data + 'T00:00:00').toLocaleDateString('pt-BR') : '—', '', { pequeno: true })}</span>` },
+        { html: `<span class="pp-quem">${p.simulacao ? `<span>${V.etiqueta('Simulação')}</span>` : `<b>${escHtml(p.cliente_nome || '—')}</b>`}
+            <small>${escHtml(p.titulo || '')}${p.oportunidade_id && !p.simulacao ? ` · <a href="crm.html#${p.oportunidade_id}">${escHtml(p.oportunidade_titulo || 'oportunidade')}</a>` : ''}${p.importada_de ? ' · importada' : ''}</small></span>` },
+        { html: `<span class="tabular">${escHtml(fmtCentavos(p.valor_total))}</span>`, fim: true, celular: false },
+        { html: situacao(p), celular: false },
+        { html: `<span class="vd-acoes">${V.acao('PDF', { dados: { pdf: p.id }, titulo: p.arquivo_pdf_id ? 'PDF guardado, como foi para o cliente' : 'Sem PDF guardado: remonta pelo cálculo' })}${V.acao('Revisão', { dados: { rev: p.id }, titulo: 'Abre no editor com o mesmo número e a revisão seguinte' })}</span>`, fim: true },
+      ] })),
+      vazio: q || filtro !== 'todas' ? 'Nenhuma proposta encontrada.' : 'Nenhuma proposta ainda.',
+    }));
     box.querySelectorAll('[data-pdf]').forEach(b => b.onclick = async () => {
       const rotulo = b.textContent; b.textContent = 'Baixando…'; b.disabled = true;
       try {
@@ -876,7 +877,7 @@ const Lista = (() => {
       const r = padrao ? await comCopia('propostas:p1', buscar, (novo) => { if (minha === rodada) desenhar(novo); }) : await buscar();
       if (minha === rodada) desenhar(r);
     } catch (e) {
-      if (minha === rodada) box.innerHTML = `<div class="pp-vazio">Não consegui carregar o histórico agora (${escHtml(e.message)}).</div>`;
+      if (minha === rodada) box.innerHTML = `<div class="aviso aviso--erro">Não consegui carregar o histórico agora (${escHtml(e.message)}).</div>`;
     }
   }
 
@@ -885,11 +886,13 @@ const Lista = (() => {
     ligado = true;
     const busca = document.getElementById('pp-busca');
     busca.oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(() => { q = busca.value.trim(); de = 0; carregar(); }, 300); };
-    document.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => {
-      filtro = b.dataset.filtro; de = 0;
-      document.querySelectorAll('[data-filtro]').forEach(x => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+    document.getElementById('pp-cab').innerHTML = V.cabecalho('Propostas');
+    document.getElementById('pp-filtro').onclick = (ev) => {
+      const b = ev.target.closest('[data-segmentado="pp-filtro"]');
+      if (!b || b.dataset.valor === filtro) return;
+      filtro = b.dataset.valor; de = 0;
       carregar();
-    });
+    };
     avisoMigracao();
   }
 
@@ -903,7 +906,8 @@ const Lista = (() => {
     } catch (_) { /* sem aviso */ }
   }
 
-  function abrir() {
+  async function abrir() {
+    await pronto;
     ligar(); quadros(); carregar();
     let emitida = null; try { emitida = sessionStorage.getItem('vendas:emitida'); sessionStorage.removeItem('vendas:emitida'); } catch (_) { /* segue */ }
     if (emitida) document.getElementById('pp-aviso').innerHTML = `<div class="aviso aviso--ok">${escHtml(emitida)} emitida: o PDF foi guardado no Universo e baixado. Para baixar de novo, use PDF no histórico.</div>`;

@@ -74,10 +74,12 @@ export const nome = (titulo, { area = '', contexto = '' } = {}) =>
 export const medidor = (feitas, total) => `<span class="ui-medidor"><span class="ui-barra"><i style="width:${total ? Math.round((100 * feitas) / total) : 0}%"></i></span><small>${feitas}/${total}</small></span>`;
 const dados = (d = {}) => Object.entries(d).map(([k, v]) => ` data-${esc(k)}="${esc(v)}"`).join('');
 // ação de linha: link (href) ou botão (dados). principal = a mais urgente da lista (uma só).
-export function acao(texto, { href = '', principal = false, dados: d = {}, novaAba = false, desligada = false } = {}) {
+// enviar: true = botão que envia o formulário em que está (type="submit").
+export function acao(texto, { href = '', principal = false, dados: d = {}, novaAba = false, desligada = false, enviar = false, titulo = '' } = {}) {
   const cls = `ui-acao${principal ? ' is-principal' : ''}`;
-  if (href) return `<a class="${cls}" href="${esc(href)}"${novaAba ? ' target="_blank" rel="noopener"' : ''}${dados(d)}>${esc(texto)}</a>`;
-  return `<button type="button" class="${cls}"${dados(d)}${desligada ? ' disabled' : ''}>${esc(texto)}</button>`;
+  const tt = titulo ? ` title="${esc(titulo)}"` : '';
+  if (href) return `<a class="${cls}" href="${esc(href)}"${novaAba ? ' target="_blank" rel="noopener"' : ''}${tt}${dados(d)}>${esc(texto)}</a>`;
+  return `<button type="${enviar ? 'submit' : 'button'}" class="${cls}"${tt}${dados(d)}${desligada ? ' disabled' : ''}>${esc(texto)}</button>`;
 }
 export const link = (texto, href) => `<a class="ui-link" href="${esc(href)}">${esc(texto)}${icone('seta', 12, 2.2)}</a>`;
 
@@ -142,18 +144,22 @@ export const marcador = (feito, { hora = false, rotulo = '', id = '' } = {}) =>
   `<button type="button" class="ui-check${hora ? ' is-hora' : ''}" aria-pressed="${feito ? 'true' : 'false'}" aria-label="${esc(feito ? 'Desmarcar: ' : 'Marcar como feito: ')}${esc(rotulo)}" data-marcar="${esc(id)}">${feito ? icone('ok', 10, 3.4) : ''}</button>`;
 
 // ---------------------------------------------------------------- gaveta
-export const gaveta = {
-  // { etiqueta: html, titulo, texto, campos: [[rótulo, html]], acoes: html }
-  abrir({ etiqueta: etq = '', titulo, texto = '', campos = [], acoes = '' }) {
-    gaveta.fechar(true);
-    const veu = Object.assign(document.createElement('div'), { className: 'ui-gaveta-veu' });
-    const g = document.createElement('aside');
-    g.className = 'ui-gaveta'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', titulo);
-    g.innerHTML = `<div class="ui-gaveta__dentro">
+// O miolo da gaveta: topo (etiqueta e fechar), título, texto, campos, corpo livre (seções e formulários de uma ficha)
+// e as ações no pé.
+const miolo = ({ etiqueta: etq = '', titulo = '', texto = '', campos = [], corpo = '', acoes = '' }) => `
       <div class="ui-gaveta__topo"><span>${etq}</span><button type="button" class="ui-fechar" data-fechar-gaveta aria-label="Fechar">${icone('fechar', 15, 2)}</button></div>
       <h3>${esc(titulo)}</h3>${texto ? `<p>${esc(texto)}</p>` : ''}
       ${campos.map(([k, v]) => `<div class="ui-campo-ver"><span>${esc(k)}</span><span>${v}</span></div>`).join('')}
-      ${acoes ? `<div class="ui-gaveta__acoes">${acoes}</div>` : ''}</div>`;
+      ${corpo ? `<div class="ui-gaveta__corpo">${corpo}</div>` : ''}
+      ${acoes ? `<div class="ui-gaveta__acoes">${acoes}</div>` : ''}`;
+export const gaveta = {
+  // { etiqueta: html, titulo, texto, campos: [[rótulo, html]], corpo: html, acoes: html, larga: true (fichas com formulário) }
+  abrir({ etiqueta: etq = '', titulo, texto = '', campos = [], corpo = '', acoes = '', larga = false }) {
+    gaveta.fechar(true);
+    const veu = Object.assign(document.createElement('div'), { className: 'ui-gaveta-veu' });
+    const g = document.createElement('aside');
+    g.className = 'ui-gaveta' + (larga ? ' is-larga' : ''); g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', titulo);
+    g.innerHTML = `<div class="ui-gaveta__dentro">${miolo({ etiqueta: etq, titulo, texto, campos, corpo, acoes })}</div>`;
     veu.addEventListener('click', () => gaveta.fechar());
     g.addEventListener('click', (ev) => { if (ev.target.closest('[data-fechar-gaveta]')) gaveta.fechar(); });
     gaveta._volta = document.activeElement;
@@ -161,6 +167,17 @@ export const gaveta = {
     g.querySelector('[data-fechar-gaveta]').focus();
     gaveta._tecla = (ev) => { if (ev.key === 'Escape') gaveta.fechar(); };
     document.addEventListener('keydown', gaveta._tecla);
+    return g;
+  },
+  // Troca o conteúdo da gaveta aberta (a ficha que terminou de carregar, ou que mudou depois de gravar), sem fechá-la.
+  // Devolve a gaveta, ou null se nenhuma estiver aberta.
+  trocar(opcoes) {
+    const g = document.querySelector('.ui-gaveta');
+    if (!g) return null;
+    const rolagem = g.querySelector('.ui-gaveta__dentro').scrollTop;
+    g.setAttribute('aria-label', opcoes.titulo || '');
+    g.querySelector('.ui-gaveta__dentro').innerHTML = miolo(opcoes);
+    if (opcoes.manterRolagem) g.querySelector('.ui-gaveta__dentro').scrollTop = rolagem;
     return g;
   },
   fechar(semFoco = false) {
