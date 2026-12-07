@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css">
 <link rel="stylesheet" href="https://universo.odisse.com.br/base/v1/universo.css">
 <link rel="stylesheet" href="https://marca.odisse.com.br/v1/documentos/documentos.css">
-<link rel="stylesheet" href="styles.css?v=e1f7e20572">
+<link rel="stylesheet" href="styles.css?v=680aed9eb4">
 <link rel="stylesheet" href="contrato.css?v=ca72b08da6">
 </head>
 <body>
@@ -20,13 +20,7 @@
   <script src="topo.js?v=ff4b16d08e"></script>
 
   <main class="ct">
-    <div class="ct-abas">
-      <span class="ct-abas__secao">Contratos</span>
-      <div class="abas" role="tablist" aria-label="Páginas de Contratos">
-        <button type="button" role="tab" data-aba="contratos">Contratos</button>
-        <button type="button" role="tab" data-aba="clausulas">Gestor de cláusulas</button>
-      </div>
-    </div>
+    <div class="ct-abas" id="ct-abas"></div>
 
     <!-- Contratos: lista (Para emitir · Contratos) e o emissor (#emitir/<proposta>), em contrato-emissor.js -->
     <section data-painel="contratos" hidden>
@@ -36,28 +30,23 @@
 
     <!-- Gestor de cláusulas -->
     <section data-painel="clausulas" hidden>
-      <div class="ct-cab">
-        <h1>Gestor de cláusulas</h1>
-        <div class="ct-pub" id="ct-pub"></div>
-      </div>
+      <div id="ct-pub"></div>
       <div id="ct-aviso"></div>
 
-      <div class="ct-bloco">
-        <h2 class="ct-bloco__titulo">Cláusulas do contrato <span class="ct-conta" id="conta-gerais"></span></h2>
-        <div id="gerais"><p class="small muted">Carregando…</p></div>
-      </div>
+      <section class="ui-secao">
+        <div class="ui-secao__cab"><h2 class="ui-secao__tit">Cláusulas do contrato <small id="conta-gerais"></small></h2></div>
+        <div id="gerais"><p class="ui-carregando">Carregando…</p></div>
+      </section>
 
-      <div class="ct-bloco">
-        <h2 class="ct-bloco__titulo">Despesas reembolsáveis <span class="ct-conta" id="conta-despesas"></span></h2>
-        <div class="ct-pilha" id="despesas"><p class="small muted">Carregando…</p></div>
-      </div>
+      <section class="ui-secao">
+        <div class="ui-secao__cab"><h2 class="ui-secao__tit">Despesas reembolsáveis <small id="conta-despesas"></small></h2></div>
+        <div class="ui-bandeja"><div class="ct-pilha" id="despesas"><p class="ui-carregando">Carregando…</p></div></div>
+      </section>
 
-      <div class="ct-bloco">
-        <div class="ct-bloco__cab">
-          <h2 class="ct-bloco__titulo">Cláusulas dos eventos <span class="ct-conta" id="conta-eventos"></span></h2>
-        </div>
-        <div id="eventos"><p class="small muted">Carregando…</p></div>
-      </div>
+      <section class="ui-secao">
+        <div class="ui-secao__cab"><h2 class="ui-secao__tit">Cláusulas dos eventos <small id="conta-eventos"></small></h2></div>
+        <div id="eventos"><p class="ui-carregando">Carregando…</p></div>
+      </section>
 
       <section class="ct-notas">
         <div><p class="ct-notas__titulo">Onde aparecem</p>
@@ -65,11 +54,11 @@
         <div><p class="ct-notas__titulo">Publicar</p>
           <p>As propostas leem a última versão publicada dos Honorários. Mudou um texto aqui, publique para que ele chegue às propostas novas. Propostas já finalizadas não mudam.</p></div>
         <div><p class="ct-notas__titulo">Cláusulas dos eventos</p>
-          <p>No <a href="/projetos/pgt.html" target="_blank" rel="noopener">PGT</a> se marca quais eventos são cláusula e se ela é obrigatória ou opcional em cada serviço; o texto se redige só aqui. Marcada e ainda sem texto, aparece como “a redigir” e fica fora das propostas até ter texto. N no texto vira a quantidade informada na proposta.</p></div>
+          <p>No <a href="/projetos/pgt.html">PGT</a> se marca quais eventos são cláusula e se ela é obrigatória ou opcional em cada serviço; o texto se redige só aqui. Marcada e ainda sem texto, aparece como “a redigir” e fica fora das propostas até ter texto. N no texto vira a quantidade informada na proposta.</p></div>
         <div><p class="ct-notas__titulo">Cláusulas do contrato</p>
           <p>As 15 seções do contrato. Em cada uma, os cartões “dado” mostram o que vem de outras ferramentas (Empresa, Equipe, Contatos, proposta, PGT) e de onde; as cláusulas redigidas ficam aqui. <b>Fixa</b> entra sempre; <b>opcional</b> você assente ou não em cada contrato (marcada = já vem assentida). A condição faz a cláusula entrar sozinha só quando o contrato pede (por exemplo, com Projeto Legal). {proposta} vira o número da proposta; {etapa_aprovada}, a etapa escolhida no contrato. A numeração mostrada é a de um contrato com tudo assentido. O tratamento é sempre “o CONTRATANTE”.</p></div>
         <div><p class="ct-notas__titulo">Editar</p>
-          <p>Lápis abre o texto (nas cláusulas do contrato, também o nome curto). Enter grava, Shift+Enter quebra a linha, Esc desfaz; sair do campo também grava. Despesa marcada por padrão já vem marcada nas propostas novas. Tudo o que muda aqui chega aos documentos novos depois de Publicar versão.</p></div>
+          <p>Para mudar a ordem, arraste o cartão pela alça; pelo teclado, setas para cima e para baixo na alça. Lápis abre o texto (nas cláusulas do contrato, também o nome curto). Enter grava, Shift+Enter quebra a linha, Esc desfaz; sair do campo também grava. Despesa marcada por padrão já vem marcada nas propostas novas. Tudo o que muda aqui chega aos documentos novos depois de Publicar versão.</p></div>
       </section>
     </section>
   </main>
@@ -98,27 +87,55 @@
 // ==========================================================================
 const ICONE = {
   lapis: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5l2 2L5 11H3V9z"/></svg>',
-  cima: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 4-4 4 4"/></svg>',
-  baixo: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 4 4 4-4"/></svg>',
   seta: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5.5 3 3 3-3"/></svg>',
   fora: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l6 6M10 4l-6 6"/></svg>',
 };
 let DESP = [], GERAIS = [], PGT = null, HON = null;
+// peças da v2 (Abas, Cabeçalho, Ação, Etiqueta, Quando, ícones), o mesmo módulo que a casca usa
+let V = null;
+const vPronto = import('/base/v2/componentes.js').then((m) => (V = m));
 
 function aviso(texto, tipo = 'erro') {
   const a = document.getElementById('ct-aviso');
-  a.innerHTML = texto ? `<p class="ct-msg ct-msg--${tipo}">${escHtml(texto)}</p>` : '';
+  a.innerHTML = texto ? `<p class="aviso aviso--${tipo}">${escHtml(texto)}</p>` : '';
+}
+
+// ---------------------------------------------------------------- ordem: arrastar pela alça (e setas na alça, pelo teclado)
+const alca = (rotulo) => `<button type="button" class="ctl__btn ct-alca" data-alca draggable="true" aria-label="Mover ${escHtml(rotulo)} (setas para cima e para baixo)" title="Arraste para mudar a ordem">${V.icone('alca', 14, 2)}</button>`;
+// item i vai para a posição k (o resto anda)
+const reordenar = (lista, i, k) => { const l = [...lista]; const [x] = l.splice(i, 1); l.splice(k, 0, x); return l; };
+// Liga a alça dos cartões de uma pilha: soltar sobre outro cartão (ou setas) chama mover(id, posicaoNova).
+function ligarArrasto(pilha, seletor, ids, mover) {
+  let arrastado = null;
+  pilha.querySelectorAll(seletor).forEach((c) => {
+    const a = c.querySelector('[data-alca]');
+    if (!a) return;
+    a.ondragstart = (e) => { arrastado = c.dataset.id; e.dataTransfer.setData('text/plain', arrastado); e.dataTransfer.effectAllowed = 'move'; c.classList.add('is-arrastando'); };
+    a.ondragend = () => { c.classList.remove('is-arrastando'); pilha.querySelectorAll('.is-alvo').forEach((x) => x.classList.remove('is-alvo')); };
+    a.onkeydown = (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const i = ids.indexOf(c.dataset.id), k = i + (e.key === 'ArrowUp' ? -1 : 1);
+      if (k >= 0 && k < ids.length) mover(c.dataset.id, k);
+    };
+    c.ondragover = (e) => { if (!arrastado || arrastado === c.dataset.id || !ids.includes(arrastado)) return; e.preventDefault(); c.classList.add('is-alvo'); };
+    c.ondragleave = () => c.classList.remove('is-alvo');
+    c.ondrop = (e) => {
+      e.preventDefault(); c.classList.remove('is-alvo');
+      const de = arrastado; arrastado = null;
+      if (de && de !== c.dataset.id && ids.includes(de)) mover(de, ids.indexOf(c.dataset.id));
+    };
+  });
 }
 
 // ---------------------------------------------------------------- publicar
 function desenharPub() {
   const el = document.getElementById('ct-pub');
-  if (!HON) { el.innerHTML = ''; return; }
-  const p = HON.publicacao;
-  el.innerHTML = `<span class="ct-pub__estado">${p ? `Honorários v${p.numero} · ${new Date(p.publicado_em).toLocaleDateString('pt-BR')}` : 'Honorários ainda não publicados'}</span>
-    ${HON.pendente ? '<span class="etq etq--atencao">mudanças não publicadas</span>' : '<span class="etq etq--ok">publicado</span>'}
-    <button type="button" class="u-botao forte" id="btn-publicar" ${HON.pendente ? '' : 'disabled'}>Publicar versão</button>`;
-  const b = document.getElementById('btn-publicar');
+  const p = HON && HON.publicacao;
+  const dado = !HON ? '' : `${p ? `Honorários v${p.numero} · ${new Date(p.publicado_em).toLocaleDateString('pt-BR')}` : 'Honorários ainda não publicados'} · ${HON.pendente ? V.quando('mudanças não publicadas', 'atencao', { pequeno: true }) : V.quando('publicado', 'ok', { pequeno: true })}`;
+  el.innerHTML = V.cabecalho('Gestor de cláusulas', dado, HON ? V.acao('Publicar versão', { principal: true, desligada: !HON.pendente, dados: { publicar: '1' } }) : '');
+  if (!HON) return;
+  const b = el.querySelector('[data-publicar]');
   b.onclick = async () => {
     b.disabled = true; b.textContent = 'Publicando…';
     try { await Universo.post('honorarios/publicar', { nota: 'Cláusulas (Gestor de cláusulas)' }); aviso(''); }
@@ -173,8 +190,7 @@ function desenharDespesas() {
       <div class="ct-texto" data-texto>${escHtml(d.texto)}</div>
       <label class="check-row ct-padrao" title="Já vem marcada nas propostas novas"><input type="checkbox" data-padrao ${d.padrao ? 'checked' : ''}><span class="check-row__box"><svg viewBox="0 0 20 20" fill="none"><path d="M4 10l4 4 8-8" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="check-row__text small">por padrão</span></label>
       <span class="ct-ctl">
-        <button type="button" class="ctl__btn" data-mover="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${ICONE.cima}</button>
-        <button type="button" class="ctl__btn" data-mover="1" ${i === DESP.length - 1 ? 'disabled' : ''} aria-label="Descer">${ICONE.baixo}</button>
+        ${alca('a despesa ' + (i + 1))}
         <button type="button" class="ctl__btn ctl__btn--perigo" data-arquivar aria-label="Tirar da lista">${ICONE.fora}</button>
       </span>
     </div>`).join('') + '<button type="button" class="ct-acrescentar" id="btn-nova-despesa">+ Acrescentar despesa</button>';
@@ -188,15 +204,14 @@ function desenharDespesas() {
     c.querySelector('[data-editar]').onclick = () => editarNoLugar(c.querySelector('[data-texto]'), d.texto, (novo) =>
       novo ? guardar(() => Universo.alterar('vendas-clausulas', d.id, { texto: novo, versao: d.versao })) : desenharDespesas());
     c.querySelector('[data-padrao]').onchange = (e) => guardar(() => Universo.alterar('vendas-clausulas', d.id, { padrao: e.target.checked ? 1 : 0, versao: d.versao }));
-    c.querySelectorAll('[data-mover]').forEach((b) => b.onclick = () => {
-      const i = DESP.indexOf(d), j = i + Number(b.dataset.mover);
-      const l = [...DESP]; [l[i], l[j]] = [l[j], l[i]];
-      guardar(async () => { for (const [k, x] of l.entries()) if (x.ordem !== k + 1) await Universo.alterar('vendas-clausulas', x.id, { ordem: k + 1, versao: x.versao }); });
-    });
     c.querySelector('[data-arquivar]').onclick = () => {
       if (!confirm('Tirar esta despesa da lista? Ela some das propostas novas depois de publicar (dá para trazer de volta pelo Universo).')) return;
       guardar(() => Universo.post(`vendas-clausulas/${d.id}/arquivar`, { versao: d.versao }));
     };
+  });
+  ligarArrasto(box, '.ct-cartao[data-id]', DESP.map((x) => x.id), (id, k) => {
+    const l = reordenar(DESP, DESP.findIndex((x) => x.id === id), k);
+    guardar(async () => { for (const [m, x] of l.entries()) if (x.ordem !== m + 1) await Universo.alterar('vendas-clausulas', x.id, { ordem: m + 1, versao: x.versao }); });
   });
   document.getElementById('btn-nova-despesa').onclick = () => {
     const novo = document.createElement('div');
@@ -256,7 +271,7 @@ function desenharGerais() {
           <span class="ct-pos ct-pos--num">${num}</span>
           <div><div class="ct-titulo">${escHtml(d.nome)}</div><div class="ct-evento">${escHtml(d.fonte)}</div>
             ${d.falta ? `<div class="ct-evento ct-falta">${escHtml(d.falta)}</div>` : ''}</div>
-          <span class="ct-etqs"><span class="etq">dado</span></span>
+          <span class="ct-etqs">${V.etiqueta('dado')}</span>
         </div>`;
       }
       const c = x.clausula;
@@ -277,8 +292,7 @@ function desenharGerais() {
           </select>
         </div>
         <span class="ct-ctl">
-          <button type="button" class="ctl__btn" data-mover="-1" ${j === 0 ? 'disabled' : ''} aria-label="Subir">${ICONE.cima}</button>
-          <button type="button" class="ctl__btn" data-mover="1" ${j === doGrupo.length - 1 ? 'disabled' : ''} aria-label="Descer">${ICONE.baixo}</button>
+          ${alca(c.titulo || 'a cláusula')}
           <button type="button" class="ctl__btn ctl__btn--perigo" data-arquivar aria-label="Tirar do contrato">${ICONE.fora}</button>
         </span>
       </div>`;
@@ -309,7 +323,6 @@ function desenharGerais() {
     };
     el.querySelectorAll('.ct-cartao--geral').forEach((cEl) => {
       const c = GERAIS.find((x) => x.id === cEl.dataset.id);
-      const doGrupo = GERAIS.filter((g) => g.secao === n).sort((a, b) => a.ordem - b.ordem);
       cEl.querySelector('[data-editar]').onclick = () => editarClausula(cEl.querySelector('[data-texto]'), c, (mud) =>
         mud ? guardar(() => Universo.alterar('vendas-clausulas', c.id, { ...mud, versao: c.versao })) : desenharGerais());
       cEl.querySelectorAll('[data-tipo]').forEach((b) => b.onclick = () => {
@@ -319,15 +332,15 @@ function desenharGerais() {
       const pd = cEl.querySelector('[data-padrao]');
       if (pd) pd.onchange = (e) => guardar(() => Universo.alterar('vendas-clausulas', c.id, { padrao: e.target.checked ? 1 : 0, versao: c.versao }));
       cEl.querySelector('[data-condicao]').onchange = (e) => guardar(() => Universo.alterar('vendas-clausulas', c.id, { condicao: e.target.value || null, versao: c.versao }));
-      cEl.querySelectorAll('[data-mover]').forEach((b) => b.onclick = () => {
-        const i = doGrupo.indexOf(c), k = i + Number(b.dataset.mover);
-        const l = [...doGrupo]; [l[i], l[k]] = [l[k], l[i]];
-        guardar(async () => { for (const [m, x] of l.entries()) { const o = n * 100 + m + 1; if (x.ordem !== o) await Universo.alterar('vendas-clausulas', x.id, { ordem: o, versao: x.versao }); } });
-      });
       cEl.querySelector('[data-arquivar]').onclick = () => {
         if (!confirm(`Tirar “${c.titulo || 'esta cláusula'}” do contrato? Ela some dos contratos novos depois de publicar (dá para trazer de volta pelo Universo).`)) return;
         guardar(() => Universo.post(`vendas-clausulas/${c.id}/arquivar`, { versao: c.versao }));
       };
+    });
+    const grupo = GERAIS.filter((g) => g.secao === n).sort((a, b) => a.ordem - b.ordem);
+    ligarArrasto(el, '.ct-cartao--geral[data-id]', grupo.map((x) => x.id), (id, k) => {
+      const l = reordenar(grupo, grupo.findIndex((x) => x.id === id), k);
+      guardar(async () => { for (const [m, x] of l.entries()) { const o = n * 100 + m + 1; if (x.ordem !== o) await Universo.alterar('vendas-clausulas', x.id, { ordem: o, versao: x.versao }); } });
     });
     el.querySelector('[data-nova]').onclick = (ev) => {
       const novo = document.createElement('div');
@@ -402,7 +415,7 @@ function desenharEventos() {
           <button type="button" class="ctl__btn" data-editar title="${t ? 'Editar o texto' : 'Redigir'}" aria-label="${t ? 'Editar' : 'Redigir'} a cláusula de ${escHtml(v.nome)}">${ICONE.lapis}</button>
           <div><div class="ct-texto${t ? '' : ' ct-texto--sem'}" data-texto>${t ? escHtml(t) : 'Cláusula a redigir'}</div>
             <div class="ct-evento">${escHtml(v.nome)}</div></div>
-          <span class="ct-etqs">${t ? '' : '<span class="etq etq--atencao">a redigir</span>'}<span class="etq etq--codigo">${escHtml(v.codigo || '')}</span>${pert(v)}</span>
+          <span class="ct-etqs">${t ? '' : V.quando('a redigir', 'atencao', { pequeno: true })}${V.etiqueta(v.codigo || '')}${pert(v)}</span>
         </div>`;
       }).join('');
     }).join('');
@@ -422,28 +435,28 @@ function desenharEventos() {
 }
 
 // ---------------------------------------------------------------- abas
+const ABAS = [['contratos', 'Contratos'], ['clausulas', 'Gestor de cláusulas']];
 function ligarAbas() {
-  const botoes = [...document.querySelectorAll('.ct-abas [data-aba]')];
   const editor = document.getElementById('ct-editor');
+  const caixaAbas = document.getElementById('ct-abas');
   const mostrar = async (id) => {
     const emitir = id.startsWith('emitir/');
     const aba = emitir ? 'contratos' : id;
-    botoes.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
+    caixaAbas.innerHTML = V.abas('Contratos', ABAS.map(([a, r]) => ({ href: '#' + a, rotulo: r, ativa: a === aba })));
     document.querySelectorAll('[data-painel]').forEach((s) => { s.hidden = emitir || s.dataset.painel !== aba; });
-    document.querySelector('.ct-abas').hidden = emitir;
+    caixaAbas.hidden = emitir;
     if (!emitir) editor.hidden = true;
     document.title = (emitir ? 'Emitir contrato' : aba === 'clausulas' ? 'Gestor de cláusulas' : 'Contratos') + ' · Vendas — Odisse';
     if (aba === 'clausulas' && !ligarAbas.lido) { ligarAbas.lido = true; lerHonorarios(); lerGerais(); lerDespesas(); lerPgt(); }
     if (emitir || aba === 'contratos') await Emissor.rota();
   };
-  const valido = (id) => botoes.some((b) => b.dataset.aba === id) || id.startsWith('emitir/');
-  botoes.forEach((b) => b.onclick = () => { history.pushState(null, '', '#' + b.dataset.aba); mostrar(b.dataset.aba); });
+  const valido = (id) => ABAS.some(([a]) => a === id) || id.startsWith('emitir/');
   window.addEventListener('hashchange', () => { const id = location.hash.slice(1); mostrar(valido(id) ? id : 'contratos'); });
   const inicial = location.hash.slice(1);
   mostrar(valido(inicial) ? inicial : 'contratos');
 }
 
-if (isAuthenticated()) { document.getElementById('app').hidden = false; ligarAbas(); }
+if (isAuthenticated()) { document.getElementById('app').hidden = false; vPronto.then(ligarAbas); }
 </script>
 </body>
 </html>
