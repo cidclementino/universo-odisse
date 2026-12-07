@@ -93,6 +93,8 @@ def ler_tabela(texto):
             bloco = "".join(p[0] for p in cabecalho)
             continue
         codigos = list(RE_CODIGO.finditer(sem_pct))
+        # blocos lado a lado (BAIXO | NORMAL | ALTO na mesma linha): o i-ésimo código é da i-ésima coluna
+        colunas = len(codigos) > 1 and len(bloco) >= len(codigos)
         for i, m in enumerate(codigos):
             fim = codigos[i + 1].start() if i + 1 < len(codigos) else len(sem_pct)
             resto = sem_pct[m.end():fim]
@@ -114,6 +116,8 @@ def ler_tabela(texto):
                 continue
             if letra:
                 pares = [(letra, celulas[0])]
+            elif colunas:
+                pares = [(bloco[i], celulas[0])]
             elif len(celulas) == len(padroes):
                 pares = list(zip(padroes, celulas))
             elif len(celulas) == len(bloco):
@@ -125,6 +129,50 @@ def ler_tabela(texto):
             for p, c in pares:
                 if c != "-" and p in padroes:
                     valores.setdefault(f"{familia}-{p}", numero(c))
+    return valores
+
+
+def ler_tabela_posicoes(paginas):
+    """Leitura pela posição das palavras no PDF (pdfplumber): cada código cai na coluna do cabeçalho
+    (PADRÃO BAIXO · PADRÃO NORMAL · PADRÃO ALTO) que está acima dele, pela coordenada x. Não depende
+    de as colunas terem o mesmo número de linhas. `paginas` = listas de palavras {text, x0, top}."""
+    valores = {}
+    for palavras in paginas:
+        linhas = []
+        for w in sorted(palavras, key=lambda w: (round(w["top"]), w["x0"])):
+            if linhas and abs(linhas[-1][0] - w["top"]) <= 3:
+                linhas[-1][1].append(w)
+            else:
+                linhas.append([w["top"], [w]])
+        cabecalho = []  # [(letra, x de início da coluna)]
+        for _, ws in linhas:
+            ws.sort(key=lambda w: w["x0"])
+            textos = [sem_acento(w["text"]).upper() for w in ws]
+            if any(t in ("BAIXO", "NORMAL", "ALTO") for t in textos) and not any(RE_VALOR.fullmatch(t) for t in textos):
+                cabecalho = []
+                for j, t in enumerate(textos):
+                    if t in ("BAIXO", "NORMAL", "ALTO"):
+                        x = ws[j - 1]["x0"] if j and textos[j - 1] == "PADRAO" else ws[j]["x0"]
+                        cabecalho.append((t[0], x))
+                continue
+            for j, t in enumerate(textos):
+                m = re.fullmatch(r"(R-1|R-8|R-16|PP-4|CAL-8|CSL-8|CSL-16|PIS|RP1Q|GI)(?:-([BNA]))?", t)
+                if not m:
+                    continue
+                valor = next((u for u in textos[j + 1:j + 3] if RE_VALOR.fullmatch(u)), None)
+                if not valor or numero(valor) < 100:
+                    continue
+                familia, letra = m.group(1), m.group(2)
+                padroes = FAMILIAS[familia]
+                if not padroes:
+                    valores.setdefault(familia, numero(valor))
+                    continue
+                if not letra and cabecalho:
+                    x = ws[j]["x0"]
+                    antes = [c for c in cabecalho if c[1] <= x + 15]
+                    letra = (antes[-1] if antes else cabecalho[0])[0]
+                if letra and letra in padroes:
+                    valores.setdefault(f"{familia}-{letra}", numero(valor))
     return valores
 
 
@@ -184,7 +232,22 @@ def texto_do_pdf(url):
     resp = requests.get(url, timeout=60, headers={"User-Agent": "Mozilla/5.0 (rotina do CUB)"})
     resp.raise_for_status()
     with pdfplumber.open(io.BytesIO(resp.content)) as pdf:
-        return "\n".join(p.extract_text() or "" for p in pdf.pages)
+        texto = "\n".join(p.extract_text() or "" for p in pdf.pages)
+        palavras = [p.extract_words() for p in pdf.pages]
+    return texto, palavras
+
+
+def ler_pdf(url, anterior=None):
+    """Lê a tabela de um PDF: pela posição das palavras e, se não fechar, pelo texto corrido."""
+    texto, palavras = texto_do_pdf(url)
+    tentativas = []
+    for nome, valores in (("posição", ler_tabela_posicoes(palavras)), ("texto", ler_tabela(texto))):
+        erros = conferir(valores, anterior)
+        if not erros:
+            return texto, valores, []
+        tentativas.append(f"{nome}: " + "; ".join(erros))
+    print("---- texto do PDF ----\n" + texto[:4000] + "\n----")
+    return texto, None, tentativas
 
 
 def competencia_txt(ano, mes):
@@ -209,26 +272,21 @@ def main():
         print(f"Nada novo ({chave}).")
         return
 
-    texto = texto_do_pdf(urls["publicado"])
-    print("---- texto do PDF (publicado) ----\n" + texto[:3000] + "\n----")
+    anterior = {c: v.get("honerado") for c, v in regiao["tabela"].items()}
+    texto, honerado, erros = ler_pdf(urls["publicado"], anterior)
     lido = ler_competencia(texto)
     if lido and lido != (ano, mes):
         raise FalhaCub(f"O arquivo diz {chave}, mas o PDF diz {competencia_txt(*lido)}. Conferir à mão.",
                        {"pdf_origem": urls["publicado"]})
-    anterior = {c: v.get("honerado") for c, v in regiao["tabela"].items()}
-    honerado = ler_tabela(texto)
-    erros = conferir(honerado, anterior)
-    if erros:
-        raise FalhaCub("Li o PDF, mas a tabela não fechou: " + "; ".join(erros) + ".",
-                       {"pdf_origem": urls["publicado"], "lidos": honerado})
+    if not honerado:
+        raise FalhaCub("Li o PDF, mas a tabela não fechou (" + " | ".join(erros) + ").",
+                       {"pdf_origem": urls["publicado"]})
 
     desonerado, aviso = {}, None
     if urls.get("desonerado"):
-        texto_d = texto_do_pdf(urls["desonerado"])
-        desonerado = ler_tabela(texto_d)
-        erros_d = conferir(desonerado)
-        if erros_d:
-            aviso = "Desonerado não atualizado: " + "; ".join(erros_d) + "."
+        _, desonerado, erros_d = ler_pdf(urls["desonerado"])
+        if not desonerado:
+            aviso = "Desonerado não atualizado (" + " | ".join(erros_d) + ")."
             desonerado = {}
     else:
         aviso = "O Sinduscon-JP ainda não publicou o desonerado desta competência; ficou o anterior."
