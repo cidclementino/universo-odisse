@@ -1,13 +1,11 @@
 {
-  "ok": false,
-  "mensagem": "Li o PDF, mas a tabela não fechou: faltam R-1-B, R-1-N, R-1-A, PP-4-B, PP-4-N, R-8-B, R-8-N, R-8-A, R-16-N, R-16-A, CAL-8-N, CAL-8-A, CSL-8-N, CSL-8-A, CSL-16-N, CSL-16-A.",
+  "ok": true,
+  "mensagem": "Tabela atualizada para outubro/2026.",
   "detalhes": {
+    "competencia": "2026-10",
     "pdf_origem": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado.pdf",
-    "lidos": {
-      "PIS": 1117.78,
-      "RP1Q": 1773.2,
-      "GI": 969.33
-    }
+    "pdf_desonerado": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado-Desonerado.pdf",
+    "anterior": "outubro/2026"
   },
-  "verificado_em": "2026-12-07T11:28:05+00:00"
+  "verificado_em": "2026-12-07T11:29:10+00:00"
 }
