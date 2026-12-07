@@ -87,10 +87,12 @@ const Catalogo = (() => {
     // retrato anterior: valem os do PGT e as despesas de data/despesas-reembolsaveis.json.
     const textoEvento = H.clausulas_eventos ? (v) => ({ ...v, clausula: H.clausulas_eventos[v.id] || null }) : (v) => v;
     const despesas = Array.isArray(H.clausulas) ? H.clausulas.filter((c) => c.grupo === 'despesa').map((c) => ({ id: c.id, texto: c.texto, padrao: !!c.padrao })) : null;
+    // 0027: cláusulas gerais do contrato (15 seções), lidas pelo emissor de contratos na versão publicada
+    const gerais = Array.isArray(H.clausulas) ? H.clausulas.filter((c) => c.grupo === 'geral') : [];
     return {
       versoes: Object.fromEntries(TIPOS.map((t) => [t, { numero: pub[t].numero, publicado_em: pub[t].publicado_em }])),
       servicos, categorias: B.categorias, usos: B.usos, fases, etapas,
-      entregas: P.entregaveis || [], eventos: (P.eventos || []).map(textoEvento), despesas,
+      entregas: P.entregaveis || [], eventos: (P.eventos || []).map(textoEvento), despesas, gerais,
       faixas: B.faixas_prazo || [], pesos: N.pesos,
       parcelaEntrada: H.parametros && H.parametros.parcela_entrada != null ? H.parametros.parcela_entrada : null,
       // "só tal fase": fração do peso das fases anteriores não contratadas que entra como acréscimo (padrão 50%)

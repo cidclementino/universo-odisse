@@ -356,17 +356,68 @@ async function assinar(env, ferramenta, contrato, corpo, guarda, aux) {
   return { valores, extras };
 }
 
+// Emissor (0029): o contrato nasce emitido ('enviado', com o retrato das escolhas) e recebe o PDF congelado logo
+// depois; a proposta passa a aceita no mesmo lote. Um contrato principal por proposta (os cancelados não contam).
+// Depois do PDF, valor, retrato e PDF não mudam: para mudar, cancela-se e emite-se outro. Assinado não se cancela.
+const CONTRATO_CONGELADO = TABELAS.contratos.congelado.campos;
+async function conferirPropostaDoContrato(env, valores, id = null) {
+  if (!valores.proposta_id) return null;
+  const ppt = await env.DB.prepare('SELECT id, simulacao, situacao, arquivado_em FROM propostas WHERE id = ?').bind(valores.proposta_id).first();
+  if (!ppt || ppt.arquivado_em) throw new ErroApi(422, 'Proposta: não encontrada');
+  if (ppt.simulacao) throw new ErroApi(422, 'simulação não vira contrato');
+  if ((valores.tipo || 'principal') === 'principal') {
+    const outro = await env.DB.prepare(`SELECT codigo FROM contratos WHERE proposta_id = ? AND tipo = 'principal' AND situacao <> 'cancelado'
+      AND arquivado_em IS NULL AND id <> ?`).bind(ppt.id, id || '').first();
+    if (outro) throw new ErroApi(409, 'ja_ha_contrato', { detalhe: `a proposta já tem o contrato ${outro.codigo}; cancele-o antes de emitir outro` });
+  }
+  return ppt;
+}
 const contratos = {
   async criar(env, ferramenta, valores, corpo, id, aux) {
+    const ppt = await conferirPropostaDoContrato(env, valores);
     const numero = await proximoNumero(env, 'contratos');
     Object.assign(valores, { numero, codigo: `CT-${hojeBrasilia().slice(0, 4)}-${quatro(numero)}` });
-    if (valores.situacao !== 'assinado') return [];
+    if (valores.arquivo_pdf_id) throw new ErroApi(422, 'PDF: envie o arquivo depois de criar o contrato');
+    if (valores.situacao === 'enviado' && !valores.emitido_em) valores.emitido_em = hojeBrasilia();
     const guarda = ['SELECT 1 FROM contratos WHERE id = ? AND versao = 1', [id]];
+    const extras = [];
+    if (ppt && valores.situacao === 'enviado' && !['aceita', 'substituida'].includes(ppt.situacao)) {
+      const agora = agoraISO();
+      extras.push(
+        env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas)
+          SELECT id, 'propostas', 'alterar', ?, ?, json_object('situacao', json_array(situacao, 'aceita'))
+          FROM propostas WHERE id = ? AND situacao <> 'aceita' AND EXISTS (${guarda[0]})`).bind(ferramenta, agora, ppt.id, ...guarda[1]),
+        env.DB.prepare(`UPDATE propostas SET situacao = 'aceita', versao = versao + 1, atualizado_em = ?, atualizado_por = ?
+          WHERE id = ? AND situacao <> 'aceita' AND EXISTS (${guarda[0]})`).bind(agora, ferramenta, ppt.id, ...guarda[1]),
+      );
+    }
+    if (valores.situacao !== 'assinado') return extras;
     const r = await assinar(env, ferramenta, { ...valores, id }, corpo, guarda, aux);
     Object.assign(valores, r.valores);
-    return r.extras;
+    return [...extras, ...r.extras];
   },
   async alterar(env, ferramenta, atual, mudancas, corpo, aux) {
+    if (atual.arquivo_pdf_id) {
+      const travados = Object.keys(mudancas).filter((k) => CONTRATO_CONGELADO.includes(k) && mudancas[k] !== atual[k]);
+      if (travados.length) {
+        throw new ErroApi(409, 'contrato_congelado', {
+          detalhe: `o PDF deste contrato já foi emitido; para mudar ${travados.join(', ')}, cancele-o e emita outro`, campos: travados,
+        });
+      }
+    }
+    if (mudancas.arquivo_pdf_id) {
+      const a = await env.DB.prepare('SELECT * FROM arquivos WHERE id = ?').bind(mudancas.arquivo_pdf_id).first();
+      if (!a || a.arquivado_em) throw new ErroApi(422, 'PDF: arquivo não encontrado');
+      if (a.categoria !== 'contrato') throw new ErroApi(422, 'PDF: o arquivo precisa ser da categoria contrato');
+      if (a.dono_id !== atual.id) throw new ErroApi(422, 'PDF: o arquivo precisa pertencer a este contrato (dono_id)');
+      if (!(a.variantes || '').split(',').includes('g')) throw new ErroApi(422, 'PDF: o conteúdo do arquivo ainda não foi enviado');
+    }
+    if ('proposta_id' in mudancas && mudancas.proposta_id !== atual.proposta_id) {
+      await conferirPropostaDoContrato(env, { tipo: atual.tipo, proposta_id: mudancas.proposta_id }, atual.id);
+    }
+    if (mudancas.situacao === 'cancelado' && atual.situacao === 'assinado') {
+      throw new ErroApi(409, 'contrato_assinado', { detalhe: 'contrato assinado não se cancela: encerre-o ou faça um aditivo' });
+    }
     if (atual.situacao === 'assinado' && mudancas.projeto_id !== undefined && atual.projeto_id && mudancas.projeto_id !== atual.projeto_id) {
       throw new ErroApi(409, 'o contrato assinado já está ligado a um projeto');
     }
@@ -919,6 +970,30 @@ export async function listaPropostas(env, url) {
     env.DB.prepare(`SELECT count(*) AS n ${de_}`).bind(...args),
   ]);
   return { itens: lin.results, total: tot.results[0].n, de, limite };
+}
+
+// ---------------------------------------------------------------- contratos (página Contratos do vendas)
+// Uma leitura só para a página: as propostas que podem virar contrato (enviadas ou aceitas, sem contrato principal
+// ativo, sem simulação) e os contratos, com a proposta, o cliente e o projeto já juntados.
+export async function listaContratos(env) {
+  const cliente = `LEFT JOIN oportunidades o ON o.id = p.oportunidade_id
+      LEFT JOIN organizacoes org ON org.id = o.cliente_id LEFT JOIN pessoas pc ON pc.id = o.cliente_id`;
+  const [pe, ct] = await env.DB.batch([
+    env.DB.prepare(`SELECT p.id, p.codigo, p.titulo, p.data, p.valor_total, p.situacao, p.arquivo_pdf_id, p.oportunidade_id,
+        o.titulo AS oportunidade_titulo, COALESCE(org.nome, pc.nome) AS cliente_nome
+      FROM propostas p ${cliente}
+      WHERE p.arquivado_em IS NULL AND p.simulacao = 0 AND p.situacao IN ('enviada', 'aceita')
+        AND NOT EXISTS (SELECT 1 FROM contratos c WHERE c.proposta_id = p.id AND c.tipo = 'principal'
+          AND c.situacao <> 'cancelado' AND c.arquivado_em IS NULL)
+      ORDER BY p.situacao = 'aceita' DESC, p.numero DESC, p.revisao DESC LIMIT 60`),
+    env.DB.prepare(`SELECT c.id, c.codigo, c.numero, c.tipo, c.situacao, c.valor_total, c.emitido_em, c.assinado_em, c.arquivo_pdf_id,
+        c.arquivo_assinado_id, c.proposta_id, c.projeto_id, c.versao, c.criado_em,
+        p.codigo AS proposta_codigo, p.titulo AS proposta_titulo, p.oportunidade_id, COALESCE(org.nome, pc.nome) AS cliente_nome,
+        j.codigo AS projeto_codigo, j.nome AS projeto_nome
+      FROM contratos c LEFT JOIN propostas p ON p.id = c.proposta_id ${cliente} LEFT JOIN projetos j ON j.id = c.projeto_id
+      WHERE c.arquivado_em IS NULL ORDER BY c.numero DESC LIMIT 200`),
+  ]);
+  return { para_emitir: pe.results, contratos: ct.results };
 }
 
 // ---------------------------------------------------------------- contatos do comercial
