@@ -1232,3 +1232,11 @@ button.hon-total__n::after { content: ' ajustar'; font-size: 10px; font-weight: 
 .vd-form .field, .busca-campo { margin-bottom: 12px; }
 .vd-form + * { margin-top: 12px; }
 .vd-form textarea { min-height: 60px; }
+.vd-celula { display: block; font-size: 12.5px; line-height: 1.4; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; }
+.vd-meios { font-size: 12.5px; color: var(--ui-texto-2); margin: 0 0 4px; }
+.vd-meios a { color: var(--ui-texto-2); text-decoration: none; }
+.vd-meios a:hover { color: var(--ui-texto); text-decoration: underline; text-underline-offset: 3px; }
+.vd-antes { margin-bottom: 12px; }
+.vd-ligar { padding: 12px; margin: 4px 0; background: var(--ui-veu); border-radius: var(--ui-raio-m); }
+.vd-marcar { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ui-texto-2); margin: 0 0 12px; }
+.dup .tabela th { width: 30%; }
