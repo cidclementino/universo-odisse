@@ -52,6 +52,8 @@ export const PREFIXOS = {
   eal: 'escopo_alteracoes',
   // Financeiro (0025)
   dfx: 'despesas_fixas',
+  // Rascunhos de proposta (0031)
+  rpp: 'propostas_rascunhos',
 };
 
 // Ferramentas que podem chamar a API. 'hub' = o próprio Universo (senha da equipe);
@@ -590,6 +592,27 @@ export const TABELAS = {
     busca: (r) => ({ titulo: `${r.codigo}${r.simulacao ? ' · simulação' : ''}${r.titulo ? ' · ' + r.titulo : ''}`, partes: [r.codigo, r.titulo, r.simulacao ? 'simulacao' : ''] }),
   },
 
+  // Rascunhos de proposta (0031): o editor grava aqui enquanto a proposta não é emitida; descartar ou
+  // emitir = arquivar. Um só aberto (Cid, 07/12/2026: o editor arquiva o anterior); o histórico guarda só os nomes dos campos.
+  propostas_rascunhos: {
+    prefixo: 'rpp',
+    campos: {
+      titulo: T('texto', { max: 200, rotulo: 'Título' }),
+      servico_id: T('texto', { max: 60, rotulo: 'Serviço' }),
+      simulacao: T('sn', { rotulo: 'Simulação' }),
+      oportunidade_id: T('ref', { prefixos: ['opo'], rotulo: 'Oportunidade' }),
+      proposta_id: T('ref', { prefixos: ['ppt'], rotulo: 'Proposta numerada' }),
+      passo: T('inteiro', { min: 0, max: 50, rotulo: 'Passo' }),
+      estado: T('json', { obrig: true, max: 400000, rotulo: 'Estado do editor' }),
+    },
+    padroes: { simulacao: 0, passo: 0 },
+    permissoes: { hub: 'L', vendas: 'E', maquina: 'E' },
+    historico_sem_valores: true,
+    filtros: ['oportunidade_id', 'proposta_id', 'simulacao'],
+    ordem: 'atualizado_em DESC',
+    busca: (r) => ({ titulo: `Rascunho${r.titulo ? ' · ' + r.titulo : ''}`, partes: [r.titulo] }),
+  },
+
   contratos: {
     prefixo: 'ctr',
     campos: {
@@ -987,6 +1010,7 @@ export const ROTAS = {
   galeria: 'galeria',
   credenciais: 'credenciais',
   'despesas-fixas': 'despesas_fixas',
+  'propostas-rascunhos': 'propostas_rascunhos',
 };
 
 export const COMUNS = ['id', 'criado_em', 'atualizado_em', 'criado_por', 'atualizado_por', 'versao', 'arquivado_em'];

@@ -69,13 +69,18 @@ const PropostaDoc = (() => {
       }
     }
 
-    const comPrazo = R.fases.flatMap((f) => f.etapas.map((e) => ({ nome: e.nome, sigla: e.sigla, fase: Catalogo.nomeFase(f), semanas: e.semanas }))).filter((e) => e.semanas > 0);
+    // a fase Obra fica fora do prazo (Cid, 07/12/2026): linha à parte, acompanhando a obra
+    const todas = R.fases.flatMap((f) => f.etapas.map((e) => ({ nome: e.nome, sigla: e.sigla, fase: Catalogo.nomeFase(f), semanas: e.semanas, obra: !!e.obra })));
+    const comPrazo = todas.filter((e) => !e.obra && e.semanas > 0);
+    const obra = todas.filter((e) => e.obra);
     if (state.dataInicio && comPrazo.length) {
       secao('Cronograma');
       p('A prestação do serviço ocorrerá de acordo com o planejamento preliminar abaixo:');
       const linhas = OdisseCalc.montarCronograma(state.dataInicio, comPrazo);
       B.push({ tipo: 'tabela', colunas: [{ titulo: 'Etapa' }, { titulo: 'Início', largura: 96 }, { titulo: 'Fim', largura: 96 }, { titulo: 'Duração', alinhar: 'direita', largura: 96 }],
-        linhas: linhas.map((l) => [l.nome, fmtD(l.inicio), fmtD(l.fim), sem(l.semanas)]) });
+        linhas: [...linhas.map((l) => [l.nome, fmtD(l.inicio), fmtD(l.fim), sem(l.semanas)]),
+          ...obra.map((e) => [e.nome, 'com a obra', '', 'acompanha a obra'])] });
+      if (obra.length) B.push({ tipo: 'nota', texto: 'O acompanhamento da obra segue o cronograma da construção e não entra no prazo de desenvolvimento do projeto.' });
       const siglas = comPrazo.map((e) => e.sigla);
       if (siglas.includes('PL') && siglas.some((x) => ['PX', 'PE', 'DE'].includes(x))) B.push({ tipo: 'nota', texto: 'As etapas da fase Executiva só poderão ter datas confirmadas após a aprovação do projeto legal junto aos órgãos competentes.' });
       B.push({ tipo: 'nota', texto: 'O serviço só se inicia após a assinatura do contrato e o pagamento da primeira parcela dos honorários; por isso, as datas acima estão sujeitas a alteração.' });

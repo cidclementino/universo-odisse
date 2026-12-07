@@ -2,9 +2,9 @@ name: Vendas — atualizar CUB mensal (Sinduscon-JP)
 
 on:
   schedule:
-    # Dia 8 de cada mês, 09:00 UTC (06:00 em João Pessoa) — dá margem para
-    # o Sinduscon-JP publicar o valor do mês (costuma sair até o 5º dia útil)
-    - cron: '0 9 8 * *'
+    # Dias 8 e 15 de cada mês, 09:00 UTC (06:00 em João Pessoa): o Sinduscon-JP costuma publicar
+    # até o 5º dia útil; o dia 15 pega o mês que sair atrasado (sem novidade, nada muda)
+    - cron: '0 9 8,15 * *'
   workflow_dispatch: {} # permite rodar manualmente pela aba Actions do GitHub
 
 permissions:
@@ -23,7 +23,11 @@ jobs:
       - name: Instalar dependências
         run: pip install requests beautifulsoup4 pdfplumber
 
+      # Falha = execução vermelha, mas o cub-status.json (com o motivo) é gravado antes,
+      # para a aba Tabela do CUB mostrar o que aconteceu.
       - name: Rodar script de atualização
+        id: cub
+        continue-on-error: true
         run: python3 vendas/scripts/update_cub.py
 
       - name: Commitar alterações (se houver)
@@ -35,5 +39,12 @@ jobs:
             echo "Nada para commitar."
           else
             git commit -m "chore: atualização automática do CUB (Sinduscon-JP)"
+            git pull --rebase --quiet
             git push
           fi
+
+      - name: Marcar falha da leitura
+        if: steps.cub.outcome == 'failure'
+        run: |
+          echo "::error::$(python3 -c "import json;print(json.load(open('vendas/data/cub-status.json'))['mensagem'])")"
+          exit 1

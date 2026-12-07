@@ -1,6 +1,11 @@
 {
-  "ok": null,
-  "mensagem": "Ainda não rodou — a primeira execução acontece no próximo dia 8, ou manualmente pela aba Actions do GitHub.",
-  "detalhes": {},
-  "verificado_em": null
+  "ok": true,
+  "mensagem": "Tabela atualizada para outubro/2026.",
+  "detalhes": {
+    "competencia": "2026-10",
+    "pdf_origem": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado.pdf",
+    "pdf_desonerado": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado-Desonerado.pdf",
+    "anterior": "2023-08 (base da planilha original)"
+  },
+  "verificado_em": "2026-12-07T11:29:10+00:00"
 }
