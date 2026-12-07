@@ -14,16 +14,16 @@
 
 :root {
   /* superfícies e linhas (Universo) */
-  --fundo: var(--u-fundo, #ECEDEB);
-  --superficie: var(--u-superficie, #FAFAF7);
-  --elevada: var(--u-elevada, #FFFFFF);
-  --linha: var(--u-linha, #D7DADD);
-  --linha-forte: var(--u-linha-forte, #C3C8CD);
+  --fundo: var(--ui-bandeja, #F2F4F6);
+  --superficie: #FFFFFF;
+  --elevada: #FFFFFF;
+  --linha: var(--ui-linha, #E7EBEF);
+  --linha-forte: var(--ui-linha-forte, #D3D9DF);
   --veu: rgba(63, 75, 87, 0.05);
 
   /* texto */
-  --tinta: var(--u-tinta, #3F4B57);
-  --tinta-2: var(--u-tinta-2, #5B6773);
+  --tinta: var(--ui-texto, #2E3036);
+  --tinta-2: var(--ui-texto-2, #5B6773);
   --tinta-3: #8A939C;           /* só para marcas d'água (placeholder, desativado) */
   --grafite: var(--odisse-grafite, #2E3036);
 
@@ -86,23 +86,23 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--tinta); }
 /* ---------- botões (mesmo desenho do .u-botao) ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font: 500 13px/1.2 var(--fonte);
-  padding: 9px 14px;
+  font: 600 12.5px/1.2 var(--fonte);
+  padding: 7px 12px; min-height: 30px;
   border-radius: var(--raio-p);
-  border: 1px solid var(--linha-forte);
+  border: 1px solid #E1E1DC;
   background: var(--superficie);
   color: var(--tinta);
   cursor: pointer;
   text-decoration: none;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
-.btn:hover { border-color: var(--tinta-2); }
+.btn:hover { border-color: #8A939C; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn--primary { background: var(--tinta); border-color: var(--tinta); color: var(--superficie); font-weight: 600; }
-.btn--primary:hover { background: var(--grafite); border-color: var(--grafite); }
+.btn--primary { background: var(--ui-acao, #2E3036); border-color: var(--ui-acao, #2E3036); color: var(--ui-papel, #FAFAF7); font-weight: 600; }
+.btn--primary:hover { background: #000; border-color: #000; }
 .btn--primary:disabled:hover { background: var(--tinta); border-color: var(--tinta); }
 .btn--ghost { background: var(--superficie); }
-.btn--small { padding: 6px 10px; font-size: 12.5px; }
+.btn--small { padding: 5px 10px; min-height: 26px; font-size: 12px; }
 .btn--text {
   background: none; border: none; color: var(--tinta-2); text-decoration: underline;
   text-underline-offset: 3px; cursor: pointer; font: inherit; font-size: 13px; padding: 0;
@@ -194,7 +194,7 @@ h2.step__title, h3.step__title { letter-spacing: -0.01em; }
 .field { margin-bottom: 16px; }
 .field:last-child { margin-bottom: 0; }
 .field label.field__label,
-.field .field__label { display: block; font-size: 12.5px; font-weight: 550; margin-bottom: 5px; color: var(--tinta); }
+.field .field__label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--tinta-2); }
 .field__hint { color: var(--tinta-2); font-size: 12px; line-height: 1.45; margin-top: 5px; }
 
 .field input[type="text"],
@@ -207,8 +207,8 @@ h2.step__title, h3.step__title { letter-spacing: -0.01em; }
 .field input[type="password"],
 .field select,
 .field textarea {
-  width: 100%; padding: 9px 11px; font: inherit; font-size: 14px; color: var(--tinta);
-  background: var(--elevada); border: 1px solid var(--linha-forte); border-radius: var(--raio-p);
+  width: 100%; min-height: 34px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--tinta);
+  background: #FFFFFF; border: 1px solid var(--linha-forte); border-radius: var(--raio-p);
 }
 .field textarea { resize: vertical; min-height: 88px; line-height: 1.45; }
 .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--foco); outline-offset: -1px; border-color: transparent; }
@@ -1181,3 +1181,54 @@ button.hon-total__n::after { content: ' ajustar'; font-size: 10px; font-weight: 
 .ferramenta-vendas :is(.crm, .pp, .ct) { padding: 0; max-width: none; }
 .ferramenta-vendas .stage { padding: 0 0 32px; }
 .ferramenta-vendas .crm__barra { border-bottom: 0; padding-bottom: 0; }
+
+/* ==========================================================================
+   Peças próprias do vendas sobre a v2 (prefixo vd-; só tokens --ui-*, nenhuma regra sobre ui-*).
+   Funil: o quadro por etapa e o cartão da oportunidade. Comuns: filtros, campos na Gaveta, ações em linha.
+   ========================================================================== */
+.vd-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 22px; }
+.vd-busca { height: 30px; width: 280px; max-width: 100%; box-sizing: border-box; border: 1px solid var(--ui-linha-forte); border-radius: var(--ui-raio-m);
+  padding: 0 10px; font: 13px var(--ui-fonte); color: var(--ui-texto); background: #FFFFFF; }
+.vd-busca:focus { outline: 2px solid var(--ui-foco); outline-offset: 1px; }
+.vd-apoio { font-size: 12.5px; color: var(--ui-texto-3); margin: 0; }
+.vd-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vd-form .vd-acoes { margin-top: 4px; }
+.vd-texto { font-size: 13px; line-height: 1.45; padding: 4px 0; }
+.vd-texto > div { margin-top: 4px; }
+.vd-sub { margin: 18px 0 8px; font-size: 13px; font-weight: 650; color: var(--ui-texto); }
+.vd-depois { margin-top: 10px; }
+.vd-quem { padding: 4px 0; line-height: 1.4; }
+.vd-quem a, .vd-link { color: var(--ui-texto); text-decoration: none; }
+.vd-quem a:hover, .vd-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vd-quem .meios { font-size: 12.5px; color: var(--ui-texto-2); margin-top: 2px; }
+.vd-quem .meios a { color: var(--ui-texto-2); text-decoration: none; }
+.meios .sep { margin: 0 6px; color: var(--ui-texto-3); }
+.vd-sel { height: 28px; border: 1px solid var(--ui-linha-forte); border-radius: var(--ui-raio-p); background: #FFFFFF; color: var(--ui-texto);
+  font: 12.5px var(--ui-fonte); padding: 0 6px; max-width: 100%; }
+
+/* quadro do funil: uma coluna por etapa; comprimido, as colunas descem (sem barra de rolagem) */
+.vd-quadro { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; }
+.vd-col { background: var(--ui-bandeja); border-radius: var(--ui-raio); padding: var(--ui-recuo); display: flex; flex-direction: column; gap: var(--ui-recuo);
+  min-height: 96px; box-shadow: 0 0 0 1px transparent; transition: box-shadow .15s, background .15s; }
+.vd-col.is-alvo { background: var(--ui-destaque-fundo); box-shadow: 0 0 0 1.5px var(--ui-destaque); }
+.vd-col__cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px 6px; font-size: 11px; font-weight: 600;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--ui-texto-2); }
+.vd-col__cab small { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--ui-texto-3); font-variant-numeric: tabular-nums; }
+.vd-col__vazio { margin: 0 0 4px; padding: 18px 10px; border: 1px dashed var(--ui-linha-forte); border-radius: var(--ui-raio-m); font-size: 12px;
+  color: var(--ui-texto-3); text-align: center; }
+.vd-op { display: flex; flex-direction: column; gap: 3px; width: 100%; box-sizing: border-box; text-align: left; background: #FFFFFF; border: 0;
+  border-radius: var(--ui-raio-m); padding: 10px 12px; color: var(--ui-texto); font: inherit; cursor: grab;
+  box-shadow: 0 0 0 1px rgba(46, 48, 54, .06), 0 1px 1px rgba(46, 48, 54, .03); transition: box-shadow .15s; }
+.vd-op:hover { box-shadow: 0 0 0 1px rgba(46, 48, 54, .16), 0 2px 6px rgba(46, 48, 54, .06); }
+.vd-op:focus-visible { outline: 2px solid var(--ui-foco); outline-offset: 2px; }
+.vd-op__titulo { font-weight: 600; font-size: 13px; line-height: 1.3; }
+.vd-op__linha { font-size: 12px; color: var(--ui-texto-2); line-height: 1.4; }
+.vd-op__etqs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.vd-op__acao { margin-top: 6px; padding-top: 6px; box-shadow: inset 0 1px 0 var(--ui-linha); white-space: normal; }
+.vd-op__acao > span { white-space: normal; display: block; }
+
+/* campos e formulários dentro da Gaveta */
+.vd-form { display: flex; flex-direction: column; }
+.vd-form .field, .busca-campo { margin-bottom: 12px; }
+.vd-form + * { margin-top: 12px; }
+.vd-form textarea { min-height: 60px; }

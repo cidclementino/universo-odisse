@@ -25,6 +25,12 @@ const opcoes = (lista, atual, vazio) => (vazio !== undefined ? `<option value=""
   lista.map(x => `<option value="${x.id}" ${x.id === atual ? 'selected' : ''}>${escHtml(x.nome)}</option>`).join('');
 const reaisDe = (c) => c === null || c === undefined ? '' : String(c / 100).replace('.', ',');
 const lerReais = (s) => { const t = String(s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'); return t ? centavos(t) : null; };
+// valor curto para os Números: R$ 980 · R$ 32,8 mil · R$ 1,2 mi (centavos → texto)
+const fmtCurto = (c) => {
+  const r = (c || 0) / 100;
+  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  return r >= 1e6 ? `R$ ${n(r / 1e6)} mi` : r >= 1e4 ? `R$ ${n(r / 1e3)} mil` : `R$ ${Math.round(r).toLocaleString('pt-BR')}`;
+};
 const ehOrg = (id) => String(id || '').startsWith('org_');
 // sem acento e em minúsculas, para filtrar listas
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -49,28 +55,41 @@ function meiosDeContato(c) {
   ].filter(Boolean).join('<span class="sep">·</span>');
 }
 
-// ---------------------------------------------------------------- painel lateral
+// ---------------------------------------------------------------- peças da v2 e gaveta
+// As peças da v2 (base/v2/componentes.js, o mesmo módulo que a casca usa). As páginas começam depois de v2Pronto
+// e usam V2.cabecalho, V2.lista, V2.secao… para desenhar.
+let V2 = null;
+const v2Pronto = import('/base/v2/componentes.js').then((m) => (V2 = m));
 
+// Ficha lateral = a Gaveta larga da v2. Duas formas:
+//   abrirPainel(corpo, { etiqueta, titulo })  → a gaveta com topo e título da v2; o corpo é o miolo da ficha
+//   abrirPainel(html)                           → (telas antigas) o html inteiro, com .painel__topo e .painel__fechar
+// Devolve o miolo (.ui-gaveta__dentro), onde a página procura os campos. Para trocar o conteúdo sem fechar
+// (a ficha que terminou de carregar), encherPainel({ etiqueta, titulo, corpo }).
 let aoFecharPainel = null;
-function fecharPainel() {
-  document.getElementById('painel-raiz').innerHTML = '';
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  const f = aoFecharPainel; aoFecharPainel = null;
-  if (f) f();
-}
+function fecharPainel() { if (V2) V2.gaveta.fechar(); }
 
-function abrirPainel(html, { aoFechar = null } = {}) {
+function abrirPainel(html, { aoFechar = null, etiqueta = '', titulo = '' } = {}) {
+  V2.gaveta.aoFechar = null;
+  const g = V2.gaveta.abrir({ etiqueta, titulo, corpo: titulo ? html : '', larga: true });
+  const dentro = g.querySelector('.ui-gaveta__dentro');
+  if (!titulo) dentro.innerHTML = html;
   aoFecharPainel = aoFechar;
-  const raiz = document.getElementById('painel-raiz');
-  raiz.innerHTML = `<div class="painel-fundo"></div><aside class="painel" role="dialog">${html}</aside>`;
-  raiz.querySelector('.painel-fundo').onclick = fecharPainel;
-  raiz.querySelectorAll('.painel__fechar').forEach(b => b.onclick = fecharPainel);
-  return raiz.querySelector('.painel');
+  V2.gaveta.aoFechar = () => {
+    V2.gaveta.aoFechar = null;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    const f = aoFecharPainel; aoFecharPainel = null;
+    if (f) f();
+  };
+  return dentro;
 }
 
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && document.querySelector('#painel-raiz .painel')) fecharPainel();
-});
+const painelAberto = () => !!document.querySelector('.ui-gaveta');
+
+function encherPainel({ etiqueta = '', titulo = '', corpo = '' }, { manterRolagem = false } = {}) {
+  const g = V2.gaveta.trocar({ etiqueta, titulo, corpo, manterRolagem });
+  return g ? g.querySelector('.ui-gaveta__dentro') : abrirPainel(corpo, { etiqueta, titulo });
+}
 
 // Aviso dentro de um elemento: devolve a função (texto, tipo).
 function avisoEm(el) {

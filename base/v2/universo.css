@@ -249,9 +249,11 @@ body.ui-casca-on { margin: 0; background: var(--ui-fundo); color: var(--ui-texto
 .ui-gaveta { position: fixed; top: 8px; right: 8px; bottom: 8px; width: min(420px, calc(100vw - 16px)); background: var(--ui-bandeja); border-radius: 14px;
   padding: var(--ui-recuo); box-sizing: border-box; z-index: 41; box-shadow: 0 12px 40px rgba(46, 48, 54, .18); }
 .ui-gaveta__dentro { background: #FFFFFF; border-radius: 10px; height: 100%; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column; overflow: auto; }
+.ui-gaveta.is-larga { width: min(620px, calc(100vw - 16px)); }
 .ui-gaveta__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-gaveta h3 { margin: 12px 0 4px; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .ui-gaveta p { margin: 0 0 14px; color: var(--ui-texto-2); }
+.ui-gaveta__corpo { display: flex; flex-direction: column; }
 .ui-campo-ver { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 9px 0; font-size: 12.5px; box-shadow: inset 0 -1px 0 #EEF1F4; }
 .ui-campo-ver > span:first-child { color: var(--ui-texto-3); }
 .ui-gaveta__acoes { margin-top: auto; padding-top: 24px; display: flex; flex-direction: column; gap: 8px; }
