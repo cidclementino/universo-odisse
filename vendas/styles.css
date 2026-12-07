@@ -1270,3 +1270,20 @@ button.hon-total__n::after { content: ' ajustar'; font-size: 10px; font-weight: 
 /* Referências: Abas e Cabeçalho da v2 no alto; as tabelas de cada aba seguem como peças do vendas */
 .ferramenta-vendas [data-painel] { margin-top: 22px; }
 .gestao__filtros .vd-busca { width: 280px; }
+
+/* Contratos › Gestor de cláusulas sobre a v2: cartões brancos dentro da Bandeja, alça para mudar a ordem, notas no tom das notas da v2 */
+.ct-pilha { gap: var(--ui-recuo, 4px); }
+.ct-cartao { border: 0; border-radius: var(--ui-raio-m, 8px); background: #FFFFFF; box-shadow: 0 0 0 1px rgba(46, 48, 54, .06), 0 1px 1px rgba(46, 48, 54, .03); }
+.ct-cartao--falta { box-shadow: none; outline: 1px dashed var(--ui-destaque, #BB8248); outline-offset: -1px; }
+.ct-cartao.is-alvo { box-shadow: 0 0 0 1.5px var(--ui-destaque, #BB8248); background: var(--ui-destaque-fundo, #EFE6D8); }
+.ct-cartao.is-arrastando { opacity: .5; }
+.ct-alca { cursor: grab; }
+.ct-acrescentar { border-radius: var(--ui-raio-m, 8px); background: transparent; }
+.ct-secao { background: var(--ui-bandeja, #F2F4F6); border-radius: var(--ui-raio, 12px); }
+.ct-secao__corpo { padding: 0 var(--ui-recuo, 4px) var(--ui-recuo, 4px); }
+.ct-grupo { background: var(--ui-bandeja, #F2F4F6); border-radius: var(--ui-raio, 12px); padding: 0 var(--ui-recuo, 4px) var(--ui-recuo, 4px); }
+.ct-grupo__titulo { margin: 0 -4px 4px; background: transparent; font-size: 11.5px; font-weight: 600; color: var(--ui-texto-2, #5B6773); }
+.ct-notas { margin-top: 32px; padding-top: 0; border-top: 0; }
+.ct-notas p { font-size: 11.5px; color: var(--ui-texto-3, #6B747D); }
+.ct-notas .ct-notas__titulo { font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ui-texto-2, #5B6773); }
+.ct-notas a { color: var(--ui-texto-2, #5B6773); }
