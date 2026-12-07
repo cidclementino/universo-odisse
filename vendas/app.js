@@ -10,20 +10,123 @@ let DATA = null;      // tabelas de referência do vendas (data/*.json)
 let CAT = null;       // catálogo publicado no Universo (catalogo.js)
 let currentStepIndex = 0;
 
+// Rascunho: um só para a equipe (Cid, 07/12/2026), guardado no Universo (propostas-rascunhos, migração 0031)
+// e copiado neste computador (localStorage) para abrir na hora. Cada mudança grava aqui na hora e no Universo
+// depois de 2 s parado; começar outra proposta, emitir ou descartar arquiva o rascunho no Universo.
+// A cópia local leva { state, currentStepIndex, id, versao }: id/versao do registro no Universo.
 const RASCUNHO_KEY = 'odisse-orcamento-rascunho';
 
 function salvarRascunho() {
   try {
     const s = { ...STATE }; delete s._rubricas;
-    localStorage.setItem(RASCUNHO_KEY, JSON.stringify({ state: s, currentStepIndex }));
+    const antes = carregarRascunho();
+    const mesmo = antes && antes.state && STATE && antes.state._rascunhoLocal === STATE._rascunhoLocal;
+    localStorage.setItem(RASCUNHO_KEY, JSON.stringify({ state: s, currentStepIndex,
+      id: mesmo ? antes.id || null : null, versao: mesmo ? antes.versao || null : null }));
   } catch (_) { /* localStorage indisponível ou cheio — segue sem salvar */ }
+  RascunhoNuvem.agendar();
 }
 function carregarRascunho() {
   try { const b = localStorage.getItem(RASCUNHO_KEY); return b ? JSON.parse(b) : null; } catch (_) { return null; }
 }
 function limparRascunho() {
+  const r = carregarRascunho();
   try { localStorage.removeItem(RASCUNHO_KEY); } catch (_) { /* ignora */ }
+  RascunhoNuvem.arquivar(r && r.id);
 }
+
+const RascunhoNuvem = (() => {
+  let relogio = null, gravando = null, situacao = 'local', quando = null;
+  const temConteudo = (s) => !!(s && (s.servicoId || (s.cliente && s.cliente.nome) || s._oportunidadeId || s._revisaoDe));
+  const tituloDe = (s) => {
+    if (s._revisaoDeCodigo) return 'Revisão de ' + s._revisaoDeCodigo;
+    const srv = typeof Catalogo !== 'undefined' && CAT && s.servicoId ? Catalogo.servico(s.servicoId) : null;
+    return [srv && srv.nome, s.cliente && s.cliente.nome].filter(Boolean).join(' · ') || (s._simulacao ? 'Simulação' : 'Proposta em andamento');
+  };
+  const lerEstado = (reg) => (typeof reg.estado === 'string' ? JSON.parse(reg.estado) : reg.estado);
+  const gravarLocal = (r) => { try { localStorage.setItem(RASCUNHO_KEY, JSON.stringify(r)); } catch (_) { /* cheio */ } };
+  function mostrar() {
+    const el = document.querySelector('.orc-emitir__salvo');
+    if (!el) return;
+    const hora = quando ? quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    el.textContent = situacao === 'nuvem' ? `Rascunho no Universo${hora ? ', ' + hora : ''}.`
+      : situacao === 'gravando' ? 'Guardando no Universo…'
+      : situacao === 'erro' ? 'Rascunho só neste computador (o Universo não respondeu).'
+      : 'Rascunho neste computador.';
+  }
+  // os outros rascunhos abertos saem (um só para a equipe)
+  async function arquivarOutros(manter) {
+    const { itens } = await Universo.listar('propostas-rascunhos', { limite: 20 });
+    for (const x of itens) if (x.id !== manter) await Universo.post(`propostas-rascunhos/${x.id}/arquivar`, { versao: x.versao }).catch(() => null);
+  }
+  async function gravar() {
+    clearTimeout(relogio); relogio = null;
+    const r = carregarRascunho();
+    if (!r || !temConteudo(r.state)) return;
+    const s = r.state;
+    const corpo = { titulo: tituloDe(s).slice(0, 200), servico_id: s.servicoId || null, simulacao: s._simulacao ? 1 : 0,
+      oportunidade_id: s._oportunidadeId || null, proposta_id: s._propostaId || null,
+      passo: Number.isInteger(r.currentStepIndex) ? r.currentStepIndex : 0, estado: s };
+    situacao = 'gravando'; mostrar();
+    try {
+      let reg;
+      if (r.id) {
+        try { reg = await Universo.alterar('propostas-rascunhos', r.id, { ...corpo, versao: r.versao }); }
+        catch (e) {
+          if (e.status !== 409) throw e;
+          // gravado por outro computador no meio: vale o desta tela (último a gravar)
+          const atual = await Universo.ler('propostas-rascunhos', r.id);
+          if (atual.arquivado_em) reg = null;
+          else reg = await Universo.alterar('propostas-rascunhos', r.id, { ...corpo, versao: atual.versao });
+        }
+      }
+      if (!reg) {
+        reg = await Universo.criar('propostas-rascunhos', corpo);
+        await arquivarOutros(reg.id);
+      }
+      const agora = carregarRascunho();
+      if (agora && agora.state && agora.state._rascunhoLocal === s._rascunhoLocal) gravarLocal({ ...agora, id: reg.id, versao: reg.versao });
+      situacao = 'nuvem'; quando = new Date();
+    } catch (e) {
+      console.warn('rascunho no Universo:', e);
+      situacao = 'erro';
+    }
+    mostrar();
+  }
+  return {
+    temConteudo, tituloDe, mostrar,
+    agendar() { clearTimeout(relogio); relogio = setTimeout(() => { gravando = gravar(); }, 2000); },
+    // grava já (antes de sair do editor) e espera
+    async agora() { if (relogio) gravando = gravar(); if (gravando) await gravando; },
+    arquivar(id) {
+      clearTimeout(relogio); relogio = null;
+      if (!id) return;
+      Universo.ler('propostas-rascunhos', id)
+        .then((x) => (x && !x.arquivado_em ? Universo.post(`propostas-rascunhos/${id}/arquivar`, { versao: x.versao }) : null))
+        .catch((e) => console.warn('arquivar rascunho:', e));
+    },
+    // Traz o rascunho do Universo para este computador. O do Universo vale, a não ser que o daqui seja
+    // o mesmo e mais novo (ainda por gravar). O daqui sem id (de antes do Universo) sobe se lá não houver nenhum.
+    async sincronizar() {
+      await this.agora();
+      const local = carregarRascunho();
+      const { itens } = await Universo.listar('propostas-rascunhos', { limite: 1 });
+      const nuvem = itens[0] || null;
+      if (!nuvem) {
+        if (local && local.id) { try { localStorage.removeItem(RASCUNHO_KEY); } catch (_) { /* ignora */ } return null; }
+        if (local && temConteudo(local.state)) { gravando = gravar(); await gravando; }
+        return carregarRascunho();
+      }
+      if (local && local.id === nuvem.id && (local.versao || 0) >= nuvem.versao) return local;
+      const estado = lerEstado(nuvem);
+      if (!estado._rascunhoLocal) estado._rascunhoLocal = nuvem.id;
+      const r = { state: estado, currentStepIndex: nuvem.passo || 0, id: nuvem.id, versao: nuvem.versao };
+      gravarLocal(r);
+      situacao = 'nuvem'; quando = new Date(nuvem.atualizado_em);
+      return r;
+    },
+  };
+})();
 
 // Mescla o rascunho salvo por cima de um estado inicial fresco (campos novos ganham o padrão).
 function mesclarComPadrao(base, salvo) {
@@ -131,13 +234,19 @@ function semanasDaEtapa(state, etapaId) {
   const temManual = m != null && m !== '';
   return temManual && (state.prazosPersonalizados || !calc) ? Number(m) : calc;
 }
-// Etapas contratadas na ordem do PGT, com fase e semanas.
+// Fase Obra: fica fora do prazo do cronograma (Cid, 07/12/2026). Aparece como linha à parte, "acompanha a obra",
+// sem somar ao prazo total nem ao aviso de prazo do cliente. As semanas dela continuam valendo para dividir
+// o honorário nos serviços sem preço por etapa.
+const ehFaseObra = (f) => !!f && (f.id === 'pfa_obra' || /^(fase\s+)?obra$/i.test(String(f.nome || '').trim()));
+// Etapas contratadas na ordem do PGT, com fase, semanas e `obra` (fora do prazo).
 function etapasContratadas(state) {
   return Catalogo.etapasDoServico(state.servicoId).filter(e => state.etapasSelecionadas.includes(e.id))
-    .map(e => ({ ...e, semanas: semanasDaEtapa(state, e.id) }));
+    .map(e => ({ ...e, semanas: semanasDaEtapa(state, e.id), obra: ehFaseObra(e.fase) }));
 }
+// só as etapas que contam no prazo (sem a Obra)
+const etapasNoPrazo = (etapas) => etapas.filter(e => !e.obra);
 function duracaoTotalSemanas() {
-  return etapasContratadas(STATE).reduce((s, e) => s + (e.semanas || 0), 0);
+  return etapasNoPrazo(etapasContratadas(STATE)).reduce((s, e) => s + (e.semanas || 0), 0);
 }
 
 function recalcular(state) {
@@ -178,17 +287,18 @@ function updateTicket() {
   if (!box) return;
   const s = STATE, r = s._calcResult, srv = Catalogo.servico(s.servicoId);
   const etapas = etapasContratadas(s);
-  const total = etapas.reduce((a, e) => a + (e.semanas || 0), 0);
+  const noPrazo = etapasNoPrazo(etapas);
+  const total = noPrazo.reduce((a, e) => a + (e.semanas || 0), 0);
   let fim = null;
   if (total > 0 && s.dataInicio) {
-    const l = OdisseCalc.montarCronograma(s.dataInicio, etapas.filter(e => e.semanas > 0));
+    const l = OdisseCalc.montarCronograma(s.dataInicio, noPrazo.filter(e => e.semanas > 0));
     fim = l.length ? l[l.length - 1].fim : null;
   }
   const fmt = OdisseCalc.fmtMoeda;
   const pct = Catalogo.percentual(s.servicoId, s.etapasSelecionadas);
   const valor = r ? r.valorFinal : 0;
   const distrib = r && etapas.length ? distribuirHonorario(s, valor, etapas) : [];
-  const semPrazo = etapas.filter(e => !e.semanas).length;
+  const semPrazo = noPrazo.filter(e => !e.semanas).length;
 
   let alertas = '';
   if (s.tetoOrcamentarioNumero && r) {
@@ -230,7 +340,7 @@ function updateTicket() {
     ${etapas.length ? `<div class="previa__bloco">
       <span class="previa__rotulo">Etapas${pct.porEtapa ? ` · ${fmtPct(pct.percentual)} do projeto` : ''}</span>
       <table class="previa__tabela"><tbody>
-        ${etapas.map((e, i) => `<tr><td><b>${escHtml(e.sigla)}</b> ${escHtml(e.nome)}</td><td>${e.semanas ? fmtSemanas(e.semanas, true) : '<span class="previa__falta">—</span>'}</td><td>${distrib[i] ? (distrib[i].valor > 0 ? fmt(distrib[i].valor) : 'incluído') : ''}</td></tr>`).join('')}
+        ${etapas.map((e, i) => `<tr><td><b>${escHtml(e.sigla)}</b> ${escHtml(e.nome)}</td><td>${e.obra ? '<span class="muted">acompanha a obra</span>' : e.semanas ? fmtSemanas(e.semanas, true) : '<span class="previa__falta">—</span>'}</td><td>${distrib[i] ? (distrib[i].valor > 0 ? fmt(distrib[i].valor) : 'incluído') : ''}</td></tr>`).join('')}
       </tbody></table>
       ${pct.porEtapa ? `<span class="previa__sub">${pct.fases.filter(f => !f.acrescimo).map(f => `${escHtml(f.nome)} ${fmtPct(f.peso)}`).join(' · ')}${pct.incremento ? ` · +${fmtPct(pct.incremento)} por fase anterior não contratada` : ''}${pct.acrescimo ? ` · acréscimo ${pct.fases.filter(f => f.acrescimo).map(f => `${escHtml(f.nome)} +${fmtPct(f.peso)}`).join(' · ')}` : ''}</span>` : ''}
     </div>` : ''}
@@ -271,7 +381,7 @@ function resumoProposta(state) {
     if (!f) fases.push(f = { id: e.fase_id, nome: e.fase.nome, descricao: e.fase.descricao || '', etapas: [] });
     const sel = state.entregasSelecionadas[e.id] || [];
     const ents = Catalogo.entregasDaEtapa(e.id, state.servicoId, state.categoriaId);
-    f.etapas.push({ id: e.id, sigla: e.sigla, nome: e.nome, descricao: e.descricao || '', semanas: e.semanas || 0,
+    f.etapas.push({ id: e.id, sigla: e.sigla, nome: e.nome, descricao: e.descricao || '', semanas: e.semanas || 0, obra: e.obra || undefined,
       valor: dist[i] ? dist[i].valor : null, entregas: ents.filter((x) => sel.includes(x.id)).map((x) => x.texto) });
   });
   const naoInclui = [];
@@ -457,13 +567,17 @@ function renderBarraEmitir() {
   const rotulo = STATE.numeroProposta ? `Gerar o PDF de ${STATE.numeroProposta}` : STATE._simulacao ? 'Emitir simulação' : 'Emitir proposta comercial';
   bar.innerHTML = `<span class="orc-emitir__estado">${erroEmitir ? `<span class="orc-emitir__erro">${escHtml(erroEmitir)}</span>`
       : falta.length ? `<button type="button" class="orc-emitir__falta" id="emitir-falta">Falta ${falta.length} ${falta.length === 1 ? 'item' : 'itens'} para emitir</button>`
-      : 'Tudo preenchido.'} <span class="orc-emitir__salvo">Rascunho guardado neste computador.</span></span>
+      : 'Tudo preenchido.'} <span class="orc-emitir__salvo"></span></span>
     <button type="button" class="orc-emitir__btn" id="emitir-rascunho">Salvar rascunho</button>
     <button type="button" class="orc-emitir__btn orc-emitir__btn--forte" id="emitir-ok" ${falta.length || emitindo ? 'disabled' : ''}>${emitindo ? 'Emitindo…' : rotulo}</button>`;
   const f = document.getElementById('emitir-falta');
   if (f) f.onclick = () => irParaEtapa(STEPS.length - 1);
-  document.getElementById('emitir-rascunho').onclick = () => { salvarRascunho(); location.hash = '#/'; };
+  document.getElementById('emitir-rascunho').onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    salvarRascunho(); await RascunhoNuvem.agora(); location.hash = '#/';
+  };
   document.getElementById('emitir-ok').onclick = emitir;
+  RascunhoNuvem.mostrar();
 }
 async function emitir() {
   if (emitindo || pendencias(STATE).filter((p) => p.i !== STEPS.length - 1).length) return;
@@ -618,6 +732,11 @@ function abrirEditor() {
   }
   STATE = mesclarComPadrao(estadoInicial(), salvo);
   STATE._userName = getUserName();
+  // identidade do rascunho neste computador (separa o que veio do funil ou de uma revisão do anterior)
+  if (!STATE._rascunhoLocal) {
+    STATE._rascunhoLocal = (rascunho && rascunho.id) || 'n' + Date.now().toString(36);
+    if (rascunho) { rascunho.state._rascunhoLocal = STATE._rascunhoLocal; try { localStorage.setItem(RASCUNHO_KEY, JSON.stringify(rascunho)); } catch (_) { /* cheio */ } }
+  }
   // despesas: ids antigos (data/) viram os da tabela de cláusulas; chave antiga desligada = nenhuma
   const selDesp = STATE.incluirDespesasReembolsaveis === false ? [] : (STATE.despesasReembolsaveisSelecionadas || []);
   STATE.despesasReembolsaveisSelecionadas = [...new Set(selDesp.map(Catalogo.idDespesa).filter(Boolean))];
@@ -638,6 +757,7 @@ function abrirEditor() {
 // Começa uma proposta nova (descarta o rascunho), já com o serviço escolhido no quadro.
 function novaProposta({ servicoId = '', simulacao = false } = {}) {
   STATE = estadoInicial();
+  STATE._rascunhoLocal = 'n' + Date.now().toString(36);
   STATE._simulacao = simulacao;
   if (servicoId) { STATE.servicoId = servicoId; aplicarServico(STATE); }
   currentStepIndex = 0;
@@ -665,7 +785,13 @@ const Lista = (() => {
     return `<span class="chip ${cls}">${escHtml(nomeDe(SITUACOES_PROPOSTA, p.situacao))}</span>`;
   };
 
+  let sincronizado = false;
   function quadros() {
+    // o rascunho do Universo chega por baixo (abre com a cópia deste computador)
+    if (!sincronizado) {
+      sincronizado = true;
+      RascunhoNuvem.sincronizar().then(() => { if (!emEditor()) quadros(); }).catch((e) => console.warn('rascunho no Universo:', e));
+    }
     const box = document.getElementById('pp-tiles');
     const r = rascunhoEmAndamento();
     const srvNome = (id) => { const x = CAT && Catalogo.servico(id); return x ? x.nome : ''; };

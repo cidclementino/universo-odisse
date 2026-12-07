@@ -540,7 +540,7 @@ STEPS.push({
 STEPS.push({
   id: 'cronograma',
   title: 'Cronograma',
-  desc: 'O prazo de cada etapa vem da sequência das entregas marcadas no PGT, multiplicado pela faixa de área das Bases. Para usar outros prazos, ligue Personalizar prazos; etapa sem prazo no PGT pede as semanas.',
+  desc: 'O prazo de cada etapa vem da sequência das entregas marcadas no PGT, multiplicado pela faixa de área das Bases. Para usar outros prazos, ligue Personalizar prazos; etapa sem prazo no PGT pede as semanas. A fase Obra fica fora do prazo: acompanha a obra.',
   render(state) {
     const etapas = etapasContratadas(state);
     const area = state.areaConstruida;
@@ -571,6 +571,12 @@ STEPS.push({
         <label class="check-row cr-chave"><input type="checkbox" id="f-prazos-pers" ${pers ? 'checked' : ''}><span class="check-row__box">${checkSvg()}</span>
           <span class="check-row__text small"><strong>Personalizar prazos</strong>: digitar as semanas de cada etapa no lugar das do PGT.</span></label>
         ${etapas.length ? `<div class="timeline">${etapas.map(e => {
+          if (e.obra) return `<div class="timeline__row">
+            <div><div class="timeline__name"><b class="sigla">${escHtml(e.sigla)}</b> ${escHtml(e.nome)}</div>
+              <span class="timeline__fase">${escHtml(Catalogo.nomeFase(e.fase))} · fora do prazo do projeto</span></div>
+            <div class="timeline__weeks"><span class="small muted">acompanha a obra</span></div>
+            <div class="timeline__dates">—</div>
+          </div>`;
           const calc = prazoCalculado(state, e.id);
           const editavel = pers || !calc.semanas;
           const valor = state.semanasManual[e.id] != null && state.semanasManual[e.id] !== '' ? state.semanasManual[e.id] : '';
@@ -588,7 +594,7 @@ STEPS.push({
   },
   bind(el, state, data, ctx) {
     const datas = () => {
-      const etapas = etapasContratadas(state);
+      const etapas = etapasNoPrazo(etapasContratadas(state));
       const linhas = state.dataInicio ? OdisseCalc.montarCronograma(state.dataInicio, etapas.filter(e => e.semanas > 0)) : [];
       for (const e of etapas) {
         const box = el.querySelector(`[data-datas="${e.id}"]`);

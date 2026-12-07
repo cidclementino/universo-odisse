@@ -258,6 +258,7 @@ def main():
     cub = json.loads(CUB_JSON.read_text(encoding="utf-8"))
     regiao = cub["regioes"][cub["regiao_ativa"]]
     atual = regiao.get("competencia")  # "AAAA-MM" desde a rotina nova; antes, só o texto livre
+    antes = atual or regiao.get("competencia_referencia")
 
     meses = listar_pdfs()
     com_publicado = sorted(k for k, v in meses.items() if "publicado" in v)
@@ -306,7 +307,7 @@ def main():
     msg = f"Tabela atualizada para {competencia_txt(ano, mes)}."
     escrever_status(True, msg + (f" {aviso}" if aviso else ""), competencia=chave,
                     pdf_origem=urls["publicado"], pdf_desonerado=urls.get("desonerado"),
-                    anterior=atual or regiao.get("competencia_referencia"))
+                    anterior=antes)
     print(msg, aviso or "")
 
 
