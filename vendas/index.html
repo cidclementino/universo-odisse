@@ -22,30 +22,24 @@
 
   <!-- Propostas: nova proposta (um quadro por serviço) + histórico de 10 em 10 -->
   <main class="pp" id="pp-lista" hidden>
+    <div id="pp-cab"></div>
     <div id="pp-aviso"></div>
-    <section class="pp-criar">
-      <div class="pp-cab">
-        <h1 class="pp-titulo">Nova proposta</h1>
-      </div>
+    <section class="ui-secao pp-criar">
+      <div class="ui-secao__cab"><h2 class="ui-secao__tit">Nova proposta</h2></div>
       <div class="pp-tiles" id="pp-tiles"></div>
     </section>
-    <section class="pp-arquivo">
-      <div class="pp-cab">
-        <h2 class="pp-titulo pp-titulo--m">Histórico <span class="pp-conta" id="pp-info"></span></h2>
-        <div class="pp-filtros">
-          <div class="seletor" role="group" aria-label="Filtrar">
-            <button type="button" class="is-on" data-filtro="todas" aria-pressed="true">Todas</button>
-            <button type="button" data-filtro="propostas" aria-pressed="false">Propostas</button>
-            <button type="button" data-filtro="simulacoes" aria-pressed="false">Simulações</button>
-          </div>
-          <input type="search" id="pp-busca" placeholder="Buscar: código, cliente, serviço" aria-label="Buscar proposta">
+    <section class="ui-secao pp-arquivo">
+      <div class="ui-secao__cab">
+        <h2 class="ui-secao__tit">Histórico <small id="pp-info"></small></h2>
+        <div class="ui-secao__lado">
+          <span id="pp-filtro"></span>
+          <input type="search" class="vd-busca" id="pp-busca" placeholder="Buscar: código, cliente, serviço" aria-label="Buscar proposta">
           <div class="pp-pag" id="pp-pag"></div>
         </div>
       </div>
-      <div class="pp-regua" aria-hidden="true"><span>Código · data</span><span>Cliente · projeto</span><span class="pp-regua__num">Valor</span><span>Situação</span><span></span></div>
-      <div class="pp-itens" id="pp-itens"><div class="pp-vazio">Carregando…</div></div>
-      <p class="pp-notas">Etapas, entregas e honorários vêm do Plano Geral de Trabalho, das Bases e dos Honorários publicados no Universo.</p>
+      <div id="pp-itens"><p class="ui-carregando">Carregando…</p></div>
     </section>
+    <p class="ui-nota">Etapas, entregas e honorários vêm do Plano Geral de Trabalho, das Bases e dos Honorários publicados no Universo. PDF baixa o documento guardado, como foi para o cliente (sem PDF guardado, remonta pelo cálculo); Revisão abre a proposta no editor com o mesmo número e a revisão seguinte. A simulação não entra no funil.</p>
   </main>
 
   <div id="pp-editor" hidden>
