@@ -1,0 +1,35 @@
+/* Emissor de contratos (contratos.html, aba Contratos). Só classes ct-ed* do próprio emissor: as peças da v2 da base
+   ficam como a base as desenha. Barra de emitir, prévia e campos vêm de styles.css (os mesmos da proposta). */
+.ct-ed { max-width: none; }
+.ct-ed__passo { padding: 28px 0; border-top: 1px solid var(--linha); }
+.ct-ed__passo:first-of-type { border-top: 0; }
+.ct-ed__titulo { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font-size: 17px; font-weight: 600; color: var(--tinta); }
+.ct-ed__num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--nevoa); color: var(--tinta-2); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ct-ed__corpo { max-width: 920px; }
+.ct-ed__parte { padding: 18px 20px; border-radius: var(--raio-p); background: var(--elevada, #fff); border: 1px solid var(--linha); margin-bottom: 14px; }
+.ct-ed__papel { margin: 0 0 4px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3); }
+.ct-ed__resumo { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--tinta); }
+.ct-ed__resumo a { margin-left: 6px; color: var(--destaque-texto); }
+.ct-ed__sub { margin: 18px 0 10px; font-size: 13px; font-weight: 600; color: var(--tinta); }
+.ct-ed__parte > .ct-ed__sub:first-child, .ct-ed__secao:first-child > .ct-ed__sub { margin-top: 0; }
+.ct-ed .row-3 > .ct-ed__largo { grid-column: span 2; }
+@media (max-width: 560px) { .ct-ed .row-3 > .ct-ed__largo { grid-column: auto; } }
+.ct-ed__total { margin: 0 0 16px; font-size: 14px; color: var(--tinta); }
+.ct-ed__total b { font-size: 18px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.ct-ed__tabela { width: 100%; max-width: 640px; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+.ct-ed__tabela th { text-align: left; font-size: 11px; font-weight: 600; color: var(--tinta-3); text-transform: uppercase; letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--linha-forte); }
+.ct-ed__tabela td { padding: 7px 8px; border-bottom: 1px solid var(--linha); color: var(--tinta); }
+.ct-ed__tabela .tabular { text-align: right; font-variant-numeric: tabular-nums; }
+.ct-ed__marcos { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.ct-ed__marco { display: grid; grid-template-columns: 64px 14px minmax(0, 1fr); align-items: center; gap: 6px; }
+.ct-ed__marco input { font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--linha-forte); border-radius: var(--raio-p); background: var(--elevada, #fff); color: var(--tinta); min-width: 0; }
+.ct-ed__marco input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
+.ct-ed__secao { margin-bottom: 22px; }
+.ct-ed__cl { padding: 8px 0; }
+.ct-ed__cl--fora { opacity: .55; }
+.ct-ed__cl input:disabled ~ .check-row__box { opacity: .55; }
+.ct-ed__lista { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--tinta-2); }
+.ct-ed__lista li + li { margin-top: 4px; }
+.ct-ed .pendencias { display: flex; flex-direction: column; gap: 4px; }
+.ct-ed .previa-doc { margin-top: 4px; }
+.ct-ed .ct-ed__falta input, .ct-ed .ct-ed__falta select { background: var(--destaque-fundo); }
