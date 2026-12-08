@@ -1,11 +1,9 @@
 {
   "ok": true,
-  "mensagem": "Tabela atualizada para outubro/2026.",
+  "mensagem": "Nada novo: a tabela já é a de outubro/2026.",
   "detalhes": {
     "competencia": "2026-10",
-    "pdf_origem": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado.pdf",
-    "pdf_desonerado": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado-Desonerado.pdf",
-    "anterior": "2023-08 (base da planilha original)"
+    "pdf_origem": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado.pdf"
   },
-  "verificado_em": "2026-12-07T11:29:10+00:00"
+  "verificado_em": "2026-12-08T20:58:57+00:00"
 }
