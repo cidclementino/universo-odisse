@@ -183,7 +183,7 @@ repositório; rotas versionadas.
 
 - **Substitui o Zite.** Um construtor só para dois acessos: **público** (link aberto `f.odisse.com.br/<slug>`:
   candidatura, contato, LP; a origem vem no link) e **cliente** (link privado por pessoa e assunto,
-  `f.odisse.com.br/r/<token>`, ligado a projeto, cartão do escopo, oportunidade ou contato). Os sites só apontam
+  `f.odisse.com.br/r/#<token>`: depois do #, o token não chega a servidor nenhum, ligado a projeto, cartão do escopo, oportunidade ou contato). Os sites só apontam
   para o link: nada de formulário embutido no código deles.
 - **Vocabulário de campos dos padrões do PGT** (0024) mais os tipos de formulário público (e-mail, telefone, link,
   arquivo, consentimento, parágrafo). Condição simples por campo (`se: { campo, valor }`): fora da condição, o campo
@@ -192,6 +192,9 @@ repositório; rotas versionadas.
   (`formularios_publicacoes`, assinatura SHA-256; sem mudança = 409). A página só lê o retrato, e cada resposta guarda
   o número do retrato que respondeu. Só abre (`aberto`) depois de publicado; datas e limite de respostas encerram
   sozinhos.
+- **Página pública** no repo `formularios-odisse` (GitHub Pages + Worker `formularios-odisse`, que confere o
+  Turnstile e fala com o hub pelo ponto `Formularios`). Ao publicar um formulário público, o hub grava a casca
+  `<slug>/index.html` (só título, descrição e o script; `FORMULARIOS_GITHUB_TOKEN`), como o servicos faz com as LPs.
 - **Respostas** só nascem pela página (ponto de entrada `Formularios`, ferramenta `formularios`, que não vê mais nada
   da API). Dados pessoais: fora da busca, histórico só com o nome dos campos. Arquivos no R2 privado com
   `dono_id = rsp_…`; tipo e tamanho conferidos por campo (padrão 20 MB, máximo 50).

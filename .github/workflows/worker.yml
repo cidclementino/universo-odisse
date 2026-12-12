@@ -30,6 +30,7 @@ jobs:
       MARCA_GITHUB_TOKEN: ${{ secrets.MARCA_GITHUB_TOKEN }}
       MAQUINA_TOKEN: ${{ secrets.MAQUINA_TOKEN }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      FORMULARIOS_GITHUB_TOKEN: ${{ secrets.FORMULARIOS_GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -136,6 +137,7 @@ jobs:
           [ -z "$MARCA_GITHUB_TOKEN" ] || printf '%s' "$MARCA_GITHUB_TOKEN" | "$W" secret put MARCA_GITHUB_TOKEN
           [ -z "$MAQUINA_TOKEN" ] || printf '%s' "$MAQUINA_TOKEN" | "$W" secret put MAQUINA_TOKEN
           [ -z "$RESEND_API_KEY" ] || printf '%s' "$RESEND_API_KEY" | "$W" secret put RESEND_API_KEY
+          [ -z "$FORMULARIOS_GITHUB_TOKEN" ] || printf '%s' "$FORMULARIOS_GITHUB_TOKEN" | "$W" secret put FORMULARIOS_GITHUB_TOKEN
 
       - name: Conferir
         run: |

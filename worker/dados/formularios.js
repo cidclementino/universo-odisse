@@ -54,8 +54,9 @@ function aleatorio(n = 32) {
 const lerJson = (s, padrao) => { try { return s ? JSON.parse(s) : padrao; } catch { return padrao; } };
 const emailsDe = (s) => String(s || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 const extensao = (nome) => (String(nome).toLowerCase().match(/\.([a-z0-9]{1,8})$/) || [])[1] || '';
-const urlLink = (env, token) => `${env.FORMULARIOS_URL || URL_PUBLICA}/r/${token}`;
-const urlPublica = (env, slug) => `${env.FORMULARIOS_URL || URL_PUBLICA}/${slug}`;
+// o token vai depois do # : não chega a nenhum servidor nem fica em registro de acesso
+const urlLink = (env, token) => `${env.FORMULARIOS_URL || URL_PUBLICA}/r/#${token}`;
+const urlPublica = (env, slug) => `${env.FORMULARIOS_URL || URL_PUBLICA}/${slug}/`;
 const urlResposta = (id) => `${URL_HUB}#/respostas/${id}`;
 
 // ---------------------------------------------------------------- definição dos campos
@@ -207,7 +208,72 @@ async function publicar(env, ferramenta, f, aux) {
     SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM formularios WHERE id = ? AND versao = ?)`)
     .bind(f.id, numero, agora, ferramenta, assinatura, JSON.stringify(retrato), f.id, f.versao + 1);
   const nova = await aux.gravar(env, ferramenta, 'formularios', f, { publicado_numero: numero }, 'alterar', { extras: [extra] });
-  return { registro: nova, publicacao: { numero, publicado_em: agora, assinatura } };
+  // página pública: a casca (o formulário já está publicado mesmo se isto falhar; publicar de novo tenta outra vez)
+  let casca = null;
+  if (f.acesso === 'publico') {
+    try { casca = await garantirCasca(env, f.slug, retrato); } catch (e) { casca = { ok: false, motivo: String(e?.message || e) }; }
+  }
+  return { registro: nova, publicacao: { numero, publicado_em: agora, assinatura }, casca };
+}
+
+// ---------------------------------------------------------------- casca da página (repo formularios-odisse)
+// Cada formulário público tem a sua página em f.odisse.com.br/<slug>/: um index.html mínimo (título e descrição
+// para as prévias de link, e o script que lê o formulário da API). Nenhum conteúdo vai para o git: só a casca.
+// Com o secret FORMULARIOS_GITHUB_TOKEN (token fino só com Contents: read and write no formularios-odisse), o hub
+// cria ou atualiza a casca ao publicar. Sem ele, o formulário abre em f.odisse.com.br/?f=<slug>.
+
+const REPO_PAGINAS = 'cidclementino/formularios-odisse';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function htmlCasca(slug, retrato) {
+  const titulo = retrato.titulo || 'Formulário';
+  const desc = String(retrato.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(titulo)} · Odisse</title>
+<meta name="description" content="${esc(desc)}">
+<meta property="og:title" content="${esc(titulo)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:site_name" content="Odisse">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${URL_PUBLICA}/${esc(slug)}/">
+<link rel="icon" href="https://marca.odisse.com.br/favicon/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css">
+<link rel="stylesheet" href="/assets/formulario.css">
+</head>
+<body data-slug="${esc(slug)}">
+<main id="formulario" aria-live="polite"></main>
+<script type="module" src="/assets/formulario.js"></script>
+</body>
+</html>
+`;
+}
+
+async function garantirCasca(env, slug, retrato) {
+  if (!env.FORMULARIOS_GITHUB_TOKEN) return { ok: false, motivo: 'sem_token', url: `${env.FORMULARIOS_URL || URL_PUBLICA}/?f=${slug}` };
+  const gh = (caminho, op = {}) => fetch(`https://api.github.com/repos/${REPO_PAGINAS}/contents/${caminho}`, {
+    ...op,
+    headers: { Authorization: `Bearer ${env.FORMULARIOS_GITHUB_TOKEN}`, Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'universo-odisse', ...(op.headers || {}) },
+  });
+  const caminho = `${slug}/index.html`;
+  const html = htmlCasca(slug, retrato);
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(html)));
+  const atual = await gh(caminho);
+  let sha;
+  if (atual.ok) {
+    const j = await atual.json();
+    if (String(j.content || '').replace(/\n/g, '') === b64) return { ok: true, sem_mudanca: true };
+    sha = j.sha;
+  } else if (atual.status !== 404) {
+    return { ok: false, motivo: `GitHub respondeu ${atual.status}` };
+  }
+  const r = await gh(caminho, { method: 'PUT', body: JSON.stringify({ message: `casca: ${slug}`, content: b64, ...(sha ? { sha } : {}) }) });
+  if (!r.ok) return { ok: false, motivo: `GitHub respondeu ${r.status}` };
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- respostas: validação
