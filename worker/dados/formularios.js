@@ -179,6 +179,7 @@ export const regraFormularios = {
 
 const retratoDe = (f) => ({
   titulo: f.titulo || f.nome,
+  fundo: f.fundo || 'claro',
   descricao: f.descricao || null,
   texto_final: f.texto_final || null,
   confirmar_campo: f.confirmar_campo || null,
@@ -397,6 +398,7 @@ async function exigirAberto(env, f) {
 // Para a página: o retrato publicado, sem nada interno.
 const paraPagina = (f, pub) => ({
   slug: f.slug, acesso: f.acesso, nucleo: f.nucleo, publicacao: pub.numero,
+  fundo: pub.dados.fundo || 'claro',
   titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos,
   fecha_em: f.fecha_em,
 });

@@ -207,8 +207,9 @@ repositório; rotas versionadas.
   (`RESEND_API_KEY`), do subdomínio `avisos.odisse.com.br`: o DNS do odisse.com.br fica no Registro.br e o e-mail no
   Google Workspace, e o Email Routing da Cloudflare brigaria com os dois. E-mail que falha não derruba a resposta: o aviso à equipe fica pendente e a rotina diária
   tenta de novo. As respostas novas também aparecem na Início.
-- **Editor** (`assets/formularios.js`, Estúdio › Formulários): perguntas (rascunho salvo à mão, Ctrl S; Publicar grava o
-  retrato), respostas (ficha, arquivos, planilha CSV, pedir ajuste e concluir), links de cliente e configurações. O
+- **Editor** (`assets/formularios.js`, Estúdio › Formulários): a folha (o formulário como a pessoa vê, escrito direto
+  nela) e o painel da pergunta selecionada (tipo, obrigatória, opções, limites, quando aparece); o rascunho grava sozinho e
+  Publicar grava o retrato; respostas (ficha, arquivos, planilha CSV, pedir ajuste e concluir), links de cliente e configurações. O
   e-mail de aviso abre a resposta em `#/formularios/r/<rsp_id>`.
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 

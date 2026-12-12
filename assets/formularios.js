@@ -8,7 +8,7 @@
 // é f.odisse.com.br (repo formularios-odisse). O que se edita aqui é o rascunho; "Publicar" grava o retrato que a
 // página mostra, e cada resposta fica com o retrato que respondeu.
 
-import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone } from '../base/v2/componentes.js';
+import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone, acao } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://f.odisse.com.br';
 const TIPOS = [
@@ -18,6 +18,16 @@ const TIPOS = [
   ['tabela', 'Lista de itens'], ['pessoas', 'Lista de pessoas'], ['assinatura', 'Assinatura (nome digitado)'],
 ];
 const NOME_TIPO = Object.fromEntries(TIPOS);
+// o menu de inserir e o seletor de tipo, agrupados pelo que a pessoa vai fazer
+const TIPOS_GRUPOS = [
+  ['Respostas curtas', ['texto', 'email', 'telefone', 'numero', 'data', 'link']],
+  ['Escolhas', ['escolha', 'marcar']],
+  ['Respostas longas e arquivos', ['texto_longo', 'arquivo', 'tabela', 'pessoas']],
+  ['Termos', ['consentimento', 'assinatura']],
+  ['Estrutura da página', ['secao', 'paragrafo']],
+];
+let contador = 0;
+const chave = () => `q${++contador}`;
 const SO_EXIBICAO = ['secao', 'paragrafo', 'automatico'];
 const NUCLEOS = [['estudio', 'Estúdio'], ['arquitetos', 'Arquitetos'], ['objetos', 'Objetos'], ['elaia', 'Elaia']];
 const ESTADOS = { rascunho: 'Começou', enviada: 'Enviada', reaberta: 'Ajuste pedido', concluida: 'Concluída' };
@@ -36,8 +46,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
   let pagina = null;
   let L = null;          // lista: { itens, novas: { frm_id: n } }
   let F = null;          // formulário aberto: o painel (formulario, pendente, publicacao, situacao, url, contagem, links)
-  let campos = [];       // rascunho das perguntas, editado aqui
-  let sujo = false;      // perguntas ou textos da página mudaram e não foram salvos
+  let campos = [];       // rascunho das perguntas, editado aqui (_k = chave só desta tela)
+  let textos = { titulo: '', descricao: '', texto_final: '', confirmar_campo: '', fundo: 'claro' };
+  let selecionado = null; // _k da pergunta aberta no painel
+  let sujo = false;      // há mudança ainda não gravada (grava sozinho em seguida)
+  let gravando = null;
+  let deNovo = false;
+  let salvarDepois = null;
+  let erroGravacao = '';
   let aba = 'perguntas';
   let R = null;          // respostas: { itens, campos }
   let abrirResposta = null;
@@ -65,7 +81,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   }
 
   function desenharLista(erro) {
-    const lado = `<button type="button" class="u-botao forte" data-fx="novo">${icone('mais', 14, 2)} Novo formulário</button>`;
+    const lado = acao('Novo formulário', { principal: true, dados: { fx: 'novo' } });
     if (!L) { pagina.innerHTML = cabecalho('Formulários', '', lado) + `<p class="u-apoio ui-carregando">${erro ? 'Não foi possível carregar: ' + esc(erro) : 'Carregando…'}</p>`; return; }
     const noAr = L.itens.filter((f) => situacaoDe(f)[0] === 'No ar').length;
     const novas = Object.values(L.novas).reduce((s, n) => s + n, 0);
@@ -137,29 +153,53 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const r = await api(v1(`formularios/${id}/painel`));
     if (r.status !== 200) throw new Error(erroDe(r));
     F = r;
-    if (!sujo) campos = JSON.parse(F.formulario.campos || '[]');
+    if (!sujo) {
+      campos = JSON.parse(F.formulario.campos || '[]').map((c) => ({ ...c, _k: chave() }));
+      textos = { titulo: F.formulario.titulo || '', descricao: F.formulario.descricao || '', texto_final: F.formulario.texto_final || '',
+        confirmar_campo: F.formulario.confirmar_campo || '', fundo: F.formulario.fundo || 'claro' };
+    }
   }
   const form = () => F.formulario;
-  function trocarFormulario(registro, extra = {}) {
-    F = { ...F, formulario: registro, ...extra };
+  function trocarFormulario(registro, extra = {}) { F = { ...F, formulario: registro, ...extra }; }
+
+  // ---------------------------------------------------------------- topo da página do formulário
+
+  function estadoGravacao() {
+    if (gravando) return 'Salvando…';
+    if (erroGravacao) return erroGravacao;
+    if (sujo) return 'Alterações por salvar';
+    return F.formulario.atualizado_em ? `Salvo às ${new Date(F.formulario.atualizado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
   }
 
-  function cabecalhoForm() {
+  function topoForm() {
     const f = form();
     const [sit, tom] = situacaoDe(f);
-    const pub = F.publicacao ? `publicado ${dataHora(F.publicacao.publicado_em)}` : 'nunca publicado';
-    const pend = (F.pendente || sujo) && F.publicacao ? ` · ${quando('alterações por publicar', 'atencao', { pequeno: true })}` : '';
-    const link = f.acesso === 'publico' ? ` · <a href="${esc(urlForm(f))}" target="_blank" rel="noopener">${esc(urlForm(f).replace('https://', ''))}</a>` : '';
-    const lado = `<span class="fx-botoes">
-      ${f.acesso === 'publico' && f.publicado_numero ? `<a class="u-botao" href="${esc(urlForm(f))}" target="_blank" rel="noopener">${icone('fora', 13)} Abrir</a>` : ''}
-      <button type="button" class="u-botao" data-fx="salvar" ${sujo ? '' : 'disabled'}>${sujo ? 'Salvar' : 'Salvo'}</button>
-      <button type="button" class="u-botao forte" data-fx="publicar" ${!F.pendente && !sujo && F.publicacao ? 'disabled' : ''}>Publicar</button></span>`;
-    return `<p class="fx-volta"><a href="#/formularios">${icone('anterior', 12, 2.2)} Formulários</a></p>`
-      + cabecalho(f.nome, `${quando(sit, tom)} ${etiqueta(f.acesso === 'publico' ? 'Público' : 'Cliente')} · ${pub}${pend}${link}`, lado);
+    const pendente = (F.pendente || sujo) && !!F.publicacao;
+    const publicavel = !F.publicacao || F.pendente || sujo;
+    return `<div class="fx-topo">
+      <a class="fx-volta" href="#/formularios">${icone('anterior', 12, 2.2)}Formulários</a>
+      <div class="fx-topo__linha">
+        <div class="fx-topo__nome">
+          <h1 class="ui-titulo">${esc(f.nome)}</h1>
+          <p class="fx-topo__estado">
+            <span class="fx-pilula${tom ? ' is-' + tom : ''}">${esc(sit)}</span>
+            ${f.acesso === 'publico'
+              ? (f.publicado_numero ? `<a href="${esc(urlForm(f))}" target="_blank" rel="noopener">${esc(urlForm(f).replace('https://', ''))}</a>` : `<span>f.odisse.com.br/${esc(f.slug)}/</span>`)
+              : '<span>Cada cliente recebe um link privado</span>'}
+            ${pendente ? '<span class="fx-pendente">Há alterações por publicar</span>' : ''}
+          </p>
+        </div>
+        <div class="fx-topo__acoes">
+          <span class="fx-gravacao${erroGravacao ? ' is-erro' : ''}" data-gravacao aria-live="polite">${esc(estadoGravacao())}</span>
+          ${f.acesso === 'publico' && f.publicado_numero ? acao('Ver página', { href: urlForm(f), novaAba: true }) : ''}
+          ${acao(F.publicacao ? 'Publicar alterações' : 'Publicar', { principal: true, dados: { fx: 'publicar' }, desligada: !publicavel })}
+        </div>
+      </div>
+    </div>`;
   }
 
   function desenharForm(erro) {
-    if (!F) { pagina.innerHTML = `<p class="fx-volta"><a href="#/formularios">${icone('anterior', 12, 2.2)} Formulários</a></p><p class="u-apoio ui-carregando">${erro ? 'Não foi possível carregar: ' + esc(erro) : 'Carregando…'}</p>`; return; }
+    if (!F) { pagina.innerHTML = `<div class="fx-topo"><a class="fx-volta" href="#/formularios">${icone('anterior', 12, 2.2)}Formulários</a></div><p class="u-apoio ui-carregando">${erro ? 'Não foi possível carregar: ' + esc(erro) : 'Carregando…'}</p>`; return; }
     const f = form();
     const c = F.contagem || {};
     const nResp = (c.enviada?.total || 0) + (c.reaberta?.total || 0) + (c.concluida?.total || 0);
@@ -170,7 +210,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       ...(f.acesso === 'cliente' ? [{ id: 'links', rotulo: 'Links', n: (F.links || []).filter((l) => !l.arquivado_em).length }] : []),
       { id: 'config', rotulo: 'Configurações' },
     ];
-    pagina.innerHTML = cabecalhoForm() + `<div class="fx-abas">${segmentado(opcoes, aba, 'aba', 'Partes do formulário')}</div><div data-corpo></div>`;
+    pagina.innerHTML = topoForm() + `<div class="fx-abas">${segmentado(opcoes, aba, 'aba', 'Partes do formulário')}</div><div data-corpo></div>`;
     const corpo = pagina.querySelector('[data-corpo]');
     if (aba === 'perguntas') desenharPerguntas(corpo);
     if (aba === 'respostas') desenharRespostas(corpo);
@@ -178,155 +218,326 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (aba === 'config') desenharConfig(corpo);
   }
 
-  function marcarSujo() {
-    if (sujo) return;
-    sujo = true;
-    const b = pagina.querySelector('[data-fx="salvar"]');
-    if (b) { b.disabled = false; b.textContent = 'Salvar'; }
-    const p = pagina.querySelector('[data-fx="publicar"]');
-    if (p) p.disabled = false;
+  function atualizarTopo() {
+    const t = pagina?.querySelector('.fx-topo');
+    if (t && F) t.outerHTML = topoForm();
   }
 
-  // ---------------------------------------------------------------- perguntas
+  // ---------------------------------------------------------------- perguntas: a folha e o painel ao lado
+  // A folha é o formulário como a pessoa vai ver (papel, a mesma ordem e os mesmos textos). Escreve-se direto
+  // nela: pergunta, explicação, título e abertura. O que não aparece na folha (tipo, obrigatória, opções, limites,
+  // condição) fica no painel da direita, para a pergunta selecionada. Tudo grava sozinho.
 
-  const condicionaveis = (ate) => campos.slice(0, ate).filter((c) => (c.tipo === 'escolha' && c.opcoes?.length) || c.tipo === 'marcar' || c.tipo === 'consentimento');
+  const PREVIA = {
+    texto: 'Resposta curta', email: 'nome@exemplo.com', telefone: '(83) 99999-0000', data: 'dd/mm/aaaa',
+    numero: '0', link: 'https://', assinatura: 'Nome completo, como assinatura',
+  };
 
-  function cartaoCampo(c, i) {
+  function previa(c) {
     const t = c.tipo;
-    const opcoes = ['escolha', 'marcar'].includes(t);
-    const temRotulo = t !== 'paragrafo';
-    const resposta = !SO_EXIBICAO.includes(t);
-    const cond = condicionaveis(i);
-    const alvo = c.se ? campos.find((x) => x.id === c.se.campo) : null;
-    const valoresAlvo = alvo ? (alvo.opcoes?.length ? alvo.opcoes : ['__marcado']) : [];
-    const valorSe = c.se ? (typeof c.se.valor === 'boolean' ? '__marcado' : Array.isArray(c.se.valor) ? c.se.valor[0] : c.se.valor) : '';
-    return `<article class="fx-cartao${t === 'secao' ? ' is-secao' : ''}" data-i="${i}">
-      <div class="fx-cartao__topo">
-        <span class="fx-num">${resposta ? campos.slice(0, i + 1).filter((x) => !SO_EXIBICAO.includes(x.tipo)).length : '·'}</span>
-        <select data-k="tipo" aria-label="Tipo">${TIPOS.map(([v, r]) => `<option value="${v}"${v === t ? ' selected' : ''}>${r}</option>`).join('')}</select>
-        ${resposta ? `<label class="fx-obrig"><input type="checkbox" data-k="obrig"${c.obrig ? ' checked' : ''}> obrigatória</label>` : '<span></span>'}
-        <span class="fx-mover">
-          <button type="button" class="fx-ic" data-mover="-1" aria-label="Subir"${i === 0 ? ' disabled' : ''}>↑</button>
-          <button type="button" class="fx-ic" data-mover="1" aria-label="Descer"${i === campos.length - 1 ? ' disabled' : ''}>↓</button>
-          <button type="button" class="fx-ic" data-duplicar aria-label="Duplicar">⧉</button>
-          <button type="button" class="fx-ic" data-tirar aria-label="Excluir">×</button></span>
-      </div>
-      ${temRotulo ? `<input class="fx-rotulo" data-k="rotulo" value="${esc(c.rotulo || '')}" placeholder="${t === 'secao' ? 'Título da seção' : 'Pergunta'}" maxlength="300" aria-label="Pergunta">` : ''}
-      ${t === 'paragrafo' || t === 'consentimento' ? `<textarea data-k="texto" rows="3" placeholder="${t === 'paragrafo' ? 'Texto que aparece no formulário' : 'Texto do termo (ex.: como os dados serão usados e por quanto tempo)'}">${esc(c.texto || '')}</textarea>` : ''}
-      ${t !== 'paragrafo' ? `<input class="fx-ajuda" data-k="ajuda" value="${esc(c.ajuda || '')}" placeholder="Explicação curta (opcional)" maxlength="1000" aria-label="Explicação">` : ''}
-      ${opcoes ? `<label class="u-campo fx-opcoes"><span>Opções, uma por linha${t === 'marcar' ? ' (vazio = uma caixa só, sim ou não)' : ''}</span>
-        <textarea data-k="opcoes" rows="${Math.max(3, (c.opcoes || []).length + 1)}">${esc((c.opcoes || []).join('\n'))}</textarea></label>` : ''}
-      <div class="fx-extras">
-        ${t === 'escolha' ? `<label><input type="checkbox" data-k="multipla"${c.multipla ? ' checked' : ''}> aceita mais de uma</label>` : ''}
-        ${t === 'arquivo' ? `<label>Tipos <input data-k="tipos_arquivo" value="${esc((c.tipos_arquivo || []).join(', '))}" placeholder="pdf, jpg" size="12"></label>
-          <label>Até <input type="number" data-k="max_mb" value="${esc(c.max_mb ?? 20)}" min="1" max="50" class="fx-curto"> MB</label>
-          <label>Até <input type="number" data-k="max" value="${esc(c.max ?? 1)}" min="1" max="10" class="fx-curto"> arquivo(s)</label>` : ''}
-        ${t === 'texto' || t === 'texto_longo' ? `<label>Até <input type="number" data-k="max" value="${esc(c.max ?? '')}" min="1" class="fx-medio" placeholder="${t === 'texto' ? 300 : 6000}"> caracteres</label>` : ''}
-        ${t === 'numero' ? `<label>De <input type="number" data-k="min" value="${esc(c.min ?? '')}" class="fx-medio"></label><label>até <input type="number" data-k="max_valor" value="${esc(c.max_valor ?? '')}" class="fx-medio"></label>` : ''}
-        ${cond.length && t !== 'secao' ? `<label class="fx-se">Só aparece se
-          <select data-se="campo"><option value="">sempre aparece</option>${cond.map((x) => `<option value="${esc(x.id)}"${c.se?.campo === x.id ? ' selected' : ''}>${esc(x.rotulo || x.id)}</option>`).join('')}</select>
-          ${alvo ? `for <select data-se="valor">${valoresAlvo.map((v) => `<option value="${esc(v)}"${v === valorSe ? ' selected' : ''}>${v === '__marcado' ? 'marcado' : esc(v)}</option>`).join('')}</select>` : ''}</label>` : ''}
-      </div>
-    </article>`;
+    if (PREVIA[t] !== undefined) return `<div class="fx-falso">${esc(PREVIA[t])}</div>`;
+    if (t === 'texto_longo') return '<div class="fx-falso is-alto">Resposta longa</div>';
+    if (t === 'tabela' || t === 'pessoas') return `<div class="fx-falso is-alto">${t === 'pessoas' ? 'Uma pessoa por linha' : 'Um item por linha'}</div>`;
+    if (t === 'arquivo') {
+      const det = [c.tipos_arquivo?.length ? c.tipos_arquivo.map((x) => x.toUpperCase()).join(', ') : 'qualquer formato', `até ${c.max_mb || 20} MB`, (c.max || 1) > 1 ? `até ${c.max} arquivos` : null].filter(Boolean).join(', ');
+      return `<div class="fx-falso is-arquivo"><span>Escolher arquivo</span><small>${esc(det)}</small></div>`;
+    }
+    if (t === 'escolha' || (t === 'marcar' && c.opcoes?.length)) {
+      const ops = c.opcoes?.length ? c.opcoes : ['Opção 1'];
+      return `<ul class="fx-ops">${ops.map((o) => `<li><i></i>${esc(o)}</li>`).join('')}</ul>`;
+    }
+    if (t === 'marcar') return '<ul class="fx-ops"><li><i></i>Sim</li></ul>';
+    return '';
   }
 
-  function desenharPerguntas(corpo) {
-    const f = form();
-    const emails = campos.filter((c) => c.tipo === 'email');
-    corpo.innerHTML = `<div class="fx-editor">
-      <section class="fx-pagina-textos">
-        <label class="u-campo"><span>Título na página</span><input data-f="titulo" value="${esc(f.titulo || '')}" placeholder="${esc(f.nome)}" maxlength="200"></label>
-        <label class="u-campo"><span>Abertura</span><textarea data-f="descricao" rows="3" placeholder="O que é este formulário, para quem, prazos">${esc(f.descricao || '')}</textarea></label>
-      </section>
-      <div class="fx-lista" data-lista>${campos.map(cartaoCampo).join('')}</div>
-      <div class="fx-mais">
-        <select data-novo-tipo aria-label="Tipo da pergunta nova">${TIPOS.map(([v, r]) => `<option value="${v}">${r}</option>`).join('')}</select>
-        <button type="button" class="u-botao" data-fx="mais">${icone('mais', 13, 2)} Adicionar</button>
-      </div>
-      <section class="fx-pagina-textos">
-        <label class="u-campo"><span>Depois de enviar</span><textarea data-f="texto_final" rows="2" placeholder="Recebemos sua resposta. Obrigado.">${esc(f.texto_final || '')}</textarea>
-          <small>Aparece na tela e vai na confirmação por e-mail.</small></label>
-        ${emails.length ? `<label class="u-campo"><span>Confirmação por e-mail</span><select data-f="confirmar_campo">
-          <option value="">não enviar</option>${emails.map((c) => `<option value="${esc(c.id)}"${f.confirmar_campo === c.id ? ' selected' : ''}>para o e-mail de "${esc(c.rotulo)}"</option>`).join('')}</select></label>` : ''}
-      </section>
+  function textoLogica(c) {
+    if (!c.se) return '';
+    const alvo = campos.find((x) => x.id === c.se.campo);
+    const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join('” ou “') : c.se.valor}”`;
+    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo?.rotulo || alvo?.id || '?'}”`)} for ${esc(v)}</p>`;
+  }
+
+  function bloco(c, i) {
+    const t = c.tipo;
+    const sel = c._k === selecionado;
+    const ferr = `<div class="fx-q__ferr">
+      <button type="button" class="fx-ic" data-q="subir" aria-label="Subir"${i === 0 ? ' disabled' : ''}>${icone('acima', 15)}</button>
+      <button type="button" class="fx-ic" data-q="descer" aria-label="Descer"${i === campos.length - 1 ? ' disabled' : ''}>${icone('baixo', 15)}</button>
+      <button type="button" class="fx-ic" data-q="duplicar" aria-label="Duplicar">${icone('duplicar', 15)}</button>
+      <button type="button" class="fx-ic" data-q="excluir" aria-label="Excluir">${icone('excluir', 15)}</button></div>`;
+    let miolo;
+    if (t === 'secao') {
+      miolo = `<input class="fx-q__secao" data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Título da seção" aria-label="Título da seção">
+        <input class="fx-q__ajuda" data-campo="ajuda" value="${esc(c.ajuda || '')}" placeholder="Texto de apoio (opcional)" aria-label="Texto de apoio">`;
+    } else if (t === 'paragrafo') {
+      miolo = `<textarea class="fx-q__para" data-campo="texto" rows="2" placeholder="Escreva o texto que aparece aqui" aria-label="Texto">${esc(c.texto || '')}</textarea>`;
+    } else if (t === 'consentimento') {
+      miolo = `<textarea class="fx-q__termo" data-campo="texto" rows="2" placeholder="O termo: para que os dados servem e por quanto tempo ficam guardados" aria-label="Termo">${esc(c.texto || '')}</textarea>
+        <div class="fx-q__aceite"><i></i><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
+    } else {
+      miolo = `<div class="fx-q__rot"><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Escreva a pergunta" aria-label="Pergunta">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>
+        <input class="fx-q__ajuda" data-campo="ajuda" value="${esc(c.ajuda || '')}" placeholder="Explicação (opcional)" aria-label="Explicação">
+        ${previa(c)}`;
+    }
+    return `<div class="fx-q is-${t}${sel ? ' is-sel' : ''}" data-k="${c._k}" tabindex="-1">
+      <span class="fx-q__alca" draggable="true" title="Arraste para mudar a ordem" aria-hidden="true">${icone('alca', 16)}</span>
+      <div class="fx-q__miolo">${miolo}${t !== 'secao' ? textoLogica(c) : ''}</div>
+      ${ferr}
     </div>`;
   }
 
-  // lê o cartão de volta para o objeto do campo
-  function lerCartao(art) {
-    const i = Number(art.dataset.i);
-    const c = { ...campos[i] };
-    const v = (k) => art.querySelector(`[data-k="${k}"]`);
-    c.tipo = v('tipo').value;
-    for (const k of ['rotulo', 'ajuda', 'texto']) if (v(k)) { const x = v(k).value; if (x.trim()) c[k] = x; else delete c[k]; }
-    if (v('obrig')) { if (v('obrig').checked) c.obrig = true; else delete c.obrig; }
-    if (v('opcoes')) c.opcoes = v('opcoes').value.split('\n').map((x) => x.trim()).filter(Boolean);
-    if (v('multipla')) { if (v('multipla').checked) c.multipla = true; else delete c.multipla; }
-    if (v('tipos_arquivo')) { const t = v('tipos_arquivo').value.split(/[,\s]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean); if (t.length) c.tipos_arquivo = t; else delete c.tipos_arquivo; }
-    for (const k of ['max_mb', 'max', 'min', 'max_valor']) if (v(k)) { const x = v(k).value; if (x !== '') c[k] = Number(x); else delete c[k]; }
-    const sc = art.querySelector('[data-se="campo"]');
-    if (sc) {
-      if (!sc.value) delete c.se;
-      else {
-        const sv = art.querySelector('[data-se="valor"]');
-        const alvo = campos.find((x) => x.id === sc.value);
-        const padrao = alvo?.opcoes?.length ? alvo.opcoes[0] : '__marcado';
-        const val = sv && c.se?.campo === sc.value ? sv.value : padrao;
-        c.se = { campo: sc.value, valor: val === '__marcado' ? true : val };
-      }
-    }
-    campos[i] = c;
-    return c;
+  const inserir = (i) => `<div class="fx-ins" data-ins="${i}"><button type="button" data-q="inserir" data-pos="${i}" aria-label="Inserir pergunta aqui">${icone('mais', 13, 2.2)}</button></div>`;
+
+  function folha() {
+    const f = form();
+    return `<div class="fx-folha" data-folha data-fundo="${textos.fundo === 'azul' ? 'azul' : 'claro'}">
+      <input class="fx-folha__titulo" data-texto="titulo" value="${esc(textos.titulo)}" placeholder="${esc(f.nome)}" aria-label="Título na página">
+      <textarea class="fx-folha__abertura" data-texto="descricao" rows="2" placeholder="Abertura: o que é, para quem, até quando" aria-label="Abertura">${esc(textos.descricao)}</textarea>
+      <div class="fx-folha__perguntas" data-lista>
+        ${campos.length ? inserir(0) + campos.map((c, i) => bloco(c, i) + inserir(i + 1)).join('') : '<p class="fx-vazio">Nenhuma pergunta ainda.</p>'}
+      </div>
+      <div class="fx-folha__mais"><button type="button" class="fx-adicionar" data-q="inserir" data-pos="${campos.length}">${icone('mais', 14, 2)}Adicionar pergunta</button></div>
+      <div class="fx-folha__enviar"><span>Enviar</span></div>
+      <div class="fx-folha__final">
+        <span class="fx-folha__nota">Depois de enviar</span>
+        <textarea data-texto="texto_final" rows="2" placeholder="Recebemos sua resposta. Obrigado." aria-label="Depois de enviar">${esc(textos.texto_final)}</textarea>
+      </div>
+    </div>`;
   }
 
-  // ids estáveis: o campo novo ganha o id pelo rótulo na primeira gravação; depois não muda
+  function linha(rotulo, controle, ajuda = '') {
+    return `<label class="fx-p__linha"><span class="fx-p__rot">${esc(rotulo)}</span>${controle}${ajuda ? `<small>${esc(ajuda)}</small>` : ''}</label>`;
+  }
+  const chaveLiga = (nomeAttr, ligado, rotulo) => `<label class="fx-chave"><input type="checkbox" ${nomeAttr}${ligado ? ' checked' : ''}><span class="fx-chave__trilho" aria-hidden="true"></span>${esc(rotulo)}</label>`;
+
+  function painel() {
+    const c = campos.find((x) => x._k === selecionado);
+    if (!c) {
+      const emails = campos.filter((x) => x.tipo === 'email');
+      return `<aside class="fx-p" data-painel>
+        <h2 class="fx-p__tit">Página</h2>
+        <div class="fx-p__linha"><span class="fx-p__rot">Fundo</span>
+          <div class="fx-fundos" role="radiogroup" aria-label="Fundo da página">
+            ${[['claro', 'Claro'], ['azul', 'Azul']].map(([v, r]) => `<button type="button" role="radio" class="fx-fundo is-${v}" data-fundo-op="${v}" aria-checked="${textos.fundo === v}">${r}</button>`).join('')}
+          </div></div>
+        <p class="fx-p__apoio">Escreva direto na folha: título, abertura, perguntas e o texto depois do envio. Clique numa pergunta para ver o tipo, as opções e quando ela aparece.</p>
+        ${linha('Confirmação por e-mail', `<select data-pg="confirmar_campo"><option value="">Não enviar</option>${emails.map((e) => `<option value="${esc(e.id)}"${textos.confirmar_campo === e.id ? ' selected' : ''}>Para o e-mail em “${esc(e.rotulo || e.id)}”</option>`).join('')}</select>`,
+          emails.length ? 'Leva o texto de depois do envio.' : 'Precisa de uma pergunta do tipo E-mail.')}
+        <p class="fx-p__apoio">Tudo o que você muda é salvo sozinho como rascunho. A página pública só muda quando você publica.</p>
+      </aside>`;
+    }
+    const i = campos.indexOf(c);
+    const t = c.tipo;
+    const resposta = !SO_EXIBICAO.includes(t);
+    const cond = campos.slice(0, i).filter((x) => (x.tipo === 'escolha' && x.opcoes?.length) || x.tipo === 'marcar' || x.tipo === 'consentimento');
+    const alvo = c.se ? campos.find((x) => x.id === c.se.campo) : null;
+    const valoresAlvo = alvo ? (alvo.opcoes?.length ? alvo.opcoes : ['__marcado']) : [];
+    const valorSe = c.se ? (typeof c.se.valor === 'boolean' ? '__marcado' : Array.isArray(c.se.valor) ? c.se.valor[0] : c.se.valor) : '';
+    const n = campos.slice(0, i + 1).filter((x) => !SO_EXIBICAO.includes(x.tipo)).length;
+    const grupos = TIPOS_GRUPOS.map(([g, ts]) => `<optgroup label="${esc(g)}">${ts.map((x) => `<option value="${x}"${x === t ? ' selected' : ''}>${esc(NOME_TIPO[x])}</option>`).join('')}</optgroup>`).join('');
+    return `<aside class="fx-p" data-painel>
+      <div class="fx-p__cab"><h2 class="fx-p__tit">${resposta ? `Pergunta ${n}` : NOME_TIPO[t]}</h2>
+        <button type="button" class="fx-ic" data-q="fechar-painel" aria-label="Fechar">${icone('fechar', 14, 2)}</button></div>
+      ${linha('Tipo', `<select data-p="tipo">${grupos}</select>`)}
+      ${resposta ? chaveLiga('data-p="obrig"', c.obrig, 'Obrigatória') : ''}
+      ${t === 'escolha' || t === 'marcar' ? linha('Opções', `<textarea data-p="opcoes" rows="${Math.max(3, (c.opcoes || []).length + 1)}" placeholder="Uma opção por linha">${esc((c.opcoes || []).join('\n'))}</textarea>`,
+        t === 'marcar' ? 'Uma por linha. Sem opções, vira uma caixa só (sim ou não).' : 'Uma por linha.') : ''}
+      ${t === 'escolha' ? chaveLiga('data-p="multipla"', c.multipla, 'Aceita mais de uma') : ''}
+      ${t === 'arquivo' ? `${linha('Formatos', `<input data-p="tipos_arquivo" value="${esc((c.tipos_arquivo || []).join(', '))}" placeholder="pdf, jpg, png">`, 'Vazio aceita qualquer formato.')}
+        <div class="fx-p__duas">${linha('Até (MB)', `<input type="number" data-p="max_mb" min="1" max="50" value="${esc(c.max_mb ?? 20)}">`)}${linha('Arquivos', `<input type="number" data-p="max" min="1" max="10" value="${esc(c.max ?? 1)}">`)}</div>` : ''}
+      ${t === 'texto' || t === 'texto_longo' ? linha('Limite de caracteres', `<input type="number" data-p="max" min="1" value="${esc(c.max ?? '')}" placeholder="${t === 'texto' ? 300 : 6000}">`) : ''}
+      ${t === 'numero' ? `<div class="fx-p__duas">${linha('Mínimo', `<input type="number" data-p="min" value="${esc(c.min ?? '')}">`)}${linha('Máximo', `<input type="number" data-p="max_valor" value="${esc(c.max_valor ?? '')}">`)}</div>` : ''}
+      ${t !== 'secao' ? `<div class="fx-p__bloco"><h3 class="fx-p__sub">Quando aparece</h3>
+        ${cond.length ? `${linha('', `<select data-se="campo"><option value="">Sempre</option>${cond.map((x) => `<option value="${esc(x.id)}"${c.se?.campo === x.id ? ' selected' : ''}>Quando “${esc(x.rotulo || x.id)}” for…</option>`).join('')}</select>`)}
+          ${alvo ? linha('', `<select data-se="valor">${valoresAlvo.map((v) => `<option value="${esc(v)}"${v === valorSe ? ' selected' : ''}>${v === '__marcado' ? 'marcada' : esc(v)}</option>`).join('')}</select>`) : ''}`
+          : '<p class="fx-p__apoio">Sempre. Para mostrar só depois de uma resposta, ponha antes uma pergunta de escolha.</p>'}</div>` : ''}
+      <div class="fx-p__pe">
+        <button type="button" class="fx-texto" data-q="duplicar">${icone('duplicar', 14)}Duplicar</button>
+        <button type="button" class="fx-texto is-perigo" data-q="excluir">${icone('excluir', 14)}Excluir</button>
+      </div>
+    </aside>`;
+  }
+
+  function desenharPerguntas(corpo = pagina.querySelector('[data-corpo]')) {
+    if (!corpo) return;
+    const rol = corpo.querySelector('[data-folha]') ? window.scrollY : null;
+    corpo.innerHTML = `<div class="fx-editor"><div class="fx-mesa">${folha()}</div>${painel()}</div>`;
+    corpo.querySelectorAll('textarea').forEach(ajustarAltura);
+    if (rol !== null) window.scrollTo(0, rol);
+  }
+  function redesenharBloco(c) {
+    const el = pagina.querySelector(`.fx-q[data-k="${c._k}"]`);
+    if (!el) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = bloco(c, campos.indexOf(c));
+    el.replaceWith(tmp.firstElementChild);
+    pagina.querySelectorAll(`.fx-q[data-k="${c._k}"] textarea`).forEach(ajustarAltura);
+  }
+  function redesenharPainel() {
+    const p = pagina.querySelector('[data-painel]');
+    if (p) p.outerHTML = painel();
+  }
+  function ajustarAltura(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
+
+  function selecionar(k, { focar = false } = {}) {
+    if (selecionado === k) return;
+    selecionado = k;
+    pagina.querySelectorAll('.fx-q.is-sel').forEach((el) => el.classList.remove('is-sel'));
+    if (k) pagina.querySelector(`.fx-q[data-k="${k}"]`)?.classList.add('is-sel');
+    redesenharPainel();
+    if (focar) pagina.querySelector(`.fx-q[data-k="${k}"] input, .fx-q[data-k="${k}"] textarea`)?.focus();
+  }
+
+  // menu de tipos para inserir uma pergunta numa posição
+  function menuTipos(botao, pos) {
+    fecharMenu();
+    const m = document.createElement('div');
+    m.className = 'fx-menu';
+    m.setAttribute('role', 'menu');
+    m.innerHTML = TIPOS_GRUPOS.map(([g, ts]) => `<div class="fx-menu__grupo"><span>${esc(g)}</span>${ts.map((x) => `<button type="button" role="menuitem" data-tipo="${x}">${esc(NOME_TIPO[x])}</button>`).join('')}</div>`).join('');
+    document.body.append(m);
+    const r = botao.getBoundingClientRect();
+    const larg = m.offsetWidth;
+    const alt = m.offsetHeight;
+    m.style.left = Math.max(12, Math.min(r.left, innerWidth - larg - 12)) + 'px';
+    m.style.top = (r.bottom + 6 + alt > innerHeight ? Math.max(12, r.top - alt - 6) : r.bottom + 6) + window.scrollY + 'px';
+    m.querySelector('button').focus();
+    m.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-tipo]');
+      if (!b) return;
+      fecharMenu();
+      novaPergunta(b.dataset.tipo, pos);
+    });
+    m.addEventListener('keydown', (ev) => {
+      const bs = [...m.querySelectorAll('button')];
+      const i = bs.indexOf(document.activeElement);
+      if (ev.key === 'Escape') { fecharMenu(); botao.focus(); }
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+    });
+    setTimeout(() => document.addEventListener('mousedown', fecharFora), 0);
+  }
+  function fecharFora(ev) { if (!ev.target.closest('.fx-menu')) fecharMenu(); }
+  function fecharMenu() { document.querySelector('.fx-menu')?.remove(); document.removeEventListener('mousedown', fecharFora); }
+
+  function novaPergunta(tipo, pos) {
+    const c = { id: `novo_${Date.now()}`, _novo: true, _k: chave(), tipo };
+    if (tipo === 'escolha') c.opcoes = ['Opção 1', 'Opção 2'];
+    if (tipo === 'marcar') c.opcoes = [];
+    if (tipo === 'consentimento') { c.rotulo = 'Li e aceito a política de privacidade'; c.obrig = true; }
+    if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
+    campos.splice(pos, 0, c);
+    selecionado = c._k;
+    mudou();
+    desenharForm();
+    const el = pagina.querySelector(`.fx-q[data-k="${c._k}"]`);
+    el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el?.querySelector('input, textarea')?.focus({ preventScroll: true });
+  }
+
+  function mover(c, para) {
+    const de = campos.indexOf(c);
+    if (para < 0 || para >= campos.length || para === de) return;
+    campos.splice(de, 1);
+    campos.splice(para, 0, c);
+    // uma condição só pode olhar para uma pergunta anterior
+    for (const [k, x] of campos.entries()) if (x.se && !campos.slice(0, k).some((y) => y.id === x.se.campo)) delete x.se;
+    mudou();
+    desenharPerguntas();
+  }
+
+  function trocarTipo(c, tipo) {
+    const fica = ['id', '_novo', '_k', 'tipo', 'rotulo', 'ajuda', 'obrig', 'se', 'texto'];
+    for (const k of Object.keys(c)) if (!fica.includes(k)) delete c[k];
+    c.tipo = tipo;
+    if (SO_EXIBICAO.includes(tipo)) delete c.obrig;
+    if (tipo === 'secao') delete c.se;
+    if (tipo === 'escolha') c.opcoes = ['Opção 1', 'Opção 2'];
+    if (tipo === 'marcar') c.opcoes = [];
+    if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
+    // quem dependia desta pergunta perde a condição se ela deixou de ser uma escolha
+    if (!['escolha', 'marcar', 'consentimento'].includes(tipo)) for (const x of campos) if (x.se?.campo === c.id) delete x.se;
+  }
+
+  // ---------------------------------------------------------------- gravação automática
+
   function garantirIds() {
     const usados = new Set(campos.filter((c) => c.id && !c._novo).map((c) => c.id));
     for (const c of campos) {
       if (c.id && !c._novo) continue;
+      if (!c.rotulo && !c.texto && c.tipo !== 'secao') continue; // espera ter rótulo para ganhar um id bom
       const base = idDe(c.rotulo || c.tipo);
       let id = base; let n = 2;
       while (usados.has(id)) id = `${base}_${n++}`;
       usados.add(id);
-      const antigo = c.id;
+      for (const d of campos) if (d.se?.campo === c.id) d.se.campo = id;
+      if (textos.confirmar_campo === c.id) textos.confirmar_campo = id;
       c.id = id;
       delete c._novo;
-      for (const d of campos) if (d.se?.campo === antigo) d.se.campo = id;
     }
   }
+  // perguntas novas ainda sem nada escrito não vão para o servidor (ele recusaria a pergunta sem rótulo)
+  const prontas = () => campos.filter((c) => !c._novo || c.rotulo || c.texto || c.tipo === 'secao')
+    .filter((c) => c.tipo === 'paragrafo' ? (c.texto || '').trim() : (c.rotulo || '').trim())
+    .map(({ _novo, _k, ...c }) => c);
 
-  const limparParaGravar = () => campos.map(({ _novo, ...c }) => c);
+  function mudou() {
+    sujo = true;
+    erroGravacao = '';
+    clearTimeout(salvarDepois);
+    salvarDepois = setTimeout(salvar, 900);
+    const g = pagina?.querySelector('[data-gravacao]');
+    if (g) { g.textContent = 'Alterações por salvar'; g.classList.remove('is-erro'); }
+    const p = pagina?.querySelector('[data-fx="publicar"]');
+    if (p) p.disabled = false;
+  }
 
-  async function salvar({ silencioso = false } = {}) {
-    if (aba === 'perguntas') pagina.querySelectorAll('.fx-cartao').forEach(lerCartao);
-    garantirIds();
-    const f = form();
-    const corpo = { versao: f.versao, campos: limparParaGravar() };
-    pagina.querySelectorAll('[data-f]').forEach((el) => { corpo[el.dataset.f] = el.value; });
-    const r = await api(v1(`formularios/${f.id}`), { method: 'PATCH', body: JSON.stringify(corpo) });
-    if (r.status === 409) { toque('Alguém mudou este formulário. Recarregue a página.'); return false; }
-    if (r.status !== 200) { toque(erroDe(r)); return false; }
-    sujo = false;
-    trocarFormulario(r.registro, { pendente: true });
-    campos = JSON.parse(r.registro.campos || '[]');
-    if (!silencioso) { toque('Rascunho salvo'); desenharForm(); }
-    return true;
+  async function salvar() {
+    clearTimeout(salvarDepois);
+    if (!F || !sujo) return true;
+    if (gravando) { deNovo = true; return gravando; }
+    gravando = (async () => {
+      atualizarGravacao();
+      garantirIds();
+      const f = form();
+      const corpo = { versao: f.versao, campos: prontas(), ...textos, confirmar_campo: textos.confirmar_campo || null };
+      sujo = false;
+      const r = await api(v1(`formularios/${f.id}`), { method: 'PATCH', body: JSON.stringify(corpo) }).catch((e) => ({ status: 0, erro: e.message }));
+      if (r.status === 200) {
+        trocarFormulario(r.registro, { pendente: true });
+        return true;
+      }
+      sujo = true;
+      erroGravacao = r.status === 409 ? 'Outra pessoa mudou este formulário. Recarregue a página.' : r.status === 422 ? `Não salvou: ${erroDe(r)}` : 'Não salvou. Confira a conexão.';
+      return false;
+    })();
+    const ok = await gravando;
+    gravando = null;
+    if (deNovo) { deNovo = false; if (sujo) return salvar(); }
+    atualizarGravacao();
+    return ok;
+  }
+  function atualizarGravacao() {
+    const g = pagina?.querySelector('[data-gravacao]');
+    if (g) { g.textContent = estadoGravacao(); g.classList.toggle('is-erro', !!erroGravacao); }
+    const pend = pagina?.querySelector('.fx-pendente');
+    if (!pend && F?.publicacao && (F.pendente || sujo)) atualizarTopo();
   }
 
   async function publicar() {
-    if (sujo && !(await salvar({ silencioso: true }))) return;
+    if (!(await salvar())) return toque(erroGravacao || 'Não foi possível salvar antes de publicar');
     const f = form();
     const r = await api(v1(`formularios/${f.id}/publicar`), { method: 'POST', body: JSON.stringify({ versao: f.versao }) });
-    if (r.status === 409 && r.erro === 'sem_mudanca') { toque('Nada mudou desde a última publicação'); await lerFormulario(f.id); desenharForm(); return; }
+    if (r.status === 409 && r.erro === 'sem_mudanca') { toque('Nada mudou desde a última publicação'); await lerFormulario(f.id); atualizarTopo(); return; }
     if (r.status !== 200) { toque(erroDe(r)); return; }
     await lerFormulario(f.id);
-    desenharForm();
+    atualizarTopo();
     if (f.acesso === 'publico' && !form().aberto) {
-      gaveta.abrir({ titulo: 'Publicado', texto: 'O formulário está publicado, mas ainda não recebe respostas. Para abrir, ligue "Recebe respostas" em Configurações.',
-        acoes: '<button type="button" class="u-botao" data-fechar-gaveta>Depois</button><button type="button" class="u-botao forte" data-fx-ir-config>Ir para Configurações</button>' })
+      gaveta.abrir({ titulo: 'Publicado', texto: 'A página está pronta, mas ainda não recebe respostas. Para abrir, ligue “Recebe respostas” em Configurações.',
+        acoes: `${acao('Depois', { dados: { 'fechar-gaveta': '' } })}${acao('Ir para Configurações', { principal: true, dados: { 'fx-ir-config': '' } })}` })
         .querySelector('[data-fx-ir-config]').addEventListener('click', () => { gaveta.fechar(true); aba = 'config'; desenharForm(); });
     } else {
-      toque(r.casca && r.casca.ok === false && r.casca.motivo !== 'sem_token' ? 'Publicado (a página do endereço não foi criada; publique de novo)' : 'Publicado');
+      toque(r.casca && r.casca.ok === false && r.casca.motivo !== 'sem_token' ? 'Publicado, mas o endereço não foi criado. Publique de novo.' : 'Publicado');
     }
   }
 
@@ -604,67 +815,68 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   // ================================================================ eventos
 
+  const campoDe = (el) => campos.find((c) => c._k === el?.closest('.fx-q')?.dataset.k);
+  const selecionada = () => campos.find((c) => c._k === selecionado);
+
   function ligarEventos() {
     pagina.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-fx]');
       if (b) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
-        if (q === 'salvar') return salvar();
         if (q === 'publicar') return publicar();
         if (q === 'csv') return baixarCsv();
         if (q === 'novo-link') return gavetaLink();
         if (q === 'arquivar') return arquivar();
-        if (q === 'mais') {
-          pagina.querySelectorAll('.fx-cartao').forEach(lerCartao);
-          const tipo = pagina.querySelector('[data-novo-tipo]').value;
-          const novo = { id: `novo_${Date.now()}`, _novo: true, tipo };
-          if (['escolha', 'marcar'].includes(tipo)) novo.opcoes = tipo === 'escolha' ? ['Opção 1', 'Opção 2'] : [];
-          if (tipo === 'consentimento') { novo.rotulo = 'Li e aceito a política de privacidade'; novo.obrig = true; }
-          campos.push(novo);
-          marcarSujo();
-          const corpo = pagina.querySelector('[data-corpo]');
-          desenharPerguntas(corpo);
-          const ult = corpo.querySelector('.fx-cartao:last-child');
-          ult?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          (ult?.querySelector('.fx-rotulo') || ult?.querySelector('textarea'))?.focus({ preventScroll: true });
-        }
         return;
       }
       const seg = ev.target.closest('[data-segmentado="aba"]');
       if (seg) {
-        if (aba === 'perguntas') pagina.querySelectorAll('.fx-cartao').forEach(lerCartao);
+        if (sujo) salvar();
         aba = seg.dataset.valor;
         if (aba === 'respostas') R = null;
         desenharForm();
         return;
       }
-      const cartao = ev.target.closest('.fx-cartao');
-      if (cartao) {
-        const i = Number(cartao.dataset.i);
-        const mv = ev.target.closest('[data-mover]');
-        if (mv || ev.target.closest('[data-duplicar]') || ev.target.closest('[data-tirar]')) {
-          pagina.querySelectorAll('.fx-cartao').forEach(lerCartao);
-          if (mv) {
-            const j = i + Number(mv.dataset.mover);
-            [campos[i], campos[j]] = [campos[j], campos[i]];
-            // uma condição só pode olhar para um campo anterior
-            for (const [k, c] of campos.entries()) if (c.se && !campos.slice(0, k).some((x) => x.id === c.se.campo)) delete c.se;
-          } else if (ev.target.closest('[data-duplicar]')) {
-            const copia = JSON.parse(JSON.stringify(campos[i]));
-            copia.id = `novo_${Date.now()}`; copia._novo = true;
-            if (copia.rotulo) copia.rotulo += ' (cópia)';
-            campos.splice(i + 1, 0, copia);
-          } else {
-            const id = campos[i].id;
-            campos.splice(i, 1);
-            for (const c of campos) if (c.se?.campo === id) delete c.se;
-          }
-          marcarSujo();
-          desenharPerguntas(pagina.querySelector('[data-corpo]'));
+      const fo = ev.target.closest('[data-fundo-op]');
+      if (fo) {
+        textos.fundo = fo.dataset.fundoOp;
+        pagina.querySelector('[data-folha]')?.setAttribute('data-fundo', textos.fundo);
+        pagina.querySelectorAll('[data-fundo-op]').forEach((b) => b.setAttribute('aria-checked', String(b === fo)));
+        return mudou();
+      }
+      const q = ev.target.closest('[data-q]');
+      if (q) {
+        const acaoQ = q.dataset.q;
+        if (acaoQ === 'inserir') return menuTipos(q, Number(q.dataset.pos));
+        if (acaoQ === 'fechar-painel') return selecionar(null);
+        const c = campoDe(q) || selecionada();
+        if (!c) return;
+        const i = campos.indexOf(c);
+        if (acaoQ === 'subir') return mover(c, i - 1);
+        if (acaoQ === 'descer') return mover(c, i + 1);
+        if (acaoQ === 'duplicar') {
+          const copia = { ...JSON.parse(JSON.stringify(c)), id: `novo_${Date.now()}`, _novo: true, _k: chave() };
+          if (copia.rotulo) copia.rotulo += ' (cópia)';
+          campos.splice(i + 1, 0, copia);
+          selecionado = copia._k;
+          mudou(); desenharPerguntas();
+          return;
+        }
+        if (acaoQ === 'excluir') {
+          campos.splice(i, 1);
+          for (const x of campos) if (x.se?.campo === c.id) delete x.se;
+          if (textos.confirmar_campo === c.id) textos.confirmar_campo = '';
+          selecionado = null;
+          mudou(); desenharForm();
+          toque('Pergunta excluída');
+          return;
         }
         return;
       }
+      const blocoQ = ev.target.closest('.fx-q');
+      if (blocoQ) { selecionar(blocoQ.dataset.k); return; }
+      if (ev.target.closest('[data-folha]') && !ev.target.closest('input, textarea, button')) { selecionar(null); return; }
       const lk = ev.target.closest('[data-link]');
       if (lk) {
         if (lk.dataset.link === 'copiar') {
@@ -681,33 +893,113 @@ export function criarFormularios({ esc, api, apiBinario }) {
         }
         return;
       }
-      const linha = ev.target.closest('[data-abre]');
-      if (linha) fichaResposta(linha.dataset.abre);
+      const linhaR = ev.target.closest('[data-abre]');
+      if (linhaR) fichaResposta(linhaR.dataset.abre);
     });
+
+    pagina.addEventListener('focusin', (ev) => {
+      const k = ev.target.closest('.fx-q')?.dataset.k;
+      if (k && ev.target.matches('input, textarea')) selecionar(k);
+    });
+
     pagina.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && ev.target.matches('[data-abre]')) fichaResposta(ev.target.dataset.abre);
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && F) { ev.preventDefault(); if (sujo) salvar(); }
-    });
-    // qualquer mudança nas perguntas ou nos textos da página
-    pagina.addEventListener('input', (ev) => {
-      if (ev.target.closest('[data-config]')) return;
-      if (ev.target.closest('.fx-cartao, .fx-pagina-textos')) marcarSujo();
-    });
-    pagina.addEventListener('change', (ev) => {
-      const art = ev.target.closest('.fx-cartao');
-      if (art && (ev.target.matches('[data-k="tipo"], [data-se], [data-k="opcoes"]'))) {
-        pagina.querySelectorAll('.fx-cartao').forEach(lerCartao);
-        const c = campos[Number(art.dataset.i)];
-        if (ev.target.matches('[data-k="tipo"]')) {
-          // trocou o tipo: fica o que vale para qualquer pergunta; o resto (opções, limites de arquivo…) sai
-          const fica = ['id', '_novo', 'tipo', 'rotulo', 'ajuda', 'obrig', 'se', 'texto'];
-          for (const k of Object.keys(c)) if (!fica.includes(k)) delete c[k];
-          if (['escolha', 'marcar'].includes(c.tipo)) c.opcoes = c.tipo === 'escolha' ? ['Opção 1', 'Opção 2'] : [];
-        }
-        marcarSujo();
-        desenharPerguntas(pagina.querySelector('[data-corpo]'));
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && F) { ev.preventDefault(); salvar(); }
+      // Enter no rótulo vai para a explicação; na explicação, para a próxima pergunta
+      if (ev.key === 'Enter' && ev.target.matches('.fx-q input')) {
+        ev.preventDefault();
+        const campos_ = [...pagina.querySelectorAll('.fx-q input, .fx-q textarea')];
+        campos_[campos_.indexOf(ev.target) + 1]?.focus();
       }
     });
+
+    pagina.addEventListener('input', (ev) => {
+      const t = ev.target;
+      if (t.closest('[data-config]')) return;
+      if (t.matches('textarea')) ajustarAltura(t);
+      if (t.dataset.texto) { textos[t.dataset.texto] = t.value; return mudou(); }
+      if (t.dataset.campo) {
+        const c = campoDe(t);
+        if (!c) return;
+        if (t.value.trim()) c[t.dataset.campo] = t.value; else delete c[t.dataset.campo];
+        return mudou();
+      }
+      if (t.dataset.p && !['tipo', 'obrig', 'multipla'].includes(t.dataset.p)) {
+        const c = selecionada();
+        if (!c) return;
+        const k = t.dataset.p;
+        if (k === 'opcoes') c.opcoes = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
+        else if (k === 'tipos_arquivo') { const l = t.value.split(/[,\s]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean); if (l.length) c.tipos_arquivo = l; else delete c.tipos_arquivo; }
+        else if (t.value === '') delete c[k]; else c[k] = Number(t.value);
+        mudou();
+        redesenharBloco(c);
+      }
+    });
+
+    pagina.addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (t.closest('[data-config]')) return;
+      if (t.dataset.pg) { textos[t.dataset.pg] = t.value; return mudou(); }
+      const c = selecionada();
+      if (!c) return;
+      if (t.dataset.p === 'tipo') { trocarTipo(c, t.value); mudou(); desenharPerguntas(); return; }
+      if (t.dataset.p === 'obrig' || t.dataset.p === 'multipla') {
+        if (t.checked) c[t.dataset.p] = true; else delete c[t.dataset.p];
+        mudou(); redesenharBloco(c); return;
+      }
+      if (t.dataset.se) {
+        const sc = pagina.querySelector('[data-se="campo"]');
+        if (!sc.value) delete c.se;
+        else {
+          const alvo = campos.find((x) => x.id === sc.value);
+          const padrao = alvo?.opcoes?.length ? alvo.opcoes[0] : '__marcado';
+          const val = t.dataset.se === 'valor' ? t.value : padrao;
+          c.se = { campo: sc.value, valor: val === '__marcado' ? true : val };
+        }
+        mudou(); redesenharBloco(c); redesenharPainel();
+      }
+    });
+
+    // arrastar pela alça para mudar a ordem
+    let arrastando = null;
+    pagina.addEventListener('dragstart', (ev) => {
+      const alca = ev.target.closest?.('.fx-q__alca');
+      if (!alca) return;
+      arrastando = campoDe(alca);
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', arrastando?._k || '');
+      const el = alca.closest('.fx-q');
+      ev.dataTransfer.setDragImage(el, 20, 20);
+      requestAnimationFrame(() => el.classList.add('is-arrastando'));
+    });
+    pagina.addEventListener('dragover', (ev) => {
+      if (!arrastando) return;
+      const alvo = ev.target.closest('.fx-q');
+      if (!alvo) return;
+      ev.preventDefault();
+      const r = alvo.getBoundingClientRect();
+      const antes = ev.clientY < r.top + r.height / 2;
+      pagina.querySelectorAll('.fx-q.is-antes, .fx-q.is-depois').forEach((x) => x.classList.remove('is-antes', 'is-depois'));
+      alvo.classList.add(antes ? 'is-antes' : 'is-depois');
+    });
+    pagina.addEventListener('drop', (ev) => {
+      if (!arrastando) return;
+      const alvo = ev.target.closest('.fx-q');
+      ev.preventDefault();
+      if (alvo) {
+        const c = campos.find((x) => x._k === alvo.dataset.k);
+        const antes = alvo.classList.contains('is-antes');
+        let para = campos.indexOf(c) + (antes ? 0 : 1);
+        if (campos.indexOf(arrastando) < para) para -= 1;
+        mover(arrastando, para);
+      }
+      arrastando = null;
+    });
+    pagina.addEventListener('dragend', () => {
+      arrastando = null;
+      pagina.querySelectorAll('.is-arrastando, .is-antes, .is-depois').forEach((x) => x.classList.remove('is-arrastando', 'is-antes', 'is-depois'));
+    });
+
     pagina.addEventListener('submit', (ev) => {
       const fm = ev.target.closest('[data-config]');
       if (fm) { ev.preventDefault(); salvarConfig(fm); }
@@ -720,6 +1012,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
     async ligar(el) {
       const [, sub, id] = (location.hash.match(/^#\/formularios(?:\/([^/?]+))?(?:\/([^/?]+))?/) || []);
       const mesmo = pagina && F && sub === F.formulario.id;
+      if (sujo && F && !mesmo) await salvar(); // grava o que ficou pendente antes de trocar de formulário
+      fecharMenu();
       pagina = el;
       ligarEventos();
       if (sub === 'r' && id) {
@@ -734,7 +1028,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return;
       }
       if (sub) {
-        if (!mesmo) { F = null; R = null; sujo = false; campos = []; aba = 'perguntas'; }
+        if (!mesmo) { F = null; R = null; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = ''; }
         desenharForm();
         try { await lerFormulario(sub); } catch (e) { F = null; desenharForm(e.message); return; }
         desenharForm();
@@ -744,6 +1038,6 @@ export function criarFormularios({ esc, api, apiBinario }) {
       desenharLista();
       try { await lerLista(); desenharLista(); } catch (e) { desenharLista(e.message); }
     },
-    temAlteracoes: () => sujo,
+    temAlteracoes: () => false, // grava sozinho; ao sair, o que estiver pendente é gravado antes
   };
 }
