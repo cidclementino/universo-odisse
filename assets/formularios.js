@@ -65,6 +65,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
   let erroGravacao = '';
   let aba = 'perguntas';
   let R = null;          // respostas: { itens, campos }
+  let I = null;          // incompletas: { itens, campos, abandono } (só com registrar_incompletas)
+  let verResp = 'enviadas';
   let abrirResposta = null;
   let verArquivados = false;
 
@@ -671,12 +673,76 @@ export function criarFormularios({ esc, api, apiBinario }) {
     R = r;
   }
 
-  const camposDa = (resp) => R?.campos?.[resp.publicacao] || campos;
+  const camposDa = (resp) => R?.campos?.[resp.publicacao] || I?.campos?.[resp.publicacao] || campos;
+
+  async function lerIncompletas() {
+    const [r, a] = await Promise.all([api(v1(`formularios/${form().id}/respostas?estado=incompleta&limite=500`)), api(v1(`formularios/${form().id}/abandono?dias=30`))]);
+    if (r.status !== 200) throw new Error(erroDe(r));
+    I = { ...r, abandono: a.status === 200 ? a : null };
+  }
+
+  // onde as pessoas param: quantas chegaram a cada pergunta; a maior perda fica marcada
+  function desenharAbandono(a) {
+    if (!a || !a.comecaram) return '<p class="u-apoio">Ninguém começou a responder nos últimos 30 dias.</p>';
+    const ps = a.perguntas;
+    let pior = -1, perda = 0;
+    ps.forEach((p, i) => { const d = (i ? ps[i - 1].chegaram : a.comecaram) - p.chegaram; if (d > perda) { perda = d; pior = i; } });
+    const dFim = (ps.length ? ps[ps.length - 1].chegaram : a.comecaram) - a.enviaram;
+    const piorFim = dFim > perda;
+    const barra = (n) => `<span class="fx-funil__barra"><i style="width:${Math.round((n / a.comecaram) * 100)}%"></i></span>`;
+    const linha = (rot, n, marcar, menos) => `<span class="fx-funil__rot">${esc(rot)}</span>${barra(n)}<span class="fx-funil__n${marcar ? ' is-perda' : ''}">${n}${marcar ? ` · −${menos}` : ''}</span>`;
+    return `<div class="fx-funil">
+      <p class="fx-funil__cab">Onde as pessoas param · últimos 30 dias · ${a.comecaram} ${a.comecaram === 1 ? 'começou' : 'começaram'}</p>
+      <div class="fx-funil__grade">
+        ${ps.map((p, i) => linha(`${i + 1}. ${p.rotulo}`, p.chegaram, i === pior && !piorFim && perda > 0, perda)).join('')}
+        ${linha('Enviaram', a.enviaram, piorFim && dFim > 0, dFim)}
+      </div>
+      <p class="fx-funil__nota">Conta quem respondeu a pergunta ou alguma depois dela. Perguntas que só aparecem por condição contam todos.</p>
+    </div>`;
+  }
+
+  function desenharIncompletas(corpo, seg) {
+    if (!I) {
+      corpo.innerHTML = '<p class="u-apoio ui-carregando">Carregando…</p>';
+      lerIncompletas().then(() => { if (aba === 'respostas' && verResp === 'incompletas') desenharRespostas(corpo); })
+        .catch((e) => { corpo.innerHTML = `<p class="u-apoio">Não foi possível carregar: ${esc(e.message)}</p>`; });
+      return;
+    }
+    const cs = (r) => camposDa(r).filter((c) => !SO_EXIBICAO.includes(c.tipo));
+    const parouEm = (r) => {
+      const qs = cs(r);
+      let ult = -1;
+      qs.forEach((c, i) => { const v = r.dados[c.id]; if (v !== undefined && v !== null && v !== '' && v !== false && !(Array.isArray(v) && !v.length)) ult = i; });
+      const prox = qs[ult + 1];
+      return prox ? `${ult + 2}. ${prox.rotulo || prox.id}` : 'No fim, sem enviar';
+    };
+    const linhas = I.itens.map((r) => ({
+      abre: r.id,
+      celulas: [
+        { html: nome(r.titulo || 'Sem nome', { contexto: r.email || '' }) },
+        { html: esc(parouEm(r)) },
+        { html: esc(dataHora(r.atualizado_em)), fim: true },
+      ],
+    }));
+    corpo.innerHTML = secao({
+      titulo: 'Respostas', n: I.itens.length, lado: seg,
+      corpo: `${bandeja(desenharAbandono(I.abandono))}${bandeja(lista({
+        colunas: 'minmax(0,1fr) minmax(0,1.3fr) 130px', colunasCelular: 'minmax(0,1fr) 110px',
+        regua: [{ texto: 'Quem' }, { texto: 'Parou em' }, { texto: 'Última vez', fim: true }],
+        linhas, vazio: 'Nenhuma resposta incompleta.',
+      }))}<p class="u-apoio fx-funil__nota">Conta como incompleta quem parou há mais de 30 minutos sem enviar. Não gera aviso por e-mail e sai em 30 dias, com o que foi digitado.</p>`,
+    });
+  }
 
   // o mesmo formato da página, dos e-mails e da planilha (worker/dados/formatos.js)
   const valorTexto = (c, v, arquivos = []) => exibir(c, v, { arquivos });
 
   function desenharRespostas(corpo) {
+    const comIncompletas = !!form().registrar_incompletas;
+    if (!comIncompletas) verResp = 'enviadas';
+    const nEnv = (() => { const c = F.contagem || {}; return (c.enviada?.total || 0) + (c.reaberta?.total || 0) + (c.concluida?.total || 0); })();
+    const seg = comIncompletas ? segmentado([{ id: 'enviadas', rotulo: 'Enviadas', n: nEnv }, { id: 'incompletas', rotulo: 'Incompletas', n: F.incompletas || 0 }], verResp, 'respostas', 'Quais respostas') : '';
+    if (verResp === 'incompletas') return desenharIncompletas(corpo, seg);
     if (!R) {
       corpo.innerHTML = '<p class="u-apoio ui-carregando">Carregando…</p>';
       lerRespostas().then(() => { if (aba === 'respostas') desenharRespostas(corpo); if (abrirResposta) { const id = abrirResposta; abrirResposta = null; fichaResposta(id); } })
@@ -695,7 +761,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     }));
     corpo.innerHTML = secao({
       titulo: 'Respostas', n: R.itens.length,
-      lado: R.itens.length ? '<button type="button" class="ui-acao" data-fx="csv">Baixar planilha (CSV)</button>' : '',
+      lado: seg + (R.itens.length ? '<button type="button" class="ui-acao" data-fx="csv">Baixar planilha (CSV)</button>' : ''),
       corpo: bandeja(lista({
         colunas: 'minmax(0,1fr) 120px 110px 130px', colunasCelular: 'minmax(0,1fr) 110px',
         regua: [{ texto: cliente ? 'Cliente' : 'Quem respondeu' }, { texto: 'Estado' }, { texto: 'Origem', celular: false }, { texto: 'Enviada', fim: true }],
@@ -715,7 +781,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   }
 
   async function fichaResposta(id) {
-    let r = R?.itens.find((x) => x.id === id);
+    let r = R?.itens.find((x) => x.id === id) || I?.itens.find((x) => x.id === id);
     if (!r) { toque('Resposta não encontrada (pode ter sido arquivada)'); return; }
     const cs = camposDa(r);
     const html = cs.map((c) => {
@@ -899,6 +965,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <label class="fx-p__linha"><span class="fx-p__rot">Quando</span><select name="avisar_quando">
           ${[['cada', 'a cada resposta'], ['diario', 'num resumo por dia (de manhã)'], ['nunca', 'não avisar']].map(([v, r]) => `<option value="${v}"${f.avisar_quando === v ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
       </section>
+      <section class="fx-bloco"><h2 class="fx-h">Respostas incompletas</h2>
+        ${chaveLiga('name="registrar_incompletas"', !!f.registrar_incompletas, 'Registrar respostas incompletas')}
+        <small class="fx-p__apoio">${publico
+          ? 'A página salva o que a pessoa preenche antes de enviar. Em Respostas, aparecem as incompletas e onde as pessoas param. As incompletas saem em 30 dias, com o que foi digitado. A política de privacidade do odisse.com.br avisa.'
+          : 'O link do cliente já salva enquanto a pessoa responde. Ligado, as respostas não enviadas aparecem em Respostas, com onde as pessoas param.'}</small>
+      </section>
       <section class="fx-bloco"><h2 class="fx-h">Guarda dos dados</h2>
         <label class="fx-p__linha"><span class="fx-p__rot">Guardar respostas por</span><span class="fx-linha"><input type="number" name="guardar_meses" min="1" max="120" value="${esc(f.guardar_meses ?? '')}" class="fx-medio"> meses</span>
           <small>Depois disso, a resposta e os arquivos saem da lista. Vazio = guardar. Diga o mesmo prazo no termo de consentimento.</small></label>
@@ -914,7 +986,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
   async function salvarConfig(fm) {
     const f = form();
     const corpo = { versao: f.versao, nome: fm.nome.value.trim(), nucleo: fm.nucleo.value || null,
-      avisar_emails: fm.avisar_emails.value, avisar_quando: fm.avisar_quando.value, guardar_meses: fm.guardar_meses.value || null };
+      avisar_emails: fm.avisar_emails.value, avisar_quando: fm.avisar_quando.value, guardar_meses: fm.guardar_meses.value || null,
+      registrar_incompletas: fm.registrar_incompletas.checked ? 1 : 0 };
     if (fm.slug) corpo.slug = fm.slug.value;
     if (fm.aberto) {
       corpo.aberto = fm.aberto.checked ? 1 : 0;
@@ -967,11 +1040,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
       }
       const segL = ev.target.closest('[data-segmentado="lista"]');
       if (segL) { verArquivados = segL.dataset.valor === 'arquivados'; return desenharLista(); }
+      const segR = ev.target.closest('[data-segmentado="respostas"]');
+      if (segR) { verResp = segR.dataset.valor; if (verResp === 'incompletas') I = null; return desenharRespostas(pagina.querySelector('[data-corpo]')); }
       const seg = ev.target.closest('[data-segmentado="aba"]');
       if (seg) {
         if (sujo) salvar();
         aba = seg.dataset.valor;
-        if (aba === 'respostas') R = null;
+        if (aba === 'respostas') { R = null; I = null; }
         desenharForm();
         return;
       }
@@ -1282,7 +1357,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return;
       }
       if (sub) {
-        if (!mesmo) { F = null; R = null; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = ''; }
+        if (!mesmo) { F = null; R = null; I = null; verResp = 'enviadas'; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = ''; }
         desenharForm();
         try { await lerFormulario(sub); } catch (e) { F = null; desenharForm(e.message); return; }
         desenharForm();

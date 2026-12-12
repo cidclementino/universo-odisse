@@ -5,6 +5,8 @@
 //   GET  formularios/:id/painel                 -> { formulario, pendente, publicacao, contagem, links }
 //   POST formularios/:id/publicar               -> retrato numerado; 409 sem_mudanca
 //   POST formularios/:id/previa                 -> { token, url, expira_em } link de prévia do rascunho (1 h)
+//   GET  formularios/:id/abandono?dias=30        -> { comecaram, enviaram, perguntas: [{ id, rotulo, chegaram }] } onde as pessoas param
+//   GET  formularios/:id/respostas?estado=incompleta   -> rascunhos parados há mais de 30 min, com algo preenchido
 //   GET  formularios/:id/respostas?estado=&de=&limite=   -> respostas com os dados (lista da tela)
 //   POST formularios/:id/links { alvo_id?, destinatario_nome?, destinatario_email?, expira_em?, enviar_convite? }
 //                                               -> { registro, url } link privado (só formulários de cliente)
@@ -19,6 +21,7 @@
 //        enviar (padrão): valida e grava enviada · enviar: false: abre um rascunho para receber arquivos -> { id, chave }
 //   PUT  formularios/publico/:slug/respostas/:rsp/arquivos/:campo?chave=…&nome=…   (corpo binário)
 //   POST formularios/publico/:slug/respostas/:rsp/enviar { chave, dados, origem? }
+//   POST formularios/publico/:slug/respostas/:rsp/salvar { chave, dados }   -> salva aos poucos (só com registrar_incompletas)
 //   GET  formularios/link/:token                            -> retrato + a resposta do cliente (rascunho ou enviada)
 //   GET  formularios/previa/:token                          -> o RASCUNHO, para a prévia (link de 1 h; nada se grava)
 //   POST formularios/link/:token { dados, enviar? }         -> salva (rascunho) ou envia
@@ -42,6 +45,8 @@ const MAX_CAMPOS = 150;
 const MAX_MB_PADRAO = 20;
 const MAX_MB = 50;
 const RASCUNHO_PUBLICO_HORAS = 48;
+const INCOMPLETA_DIAS = 30;      // registrar_incompletas: a incompleta sai 30 dias depois da última mudança
+const INCOMPLETA_MINUTOS = 30;   // rascunho parado há mais que isto conta como incompleta
 
 // ---------------------------------------------------------------- utilidades
 
@@ -529,6 +534,30 @@ async function exigirAberto(env, f) {
 }
 
 // Para a página: o retrato publicado, sem nada interno.
+// ---------------------------------------------------------------- onde as pessoas param
+// Entre as respostas começadas no período (enviadas ou incompletas com algo preenchido), quantas chegaram a cada
+// pergunta do retrato atual: chegou quem respondeu aquela pergunta ou alguma depois dela; quem enviou chegou ao fim.
+async function abandono(env, f, dias) {
+  dias = Math.min(Math.max(dias, 1), 365);
+  const pub = await ultimaPublicacao(env, f.id, true);
+  const perguntas = (pub?.dados?.campos || lerJson(f.campos, [])).filter((c) => !SO_EXIBICAO.includes(c.tipo));
+  const desde = new Date(Date.now() - dias * 864e5).toISOString();
+  const { results } = await env.DB.prepare(`SELECT estado, dados FROM respostas WHERE formulario_id = ? AND arquivado_em IS NULL
+    AND criado_em >= ? AND (estado <> 'rascunho' OR (dados <> '{}' AND atualizado_em < ?))`)
+    .bind(f.id, desde, new Date(Date.now() - INCOMPLETA_MINUTOS * 60e3).toISOString()).all();
+  const chegaram = perguntas.map(() => 0);
+  let enviaram = 0;
+  for (const r of results) {
+    let ate = -1;
+    if (r.estado !== 'rascunho') { ate = perguntas.length - 1; enviaram++; } else {
+      const d = lerJson(r.dados, {});
+      perguntas.forEach((c, i) => { if (!vazio(d[c.id])) ate = i; });
+    }
+    for (let i = 0; i <= ate; i++) chegaram[i]++;
+  }
+  return { dias, comecaram: results.length, enviaram, perguntas: perguntas.map((c, i) => ({ id: c.id, rotulo: c.rotulo || c.id, chegaram: chegaram[i] })) };
+}
+
 // ---------------------------------------------------------------- prévia do rascunho
 // Link assinado (frm_id.expira.assinatura) que vale 1 h. Nada fica guardado: a assinatura é um HMAC com uma chave
 // derivada da senha da equipe (trocar a senha encerra as prévias abertas). O token vai depois do # na página.
@@ -855,15 +884,18 @@ export async function rotina(env, agora = new Date()) {
     const res = await despachar(env, [mensagemConfirmacao(lerJson(r.retrato, {}), lerJson(r.dados, {}))]);
     if (res.enviados.length) { await env.DB.prepare(`UPDATE respostas SET confirmacao = 'enviada' WHERE id = ?`).bind(r.id).run(); out.confirmacoes++; }
   }
-  // 2. rascunhos públicos (envio de arquivos que não terminou): arquivados com os arquivos depois de 48 h
+  // 2. rascunhos públicos (envio de arquivos que não terminou): arquivados com os arquivos depois de 48 h; nos
+  //    formulários que registram incompletas, 30 dias depois da última mudança. Os dados digitados são apagados.
   const corte = new Date(agora.getTime() - RASCUNHO_PUBLICO_HORAS * 3600e3).toISOString();
-  const { results: velhos } = await env.DB.prepare(`SELECT id FROM respostas WHERE link_id IS NULL AND estado = 'rascunho'
-    AND arquivado_em IS NULL AND criado_em < ?`).bind(corte).all();
+  const corteIncompleta = new Date(agora.getTime() - INCOMPLETA_DIAS * 864e5).toISOString();
+  const { results: velhos } = await env.DB.prepare(`SELECT r.id FROM respostas r JOIN formularios f ON f.id = r.formulario_id
+    WHERE r.link_id IS NULL AND r.estado = 'rascunho' AND r.arquivado_em IS NULL
+      AND (CASE WHEN f.registrar_incompletas = 1 THEN r.atualizado_em < ? ELSE r.criado_em < ? END)`).bind(corteIncompleta, corte).all();
   if (velhos.length) {
     const ids = velhos.map((v) => v.id);
     const q = ids.map(() => '?').join(',');
     await env.DB.batch([
-      env.DB.prepare(`UPDATE respostas SET arquivado_em = ? WHERE id IN (${q})`).bind(iso, ...ids),
+      env.DB.prepare(`UPDATE respostas SET arquivado_em = ?, dados = '{}', titulo = NULL, email = NULL WHERE id IN (${q})`).bind(iso, ...ids),
       env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE dono_id IN (${q}) AND arquivado_em IS NULL`).bind(iso, ...ids),
     ]);
     out.rascunhos = ids.length;
@@ -926,7 +958,8 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       const pub = await publicacaoDe(env, f);
       if (!c && m === 'GET') {
         const s = await situacaoPublica(env, f);
-        return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug), automaticos: await automaticos(env, pub.dados.campos, null) };
+        return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug), automaticos: await automaticos(env, pub.dados.campos, null),
+          incompletas: !!f.registrar_incompletas };
       }
       if (c !== 'respostas') throw new ErroApi(404, 'rota não encontrada');
       await exigirAberto(env, f);
@@ -951,6 +984,14 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       const pubR = await publicacaoDe(env, f, r.publicacao);
       if (partes[5] === 'arquivos' && partes[6] && m === 'PUT') return receberArquivo(env, ferramenta, pubR, r, partes[6], url, request, aux);
       if (partes[5] === 'enviar' && m === 'POST') return enviarResposta(env, ferramenta, f, pubR, r, corpo?.dados, corpo?.origem);
+      // respostas incompletas: guarda o que foi digitado como está (a conferência é no envio)
+      if (partes[5] === 'salvar' && m === 'POST') {
+        if (!f.registrar_incompletas) throw new ErroApi(403, 'este formulário não salva aos poucos');
+        const dados = validarDados(pubR.dados.campos, corpo?.dados, { final: false });
+        const { titulo, email } = quemRespondeu(pubR.dados, dados);
+        const nova = await atualizarResposta(env, ferramenta, r, { dados: JSON.stringify(dados), titulo, email }, 'salvar');
+        return { id: nova.id, salvo_em: nova.atualizado_em };
+      }
       throw new ErroApi(404, 'rota não encontrada');
     }
 
@@ -997,6 +1038,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       return publicar(env, ferramenta, f, aux);
     }
     if (b === 'previa' && m === 'POST') return criarPrevia(env, f.id);
+    if (b === 'abandono' && m === 'GET') return abandono(env, f, Number(url.searchParams.get('dias')) || INCOMPLETA_DIAS);
     if (b === 'painel' && m === 'GET') {
       const u = await ultimaPublicacao(env, f.id);
       const pendente = !u || u.assinatura !== (await sha256(JSON.stringify(retratoDe(f))));
@@ -1011,6 +1053,8 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
         situacao: f.acesso === 'publico' ? await situacaoPublica(env, f) : null,
         url: f.acesso === 'publico' ? urlPublica(env, f.slug) : null,
         contagem: Object.fromEntries(cont.map((x) => [x.estado, { total: x.n, nao_lidas: x.nao_lidas }])),
+        incompletas: (await env.DB.prepare(`SELECT count(*) AS n FROM respostas WHERE formulario_id = ? AND arquivado_em IS NULL
+          AND estado = 'rascunho' AND dados <> '{}' AND atualizado_em < ?`).bind(f.id, new Date(Date.now() - INCOMPLETA_MINUTOS * 60e3).toISOString()).first())?.n || 0,
         links,
       };
     }
@@ -1018,7 +1062,10 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       const p = url.searchParams;
       const conds = ['formulario_id = ?', 'arquivado_em IS NULL'];
       const args = [f.id];
-      if (p.get('estado')) { conds.push('estado = ?'); args.push(p.get('estado')); } else conds.push("estado <> 'rascunho'");
+      if (p.get('estado') === 'incompleta') {
+        conds.push("estado = 'rascunho'", "dados <> '{}'", 'atualizado_em < ?');
+        args.push(new Date(Date.now() - INCOMPLETA_MINUTOS * 60e3).toISOString());
+      } else if (p.get('estado')) { conds.push('estado = ?'); args.push(p.get('estado')); } else conds.push("estado <> 'rascunho'");
       const limite = Math.min(Math.max(parseInt(p.get('limite') || '100', 10) || 100, 1), 500);
       const de = Math.max(parseInt(p.get('de') || '0', 10) || 0, 0);
       const { results } = await env.DB.prepare(`SELECT * FROM respostas WHERE ${conds.join(' AND ')}

@@ -227,6 +227,13 @@ repositório; rotas versionadas.
   desenhado pela página de verdade. O token (`frm_id.expira.HMAC`, chave derivada de `UNIVERSO_SENHA`) vale 1 h e não
   fica guardado; a rota `formularios/previa/:token` só lê. Enviar confere as respostas e mostra o fim, sem gravar nada;
   arquivos e assinatura ficam no navegador; o “Dado do estúdio” aparece com exemplos. `previa` é endereço reservado.
+- **Respostas incompletas** (0036, `registrar_incompletas`, chave em Configurações, por formulário): no público, a página
+  salva aos poucos o que a pessoa preenche (o rascunho com chave dos arquivos, criado com Turnstile na primeira resposta;
+  `…/respostas/:rsp/salvar`, sem conferir formatos). Incompleta = rascunho com algo preenchido, parado há mais de 30 min;
+  não gera aviso. Em Respostas: Enviadas | Incompletas, com “onde as pessoas param” (`formularios/:id/abandono`: quantas
+  chegaram a cada pergunta do retrato atual). Sai 30 dias depois da última mudança, arquivada e com os dados apagados
+  (desligado: o rascunho público sai em 48 h, como antes). No link do cliente o rascunho já salvava; a chave só mostra.
+  O aviso a quem responde fica na política de privacidade do odisse.com.br (texto no painel do portfolio).
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
 ## Como mudar a estrutura
