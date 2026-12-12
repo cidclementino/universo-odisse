@@ -64,8 +64,17 @@ let f = (await chamar('PATCH', `formularios/${f0.id}`, { versao: pb.registro.ver
 
 // ---- página pública
 const g = await pub('formularios/publico/candidatura-estagio', null, 'GET');
+ok(g.j.formulario.fundo === 'claro', 'fundo claro por padrão');
 ok(g.status === 200 && g.j.aberto && g.j.formulario.campos.length === 7 && !('avisar_emails' in g.j.formulario), 'página lê o retrato, sem nada interno');
 ok((await pub('formularios', null, 'GET')).status === 403 && (await pub('pessoas', null, 'GET')).status === 403, 'a página pública não vê o resto da API');
+
+// fundo: muda o rascunho; a página só troca depois de publicar
+{
+  const fz = (await chamar('PATCH', `formularios/${f.id}`, { versao: f.versao, fundo: 'azul' })).registro;
+  ok((await pub('formularios/publico/candidatura-estagio', null, 'GET')).j.formulario.fundo === 'claro', 'fundo novo não vale antes de publicar');
+  ok((await pedir('PATCH', `formularios/${f.id}`, { versao: fz.versao, fundo: 'verde' })).status === 422, 'fundo só claro ou azul');
+  f = (await chamar('PATCH', `formularios/${f.id}`, { versao: fz.versao, fundo: 'claro' })).registro;
+}
 
 // envio direto sem o arquivo obrigatório: recusado, nada gravado
 const semArq = await pub('formularios/publico/candidatura-estagio/respostas', { dados: { nome: 'Ana', email: 'ana@x.com', area: 'Arquitetura', lgpd: true } });

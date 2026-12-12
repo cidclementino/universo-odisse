@@ -985,6 +985,7 @@ export const TABELAS = {
       slug: T('texto', { obrig: true, max: 60, rotulo: 'Endereço' }),
       acesso: T('lista', { valores: ['publico', 'cliente'], rotulo: 'Acesso' }),
       nucleo: T('lista', { valores: NUCLEOS, rotulo: 'Núcleo' }),
+      fundo: T('lista', { valores: ['claro', 'azul'], rotulo: 'Fundo' }), // 0034
       titulo: T('texto', { max: 200, rotulo: 'Título na página' }),
       descricao: T('textoLongo', { max: 6000, rotulo: 'Abertura' }),
       texto_final: T('textoLongo', { max: 3000, rotulo: 'Depois de enviar' }),
@@ -999,7 +1000,7 @@ export const TABELAS = {
       guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
     },
     imutaveis: ['acesso'],
-    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada' },
+    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro' },
     versoes: true,
     permissoes: { hub: 'E', maquina: 'E' },
     filtros: ['acesso', 'slug', 'nucleo'],

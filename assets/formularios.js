@@ -47,7 +47,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   let L = null;          // lista: { itens, novas: { frm_id: n } }
   let F = null;          // formulário aberto: o painel (formulario, pendente, publicacao, situacao, url, contagem, links)
   let campos = [];       // rascunho das perguntas, editado aqui (_k = chave só desta tela)
-  let textos = { titulo: '', descricao: '', texto_final: '', confirmar_campo: '' };
+  let textos = { titulo: '', descricao: '', texto_final: '', confirmar_campo: '', fundo: 'claro' };
   let selecionado = null; // _k da pergunta aberta no painel
   let sujo = false;      // há mudança ainda não gravada (grava sozinho em seguida)
   let gravando = null;
@@ -155,7 +155,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
     F = r;
     if (!sujo) {
       campos = JSON.parse(F.formulario.campos || '[]').map((c) => ({ ...c, _k: chave() }));
-      textos = { titulo: F.formulario.titulo || '', descricao: F.formulario.descricao || '', texto_final: F.formulario.texto_final || '', confirmar_campo: F.formulario.confirmar_campo || '' };
+      textos = { titulo: F.formulario.titulo || '', descricao: F.formulario.descricao || '', texto_final: F.formulario.texto_final || '',
+        confirmar_campo: F.formulario.confirmar_campo || '', fundo: F.formulario.fundo || 'claro' };
     }
   }
   const form = () => F.formulario;
@@ -242,11 +243,10 @@ export function criarFormularios({ esc, api, apiBinario }) {
       return `<div class="fx-falso is-arquivo"><span>Escolher arquivo</span><small>${esc(det)}</small></div>`;
     }
     if (t === 'escolha' || (t === 'marcar' && c.opcoes?.length)) {
-      const quadrado = t === 'marcar' || c.multipla;
       const ops = c.opcoes?.length ? c.opcoes : ['Opção 1'];
-      return `<ul class="fx-ops">${ops.map((o) => `<li><i class="${quadrado ? 'is-quadrado' : ''}"></i>${esc(o)}</li>`).join('')}</ul>`;
+      return `<ul class="fx-ops">${ops.map((o) => `<li><i></i>${esc(o)}</li>`).join('')}</ul>`;
     }
-    if (t === 'marcar') return '<ul class="fx-ops"><li><i class="is-quadrado"></i>Sim</li></ul>';
+    if (t === 'marcar') return '<ul class="fx-ops"><li><i></i>Sim</li></ul>';
     return '';
   }
 
@@ -273,7 +273,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       miolo = `<textarea class="fx-q__para" data-campo="texto" rows="2" placeholder="Escreva o texto que aparece aqui" aria-label="Texto">${esc(c.texto || '')}</textarea>`;
     } else if (t === 'consentimento') {
       miolo = `<textarea class="fx-q__termo" data-campo="texto" rows="2" placeholder="O termo: para que os dados servem e por quanto tempo ficam guardados" aria-label="Termo">${esc(c.texto || '')}</textarea>
-        <div class="fx-q__aceite"><i class="is-quadrado"></i><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
+        <div class="fx-q__aceite"><i></i><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
     } else {
       miolo = `<div class="fx-q__rot"><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Escreva a pergunta" aria-label="Pergunta">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>
         <input class="fx-q__ajuda" data-campo="ajuda" value="${esc(c.ajuda || '')}" placeholder="Explicação (opcional)" aria-label="Explicação">
@@ -290,7 +290,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   function folha() {
     const f = form();
-    return `<div class="fx-folha" data-folha>
+    return `<div class="fx-folha" data-folha data-fundo="${textos.fundo === 'azul' ? 'azul' : 'claro'}">
       <input class="fx-folha__titulo" data-texto="titulo" value="${esc(textos.titulo)}" placeholder="${esc(f.nome)}" aria-label="Título na página">
       <textarea class="fx-folha__abertura" data-texto="descricao" rows="2" placeholder="Abertura: o que é, para quem, até quando" aria-label="Abertura">${esc(textos.descricao)}</textarea>
       <div class="fx-folha__perguntas" data-lista>
@@ -316,6 +316,10 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const emails = campos.filter((x) => x.tipo === 'email');
       return `<aside class="fx-p" data-painel>
         <h2 class="fx-p__tit">Página</h2>
+        <div class="fx-p__linha"><span class="fx-p__rot">Fundo</span>
+          <div class="fx-fundos" role="radiogroup" aria-label="Fundo da página">
+            ${[['claro', 'Claro'], ['azul', 'Azul']].map(([v, r]) => `<button type="button" role="radio" class="fx-fundo is-${v}" data-fundo-op="${v}" aria-checked="${textos.fundo === v}">${r}</button>`).join('')}
+          </div></div>
         <p class="fx-p__apoio">Escreva direto na folha: título, abertura, perguntas e o texto depois do envio. Clique numa pergunta para ver o tipo, as opções e quando ela aparece.</p>
         ${linha('Confirmação por e-mail', `<select data-pg="confirmar_campo"><option value="">Não enviar</option>${emails.map((e) => `<option value="${esc(e.id)}"${textos.confirmar_campo === e.id ? ' selected' : ''}>Para o e-mail em “${esc(e.rotulo || e.id)}”</option>`).join('')}</select>`,
           emails.length ? 'Leva o texto de depois do envio.' : 'Precisa de uma pergunta do tipo E-mail.')}
@@ -833,6 +837,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (aba === 'respostas') R = null;
         desenharForm();
         return;
+      }
+      const fo = ev.target.closest('[data-fundo-op]');
+      if (fo) {
+        textos.fundo = fo.dataset.fundoOp;
+        pagina.querySelector('[data-folha]')?.setAttribute('data-fundo', textos.fundo);
+        pagina.querySelectorAll('[data-fundo-op]').forEach((b) => b.setAttribute('aria-checked', String(b === fo)));
+        return mudou();
       }
       const q = ev.target.closest('[data-q]');
       if (q) {
