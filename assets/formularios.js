@@ -209,7 +209,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <div class="fx-topo__acoes">
           <span class="fx-gravacao${erroGravacao ? ' is-erro' : ''}" data-gravacao aria-live="polite">${esc(estadoGravacao())}</span>
           ${f.acesso === 'publico' && f.publicado_numero ? acao('Ver página', { href: urlForm(f), novaAba: true }) : ''}
-          ${f.acesso === 'cliente' || !f.publicado_numero || pendente ? acao('Ver prévia', { dados: { fx: 'previa' }, titulo: 'Abre o rascunho como a pessoa vai ver. Nada é gravado.' }) : ''}
+          ${f.arquivado_em ? '' : acao('Ver prévia', { dados: { fx: 'previa' }, titulo: 'Abre o rascunho como a pessoa vai ver, mesmo fechado ou sem publicar. Nada é gravado.' })}
           ${f.arquivado_em ? acao('Restaurar', { principal: true, dados: { fx: 'restaurar' } })
             : acao(F.publicacao ? 'Publicar alterações' : 'Publicar', { principal: true, dados: { fx: 'publicar' }, desligada: !publicavel })}
         </div>
