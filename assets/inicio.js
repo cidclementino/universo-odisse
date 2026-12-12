@@ -13,8 +13,10 @@
 // Abre na hora com a última cópia (memoria.js), confere a cada abertura e a cada 2 h. As contagens do menu saem daqui.
 
 import { lerCopia, gravarCopia, igual } from './memoria.js';
-import { abrirBalanco } from './kpis.js';
-import { pedirSubstituicao } from './credenciais.js';
+// KPIs e Credenciais só carregam quando uma ação deles é usada (a Início abre mais leve)
+const abrirBalanco = (...a) => import('./kpis.js').then((m) => m.abrirBalanco(...a));
+// o mesmo que pedirSubstituicao de credenciais.js (chave 'credenciais:abrir'), sem carregar a página inteira
+const pedirSubstituicao = (id) => { try { sessionStorage.setItem('credenciais:abrir', JSON.stringify({ id })); } catch { /* nada */ } };
 import { cabecalho, numeros, segmentado, recorte, secao, bandeja, lista, nome, etiqueta, quando, acao, medidor, marcador, link, gaveta, icone, esc }
   from '../base/v2/componentes.js';
 

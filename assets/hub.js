@@ -4,20 +4,10 @@
 // A página Marca mora em assets/marca.js; a página Documentos (#/documentos, aberta pela Biblioteca), em assets/documentos.js;
 // a página Equipe (#/equipe, seção própria da barra), em assets/equipe.js. (assets/ferramentas.js segue com os Canais.)
 
-import { criarMarca } from './marca.js';
-import { criarDocumentos } from './documentos.js';
-import { criarEquipe } from './equipe.js';
+// Só a Início, a casca e os Canais carregam na entrada; cada outra página baixa o seu arquivo quando é aberta
+// (MODULOS, abaixo) e fica guardada para as próximas vezes.
 import { criarFerramentas, aplicarTextos, textosGuardados, configCanais } from './ferramentas.js';
-import { criarEmpresa } from './empresa.js';
-import { criarPadroes } from './padroes.js';
 import { criarInicio } from './inicio.js';
-import { criarPrecos } from './precos.js';
-import { criarPastas } from './pastas.js';
-import { criarAcervo } from './acervo.js';
-import { criarKpis } from './kpis.js';
-import { criarCredenciais } from './credenciais.js';
-import { criarFinanceiro } from './financeiro.js';
-import { criarFormularios } from './formularios.js';
 import { contagensDe, arvoreDe } from './inicio.js';
 import { lerCopia } from './memoria.js';
 import { montarCasca, abas } from '../base/v2/componentes.js';
@@ -74,26 +64,30 @@ function apiBinario(caminho, opcoes = {}) {
   });
 }
 
-const marca = criarMarca({
-  esc, api, toque, MARCA,
-  lerOdisse: () => ODISSE,
-  gravarOdisse: (d) => { ODISSE = d; },
-});
-
-const cred = criarCredenciais({ esc, api, apiBinario, toque });
-const documentos = criarDocumentos({ esc, api, apiBinario, toque, lerOdisse: () => ODISSE });
-const equipe = criarEquipe({ esc, api, apiBinario, toque, cred });
 const canais = criarFerramentas({ esc, api, toque, lerMapa: () => MAPA, config: configCanais(() => ODISSE) });
-const padroes = criarPadroes();
 let casca = null; // menu lateral, topo e painel (base/v2)
 const inicio = criarInicio({ api, toque, lerCasca: () => casca });
-const precos = criarPrecos({ esc, api });
-const pastas = criarPastas({ esc, api, toque });
-const kpis = criarKpis({ esc, api, toque });
-const financeiro = criarFinanceiro({ esc, api, toque });
-const acervo = criarAcervo({ esc, api, apiBinario, toque });
-const formularios = criarFormularios({ esc, api, apiBinario });
-const empresa = criarEmpresa({ esc, api, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } });
+
+// páginas carregadas sob demanda: o arquivo vem na primeira vez que a página abre
+const MODULOS = {
+  marca: () => import('./marca.js').then((m) => m.criarMarca({ esc, api, toque, MARCA, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } })),
+  credenciais: () => import('./credenciais.js').then((m) => m.criarCredenciais({ esc, api, apiBinario, toque })),
+  documentos: () => import('./documentos.js').then((m) => m.criarDocumentos({ esc, api, apiBinario, toque, lerOdisse: () => ODISSE })),
+  equipe: async () => { const [m, cred] = await Promise.all([import('./equipe.js'), modulo('credenciais')]); return m.criarEquipe({ esc, api, apiBinario, toque, cred }); },
+  empresa: async () => { const [m, cred] = await Promise.all([import('./empresa.js'), modulo('credenciais')]); return m.criarEmpresa({ esc, api, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } }); },
+  padroes: () => import('./padroes.js').then((m) => m.criarPadroes()),
+  precos: () => import('./precos.js').then((m) => m.criarPrecos({ esc, api })),
+  pastas: () => import('./pastas.js').then((m) => m.criarPastas({ esc, api, toque })),
+  kpis: () => import('./kpis.js').then((m) => m.criarKpis({ esc, api, toque })),
+  financeiro: () => import('./financeiro.js').then((m) => m.criarFinanceiro({ esc, api, toque })),
+  acervo: () => import('./acervo.js').then((m) => m.criarAcervo({ esc, api, apiBinario, toque })),
+  formularios: () => import('./formularios.js').then((m) => m.criarFormularios({ esc, api, apiBinario })),
+};
+const prontos = {};
+function modulo(nome) {
+  prontos[nome] ||= MODULOS[nome]().catch((e) => { delete prontos[nome]; throw e; });
+  return prontos[nome];
+}
 
 // Perfil (antes "O Estúdio"): Empresa · Equipe · Marca · Canais · Credenciais são subpáginas, com Abas no alto
 const ESTUDIO = ['empresa', 'equipe', 'marca', 'canais', 'credenciais'];
@@ -181,22 +175,29 @@ const PAGINAS = {
   },
 };
 
-function depois(rota) {
-  if (rota === 'inicio') inicio.ligar(vista.querySelector('#pagina-inicio'));
-  if (rota === 'marca') marca.ligar(vista.querySelector('#pagina-marca'));
-  if (rota === 'documentos') documentos.ligar(vista.querySelector('#pagina-documentos'));
-  if (rota === 'equipe') equipe.ligar(vista.querySelector('#pagina-equipe'));
-  if (rota === 'empresa') empresa.ligar(vista.querySelector('#pagina-empresa'));
-  if (rota === 'credenciais') cred.ligar(vista.querySelector('#pagina-credenciais'));
-  if (rota === 'canais') canais.ligar(vista.querySelector('#pagina-canais'));
-  if (rota === 'padroes') padroes.ligar(vista.querySelector('#pagina-padroes'));
-  if (rota === 'precos') precos.ligar(vista.querySelector('#pagina-precos'));
-  if (rota === 'pastas') pastas.ligar(vista.querySelector('#pagina-pastas'));
-  if (rota === 'kpis') kpis.ligar(vista.querySelector('#pagina-kpis'));
-  if (rota === 'financeiro') financeiro.ligar(vista.querySelector('#pagina-financeiro'));
-  if (rota === 'acervo') acervo.ligar(vista.querySelector('#pagina-acervo'));
-  if (rota === 'formularios') formularios.ligar(vista.querySelector('#pagina-formularios'));
-  if (rota === 'biblioteca') documentos.ligarModelos(vista.querySelector('#biblioteca-modelos'));
+// rota -> [módulo, método, onde]
+const LIGAR = {
+  marca: ['marca', 'ligar', '#pagina-marca'], documentos: ['documentos', 'ligar', '#pagina-documentos'],
+  equipe: ['equipe', 'ligar', '#pagina-equipe'], empresa: ['empresa', 'ligar', '#pagina-empresa'],
+  credenciais: ['credenciais', 'ligar', '#pagina-credenciais'], padroes: ['padroes', 'ligar', '#pagina-padroes'],
+  precos: ['precos', 'ligar', '#pagina-precos'], pastas: ['pastas', 'ligar', '#pagina-pastas'], kpis: ['kpis', 'ligar', '#pagina-kpis'],
+  financeiro: ['financeiro', 'ligar', '#pagina-financeiro'], acervo: ['acervo', 'ligar', '#pagina-acervo'],
+  formularios: ['formularios', 'ligar', '#pagina-formularios'], biblioteca: ['documentos', 'ligarModelos', '#biblioteca-modelos'],
+};
+async function depois(rota) {
+  if (rota === 'inicio') return inicio.ligar(vista.querySelector('#pagina-inicio'));
+  if (rota === 'canais') return canais.ligar(vista.querySelector('#pagina-canais'));
+  const l = LIGAR[rota];
+  if (!l) return;
+  const alvo = vista.querySelector(l[2]);
+  if (!prontos[l[0]] && alvo) alvo.innerHTML = '<p class="u-apoio ui-carregando">Carregando…</p>';
+  let m;
+  try { m = await modulo(l[0]); } catch (e) {
+    console.warn('Universo: o arquivo da página não carregou', rota, e);
+    if (alvo?.isConnected) alvo.innerHTML = '<p class="u-apoio">Não foi possível carregar esta página. Confira a conexão e recarregue.</p>';
+    return;
+  }
+  if (alvo?.isConnected) { alvo.innerHTML = ''; m[l[1]](alvo); } // se a pessoa já trocou de página, não desenha
 }
 
 // seções que abrem outra página; o endereço antigo de Ferramentas vai para o Início
@@ -243,6 +244,8 @@ function telaEntrada(msg = '') {
 async function entrar() {
   if (!senha.ler()) return telaEntrada();
   vista.innerHTML = '<p class="u-apoio">Carregando…</p>';
+  // a conferência da senha e os mapas (ferramentas.json, odisse.json) vêm juntos, em vez de um depois do outro
+  const mapas = carregar().then(() => true, () => false);
   let r;
   try { r = await api('/api/estado'); } catch (e) { r = { status: 0, error: e.message }; }
   if (r.status === 401) { senha.gravar(''); return telaEntrada('Senha incorreta.'); }
@@ -256,7 +259,7 @@ async function entrar() {
     const volta = sessionStorage.getItem('universo:volta');
     if (volta) { sessionStorage.removeItem('universo:volta'); if (volta.startsWith('/') && !volta.startsWith('//')) { location.replace(volta); return; } }
   } catch { /* segue no hub */ }
-  try { await carregar(); } catch { vista.innerHTML = '<p class="u-apoio">Não foi possível carregar o Universo.</p>'; return; }
+  if (!(await mapas)) { vista.innerHTML = '<p class="u-apoio">Não foi possível carregar o Universo.</p>'; return; }
   if (!casca) {
     // padrão novo: menu lateral por função, topo com "Ir para" e o conteúdo num painel
     casca = await montarCasca({ conteudo: vista, hub: true, mapa: MAPA, aoSair: sair });
