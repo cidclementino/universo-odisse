@@ -311,16 +311,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
       <button type="button" class="fx-ic" data-q="excluir" aria-label="Excluir">${icone('excluir', 15)}</button></div>`;
     let miolo;
     if (t === 'secao') {
-      miolo = `<input class="fx-q__secao" data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Título da seção" aria-label="Título da seção">
-        <input class="fx-q__ajuda" data-campo="ajuda" value="${esc(c.ajuda || '')}" placeholder="Texto de apoio (opcional)" aria-label="Texto de apoio">`;
+      miolo = `<textarea class="fx-q__secao fx-linha" data-campo="rotulo" rows="1" placeholder="Título da seção" aria-label="Título da seção">${esc(c.rotulo || '')}</textarea>
+        <textarea class="fx-q__ajuda fx-linha" data-campo="ajuda" rows="1" placeholder="Texto de apoio (opcional)" aria-label="Texto de apoio">${esc(c.ajuda || '')}</textarea>`;
     } else if (t === 'paragrafo') {
       miolo = `<textarea class="fx-q__para" data-campo="texto" rows="2" placeholder="Escreva o texto que aparece aqui" aria-label="Texto">${esc(c.texto || '')}</textarea>`;
     } else if (t === 'consentimento') {
       miolo = `<textarea class="fx-q__termo" data-campo="texto" rows="2" placeholder="O termo: para que os dados servem e por quanto tempo ficam guardados" aria-label="Termo">${esc(c.texto || '')}</textarea>
-        <div class="fx-q__aceite"><i></i><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
+        <div class="fx-q__aceite"><i></i><textarea class="fx-linha" data-campo="rotulo" rows="1" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${esc(c.rotulo || '')}</textarea>${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
     } else {
-      miolo = `<div class="fx-q__rot"><input data-campo="rotulo" value="${esc(c.rotulo || '')}" placeholder="Escreva a pergunta" aria-label="Pergunta">${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>
-        <input class="fx-q__ajuda" data-campo="ajuda" value="${esc(c.ajuda || '')}" placeholder="Explicação (opcional)" aria-label="Explicação">
+      miolo = `<div class="fx-q__rot"><textarea class="fx-linha" data-campo="rotulo" rows="1" placeholder="Escreva a pergunta" aria-label="Pergunta">${esc(c.rotulo || '')}</textarea>${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>
+        <textarea class="fx-q__ajuda fx-linha" data-campo="ajuda" rows="1" placeholder="Explicação (opcional)" aria-label="Explicação">${esc(c.ajuda || '')}</textarea>
         ${previa(c)}`;
     }
     return `<div class="fx-q is-${t}${sel ? ' is-sel' : ''}" data-k="${c._k}" tabindex="-1">
@@ -335,7 +335,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function folha() {
     const f = form();
     return `<div class="fx-folha" data-folha data-fundo="${textos.fundo === 'azul' ? 'azul' : 'claro'}">
-      <input class="fx-folha__titulo" data-texto="titulo" value="${esc(textos.titulo)}" placeholder="${esc(f.nome)}" aria-label="Título na página">
+      <textarea class="fx-folha__titulo fx-linha" data-texto="titulo" rows="1" placeholder="${esc(f.nome)}" aria-label="Título na página">${esc(textos.titulo)}</textarea>
       <textarea class="fx-folha__abertura" data-texto="descricao" rows="2" placeholder="Abertura: o que é, para quem, até quando" aria-label="Abertura">${esc(textos.descricao)}</textarea>
       <div class="fx-folha__perguntas" data-lista>
         ${campos.length ? inserir(0) + campos.map((c, i) => bloco(c, i) + inserir(i + 1)).join('') : '<p class="fx-vazio">Nenhuma pergunta ainda.</p>'}
@@ -463,7 +463,10 @@ export function criarFormularios({ esc, api, apiBinario }) {
     inp.focus();
     if (noFim) inp.setSelectionRange(inp.value.length, inp.value.length);
   }
-  function ajustarAltura(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
+  function ajustarAltura(ta) {
+    if (getComputedStyle(ta).fieldSizing === 'content') return; // o navegador já cresce sozinho
+    ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px';
+  }
 
   function selecionar(k, { focar = false } = {}) {
     if (selecionado === k) return;
@@ -1063,8 +1066,10 @@ export function criarFormularios({ esc, api, apiBinario }) {
         }
         return;
       }
+      // textos de uma linha (título, pergunta, explicação): quebram na tela, mas Enter não cria linha nova
+      if (ev.key === 'Enter' && ev.target.matches('.fx-folha__titulo')) { ev.preventDefault(); return pagina.querySelector('.fx-folha__abertura')?.focus(); }
       // Enter no rótulo vai para a explicação; na explicação, para a próxima pergunta
-      if (ev.key === 'Enter' && ev.target.matches('.fx-q input')) {
+      if (ev.key === 'Enter' && ev.target.matches('.fx-q input, .fx-q .fx-linha')) {
         ev.preventDefault();
         const campos_ = [...pagina.querySelectorAll('.fx-q input, .fx-q textarea')];
         campos_[campos_.indexOf(ev.target) + 1]?.focus();
@@ -1089,6 +1094,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
     pagina.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t.closest('[data-config]')) return;
+      // texto de uma linha: quebra de linha colada vira espaço
+      if (t.matches('.fx-linha') && /[\r\n]/.test(t.value)) {
+        const pos = t.selectionStart;
+        t.value = t.value.replace(/\s*[\r\n]+\s*/g, ' ');
+        t.setSelectionRange(Math.min(pos, t.value.length), Math.min(pos, t.value.length));
+      }
       if (t.matches('textarea')) ajustarAltura(t);
       if (t.dataset.texto) { textos[t.dataset.texto] = t.value; return mudou(); }
       if (t.dataset.op !== undefined) {
