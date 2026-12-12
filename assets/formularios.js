@@ -242,11 +242,18 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const det = [c.tipos_arquivo?.length ? c.tipos_arquivo.map((x) => x.toUpperCase()).join(', ') : 'qualquer formato', `até ${c.max_mb || 20} MB`, (c.max || 1) > 1 ? `até ${c.max} arquivos` : null].filter(Boolean).join(', ');
       return `<div class="fx-falso is-arquivo"><span>Escolher arquivo</span><small>${esc(det)}</small></div>`;
     }
-    if (t === 'escolha' || (t === 'marcar' && c.opcoes?.length)) {
-      const ops = c.opcoes?.length ? c.opcoes : ['Opção 1'];
-      return `<ul class="fx-ops">${ops.map((o) => `<li><i></i>${esc(o)}</li>`).join('')}</ul>`;
+    if (t === 'escolha' || t === 'marcar') {
+      // as opções se escrevem na própria folha: Enter cria a próxima, Backspace na vazia apaga, colar uma lista cria várias
+      const ops = c.opcoes || [];
+      if (t === 'marcar' && !ops.length) {
+        return `<ul class="fx-ops is-edicao"><li><i></i><span class="fx-op__sim">Sim</span></li>
+          <li class="fx-op__mais"><button type="button" data-q="op-mais">${icone('mais', 12, 2.2)}Transformar em lista de opções</button></li></ul>`;
+      }
+      return `<ul class="fx-ops is-edicao">${ops.map((o, i) => `<li><i></i>
+          <input data-op="${i}" value="${esc(o)}" placeholder="Opção ${i + 1}" aria-label="Opção ${i + 1}">
+          <button type="button" class="fx-op__tirar" data-q="op-tirar" data-op-i="${i}" aria-label="Tirar a opção ${i + 1}">${icone('fechar', 12, 2.2)}</button></li>`).join('')}
+        <li class="fx-op__mais"><button type="button" data-q="op-mais">${icone('mais', 12, 2.2)}Adicionar opção</button></li></ul>`;
     }
-    if (t === 'marcar') return '<ul class="fx-ops"><li><i></i>Sim</li></ul>';
     return '';
   }
 
@@ -331,7 +338,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const resposta = !SO_EXIBICAO.includes(t);
     const cond = campos.slice(0, i).filter((x) => (x.tipo === 'escolha' && x.opcoes?.length) || x.tipo === 'marcar' || x.tipo === 'consentimento');
     const alvo = c.se ? campos.find((x) => x.id === c.se.campo) : null;
-    const valoresAlvo = alvo ? (alvo.opcoes?.length ? alvo.opcoes : ['__marcado']) : [];
+    const opsAlvo = (alvo?.opcoes || []).map((o) => o.trim()).filter(Boolean);
+    const valoresAlvo = alvo ? (opsAlvo.length ? opsAlvo : ['__marcado']) : [];
     const valorSe = c.se ? (typeof c.se.valor === 'boolean' ? '__marcado' : Array.isArray(c.se.valor) ? c.se.valor[0] : c.se.valor) : '';
     const n = campos.slice(0, i + 1).filter((x) => !SO_EXIBICAO.includes(x.tipo)).length;
     const grupos = TIPOS_GRUPOS.map(([g, ts]) => `<optgroup label="${esc(g)}">${ts.map((x) => `<option value="${x}"${x === t ? ' selected' : ''}>${esc(NOME_TIPO[x])}</option>`).join('')}</optgroup>`).join('');
@@ -340,8 +348,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <button type="button" class="fx-ic" data-q="fechar-painel" aria-label="Fechar">${icone('fechar', 14, 2)}</button></div>
       ${linha('Tipo', `<select data-p="tipo">${grupos}</select>`)}
       ${resposta ? chaveLiga('data-p="obrig"', c.obrig, 'Obrigatória') : ''}
-      ${t === 'escolha' || t === 'marcar' ? linha('Opções', `<textarea data-p="opcoes" rows="${Math.max(3, (c.opcoes || []).length + 1)}" placeholder="Uma opção por linha">${esc((c.opcoes || []).join('\n'))}</textarea>`,
-        t === 'marcar' ? 'Uma por linha. Sem opções, vira uma caixa só (sim ou não).' : 'Uma por linha.') : ''}
+      ${t === 'escolha' || t === 'marcar' ? '<p class="fx-p__apoio">As opções se escrevem na folha. Enter cria a próxima; colar uma lista cria uma opção por linha.</p>' : ''}
       ${t === 'escolha' ? chaveLiga('data-p="multipla"', c.multipla, 'Aceita mais de uma') : ''}
       ${t === 'arquivo' ? `${linha('Formatos', `<input data-p="tipos_arquivo" value="${esc((c.tipos_arquivo || []).join(', '))}" placeholder="pdf, jpg, png">`, 'Vazio aceita qualquer formato.')}
         <div class="fx-p__duas">${linha('Até (MB)', `<input type="number" data-p="max_mb" min="1" max="50" value="${esc(c.max_mb ?? 20)}">`)}${linha('Arquivos', `<input type="number" data-p="max" min="1" max="10" value="${esc(c.max ?? 1)}">`)}</div>` : ''}
@@ -376,6 +383,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function redesenharPainel() {
     const p = pagina.querySelector('[data-painel]');
     if (p) p.outerHTML = painel();
+  }
+  function focarOpcao(c, j, noFim = false) {
+    const inp = pagina.querySelector(`.fx-q[data-k="${c._k}"] [data-op="${j}"]`);
+    if (!inp) return;
+    inp.focus();
+    if (noFim) inp.setSelectionRange(inp.value.length, inp.value.length);
   }
   function ajustarAltura(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
 
@@ -422,8 +435,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   function novaPergunta(tipo, pos) {
     const c = { id: `novo_${Date.now()}`, _novo: true, _k: chave(), tipo };
-    if (tipo === 'escolha') c.opcoes = ['Opção 1', 'Opção 2'];
-    if (tipo === 'marcar') c.opcoes = [];
+    if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'consentimento') { c.rotulo = 'Li e aceito a política de privacidade'; c.obrig = true; }
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
     campos.splice(pos, 0, c);
@@ -452,8 +464,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     c.tipo = tipo;
     if (SO_EXIBICAO.includes(tipo)) delete c.obrig;
     if (tipo === 'secao') delete c.se;
-    if (tipo === 'escolha') c.opcoes = ['Opção 1', 'Opção 2'];
-    if (tipo === 'marcar') c.opcoes = [];
+    if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
     // quem dependia desta pergunta perde a condição se ela deixou de ser uma escolha
     if (!['escolha', 'marcar', 'consentimento'].includes(tipo)) for (const x of campos) if (x.se?.campo === c.id) delete x.se;
@@ -477,9 +488,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
     }
   }
   // perguntas novas ainda sem nada escrito não vão para o servidor (ele recusaria a pergunta sem rótulo)
+  // as opções em branco ficam só na tela; escolha sem nenhuma opção escrita espera
   const prontas = () => campos.filter((c) => !c._novo || c.rotulo || c.texto || c.tipo === 'secao')
     .filter((c) => c.tipo === 'paragrafo' ? (c.texto || '').trim() : (c.rotulo || '').trim())
-    .map(({ _novo, _k, ...c }) => c);
+    .map(({ _novo, _k, ...c }) => (c.opcoes ? { ...c, opcoes: [...new Set(c.opcoes.map((o) => o.trim()).filter(Boolean))] } : c))
+    .filter((c) => c.tipo !== 'escolha' || c.opcoes.length);
 
   function mudou() {
     sujo = true;
@@ -853,6 +866,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
         const c = campoDe(q) || selecionada();
         if (!c) return;
         const i = campos.indexOf(c);
+        if (acaoQ === 'op-mais') { c.opcoes = [...(c.opcoes || []), '']; mudou(); redesenharBloco(c); return focarOpcao(c, c.opcoes.length - 1); }
+        if (acaoQ === 'op-tirar') {
+          const j = Number(q.dataset.opI);
+          c.opcoes.splice(j, 1);
+          mudou(); redesenharBloco(c); redesenharPainel();
+          return focarOpcao(c, Math.max(0, j - 1));
+        }
         if (acaoQ === 'subir') return mover(c, i - 1);
         if (acaoQ === 'descer') return mover(c, i + 1);
         if (acaoQ === 'duplicar') {
@@ -905,6 +925,24 @@ export function criarFormularios({ esc, api, apiBinario }) {
     pagina.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && ev.target.matches('[data-abre]')) fichaResposta(ev.target.dataset.abre);
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && F) { ev.preventDefault(); salvar(); }
+      // opções: Enter cria a próxima logo abaixo; Backspace numa vazia apaga e volta para a anterior
+      if (ev.target.dataset?.op !== undefined && (ev.key === 'Enter' || (ev.key === 'Backspace' && ev.target.value === ''))) {
+        const c = campoDe(ev.target);
+        const j = Number(ev.target.dataset.op);
+        if (!c) return;
+        ev.preventDefault();
+        if (ev.key === 'Enter') {
+          c.opcoes.splice(j + 1, 0, '');
+          mudou(); redesenharBloco(c); redesenharPainel();
+          return focarOpcao(c, j + 1);
+        }
+        if (c.opcoes.length > 1) {
+          c.opcoes.splice(j, 1);
+          mudou(); redesenharBloco(c); redesenharPainel();
+          return focarOpcao(c, Math.max(0, j - 1), true);
+        }
+        return;
+      }
       // Enter no rótulo vai para a explicação; na explicação, para a próxima pergunta
       if (ev.key === 'Enter' && ev.target.matches('.fx-q input')) {
         ev.preventDefault();
@@ -913,11 +951,32 @@ export function criarFormularios({ esc, api, apiBinario }) {
       }
     });
 
+    // colar uma lista numa opção cria uma opção por linha
+    pagina.addEventListener('paste', (ev) => {
+      const t = ev.target;
+      if (t.dataset?.op === undefined) return;
+      const linhas = (ev.clipboardData?.getData('text') || '').split(/\r?\n/).map((x) => x.replace(/^\s*[-•*·\d.)]+\s+/, '').trim()).filter(Boolean);
+      if (linhas.length < 2) return;
+      ev.preventDefault();
+      const c = campoDe(t);
+      const j = Number(t.dataset.op);
+      const antes = t.value.slice(0, t.selectionStart).trim();
+      c.opcoes.splice(j, 1, ...(antes ? [antes + ' ' + linhas[0], ...linhas.slice(1)] : linhas));
+      mudou(); redesenharBloco(c); redesenharPainel();
+      focarOpcao(c, j + linhas.length - 1, true);
+    });
+
     pagina.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t.closest('[data-config]')) return;
       if (t.matches('textarea')) ajustarAltura(t);
       if (t.dataset.texto) { textos[t.dataset.texto] = t.value; return mudou(); }
+      if (t.dataset.op !== undefined) {
+        const c = campoDe(t);
+        if (!c) return;
+        c.opcoes[Number(t.dataset.op)] = t.value;
+        return mudou();
+      }
       if (t.dataset.campo) {
         const c = campoDe(t);
         if (!c) return;
@@ -928,8 +987,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         const c = selecionada();
         if (!c) return;
         const k = t.dataset.p;
-        if (k === 'opcoes') c.opcoes = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
-        else if (k === 'tipos_arquivo') { const l = t.value.split(/[,\s]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean); if (l.length) c.tipos_arquivo = l; else delete c.tipos_arquivo; }
+        if (k === 'tipos_arquivo') { const l = t.value.split(/[,\s]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean); if (l.length) c.tipos_arquivo = l; else delete c.tipos_arquivo; }
         else if (t.value === '') delete c[k]; else c[k] = Number(t.value);
         mudou();
         redesenharBloco(c);
@@ -952,7 +1010,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (!sc.value) delete c.se;
         else {
           const alvo = campos.find((x) => x.id === sc.value);
-          const padrao = alvo?.opcoes?.length ? alvo.opcoes[0] : '__marcado';
+          const padrao = (alvo?.opcoes || []).map((o) => o.trim()).find(Boolean) || '__marcado';
           const val = t.dataset.se === 'valor' ? t.value : padrao;
           c.se = { campo: sc.value, valor: val === '__marcado' ? true : val };
         }
