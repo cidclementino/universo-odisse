@@ -311,12 +311,19 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (t === 'assinatura') return '<div class="fx-falso is-assinatura"><span></span></div><div class="fx-falso">Nome completo de quem assina</div>';
     if (t === 'tabela' || t === 'pessoas') {
       // as colunas se escrevem na própria folha; o tipo de cada uma fica no painel
+      // linhas prontas (só tabela): o nome de cada linha se escreve na primeira coluna; o resto quem responde preenche
       const cols = c.colunas || [];
-      return `<div class="fx-tab" style="--colunas:${Math.max(cols.length, 1)}">
-        <div class="fx-tab__cab">${cols.map((k, j) => `<input data-col="${j}" value="${esc(k.rotulo || '')}" placeholder="Coluna ${j + 1}" aria-label="Nome da coluna ${j + 1}">`).join('')}</div>
-        <div class="fx-tab__linha">${cols.map(() => '<span></span>').join('')}</div>
-        <div class="fx-tab__pe"><span class="fx-tab__nota">${t === 'pessoas' ? 'Adicionar pessoa' : 'Adicionar linha'}</span>
-          ${cols.length < 8 ? `<button type="button" data-q="col-mais">${icone('mais', 12, 2.2)}Coluna</button>` : ''}</div></div>`;
+      const prontas = t === 'tabela' ? (c.linhas || []) : [];
+      const podeMais = !prontas.length || c.acrescentar;
+      const vazias = (n) => Array.from({ length: n }, () => '<span></span>').join('');
+      return `<div class="fx-tab${prontas.length ? ' fx-tab--prontas' : ''}" style="--colunas:${Math.max(cols.length, 1)}">
+        <div class="fx-tab__cab">${cols.map((k, j) => `<input data-col="${j}" value="${esc(k.rotulo || '')}" placeholder="Coluna ${j + 1}" aria-label="Nome da coluna ${j + 1}">`).join('')}${prontas.length ? '<span></span>' : ''}</div>
+        ${prontas.length ? prontas.map((p, i) => `<div class="fx-tab__linha is-pronta"><input data-lin="${i}" value="${esc(p)}" placeholder="Linha ${i + 1}" aria-label="Nome da linha ${i + 1}">${vazias(Math.max(cols.length - 1, 0))}
+          <button type="button" class="fx-op__tirar" data-q="lin-tirar" data-lin-i="${i}" aria-label="Tirar a linha ${i + 1}">${icone('fechar', 12, 2.2)}</button></div>`).join('')
+          : `<div class="fx-tab__linha">${vazias(cols.length)}</div>`}
+        <div class="fx-tab__pe">${podeMais ? `<span class="fx-tab__nota">${t === 'pessoas' ? 'Adicionar pessoa' : 'Adicionar linha'}</span>` : '<span class="fx-tab__aviso">Só estas linhas</span>'}
+          <span class="fx-tab__acoes">${t === 'tabela' && prontas.length < 50 ? `<button type="button" data-q="lin-mais">${icone('mais', 12, 2.2)}Linha</button>` : ''}
+          ${cols.length < 8 ? `<button type="button" data-q="col-mais">${icone('mais', 12, 2.2)}Coluna</button>` : ''}</span></div></div>`;
     }
     if (t === 'texto_longo') return '<div class="fx-falso is-alto">Resposta longa</div>';
     if (t === 'tabela' || t === 'pessoas') return `<div class="fx-falso is-alto">${t === 'pessoas' ? 'Uma pessoa por linha' : 'Um item por linha'}</div>`;
@@ -455,8 +462,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
           <label class="fx-col__obrig" title="Obrigatória em cada linha"><input type="checkbox" data-colo="${j}"${k.obrig ? ' checked' : ''}>obrig.</label>
           <button type="button" class="fx-ic" data-q="col-tirar" data-col-i="${j}" aria-label="Tirar a coluna"${(c.colunas || []).length < 2 ? ' disabled' : ''}>${icone('fechar', 12, 2.2)}</button>
         </div>`).join('')}
-        <p class="fx-p__apoio">O nome das colunas se escreve na folha.</p>
-        ${linha('Até quantas linhas', `<input type="number" data-p="max" min="1" max="50" value="${esc(c.max ?? 20)}">`)}</div>` : ''}
+        <p class="fx-p__apoio">O nome das colunas se escreve na folha.</p></div>
+        <div class="fx-p__bloco"><h3 class="fx-p__sub">Linhas</h3>
+          ${t === 'tabela' && c.linhas?.length ? `<p class="fx-p__apoio">${c.linhas.length === 1 ? 'A linha da folha já vem' : `As ${c.linhas.length} linhas da folha já vêm`} com o nome na primeira coluna; quem responde preenche o resto.</p>
+            ${chaveLiga('data-p="acrescentar"', c.acrescentar, 'Quem responde pode adicionar linhas')}`
+            : `<p class="fx-p__apoio">Quem responde adiciona ${t === 'pessoas' ? 'as pessoas' : 'as linhas'}.${t === 'tabela' ? ' Para dar linhas prontas (ex.: os ambientes), use + Linha na folha.' : ''}</p>`}
+          ${!(t === 'tabela' && c.linhas?.length && !c.acrescentar) ? linha('Até quantas linhas', `<input type="number" data-p="max" min="1" max="50" value="${esc(c.max ?? 20)}">`) : ''}</div>` : ''}
       ${t === 'automatico' ? `${linha('De onde vem', `<select data-p="fonte">${FONTES.map(([v, r]) => `<option value="${v}"${c.fonte === v ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`,
         'Preenchido pelo estúdio: projeto e cliente vêm do link de cliente; a data é a do envio.')}` : ''}
       ${t === 'assinatura' ? '<p class="fx-p__apoio">A pessoa assina com o dedo ou o mouse e escreve o nome. O desenho fica guardado com a resposta.</p>' : ''}
@@ -720,19 +731,40 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   // ---------------------------------------------------------------- respostas
 
-  async function lerRespostas() {
-    const r = await api(v1(`formularios/${form().id}/respostas?limite=500`));
+  // as respostas vêm de 100 em 100 (o servidor devolve `proximo`); "Carregar mais" junta a página seguinte
+  const POR_PAGINA = 100;
+  const juntar = (antes, r) => ({ ...antes, ...r, itens: [...(antes?.itens || []), ...r.itens], campos: { ...(antes?.campos || {}), ...r.campos } });
+
+  async function lerRespostas(mais = false) {
+    const de = mais && R?.proximo ? R.proximo : 0;
+    const r = await api(v1(`formularios/${form().id}/respostas?limite=${POR_PAGINA}&de=${de}`));
     if (r.status !== 200) throw new Error(erroDe(r));
-    R = r;
+    R = de ? juntar(R, r) : r;
+  }
+
+  // a planilha e a ficha aberta pelo e-mail precisam de tudo (ou de uma resposta antiga): segue lendo até acabar
+  async function lerRespostasAte(achou = () => false) {
+    if (!R) await lerRespostas();
+    while (R.proximo && !achou()) await lerRespostas(true);
   }
 
   const camposDa = (resp) => R?.campos?.[resp.publicacao] || I?.campos?.[resp.publicacao] || campos;
 
-  async function lerIncompletas() {
-    const [r, a] = await Promise.all([api(v1(`formularios/${form().id}/respostas?estado=incompleta&limite=500`)), api(v1(`formularios/${form().id}/abandono?dias=30`))]);
+  async function lerIncompletas(mais = false) {
+    const de = mais && I?.proximo ? I.proximo : 0;
+    if (de) {
+      const r = await api(v1(`formularios/${form().id}/respostas?estado=incompleta&limite=${POR_PAGINA}&de=${de}`));
+      if (r.status !== 200) throw new Error(erroDe(r));
+      I = juntar(I, r);
+      return;
+    }
+    const [r, a] = await Promise.all([api(v1(`formularios/${form().id}/respostas?estado=incompleta&limite=${POR_PAGINA}`)), api(v1(`formularios/${form().id}/abandono?dias=30`))]);
     if (r.status !== 200) throw new Error(erroDe(r));
     I = { ...r, abandono: a.status === 200 ? a : null };
   }
+
+  const botaoMais = (dados, total) => dados.proximo != null
+    ? `<div class="fx-mais"><button type="button" class="u-botao" data-fx="mais-respostas">Carregar mais${total > dados.itens.length ? ` (${total - dados.itens.length})` : ''}</button></div>` : '';
 
   // onde as pessoas param: quantas chegaram a cada pergunta; a maior perda fica marcada
   function desenharAbandono(a) {
@@ -777,13 +809,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
         { html: esc(dataHora(r.atualizado_em)), fim: true },
       ],
     }));
+    const total = Math.max(F.incompletas || 0, I.itens.length);
     corpo.innerHTML = secao({
-      titulo: 'Respostas', n: I.itens.length, lado: seg,
+      titulo: 'Respostas', n: total, lado: seg,
       corpo: `${bandeja(desenharAbandono(I.abandono))}${bandeja(lista({
         colunas: 'minmax(0,1fr) minmax(0,1.3fr) 130px', colunasCelular: 'minmax(0,1fr) 110px',
         regua: [{ texto: 'Quem' }, { texto: 'Parou em' }, { texto: 'Última vez', fim: true }],
         linhas, vazio: 'Nenhuma resposta incompleta.',
-      }))}<p class="u-apoio fx-funil__nota">Conta como incompleta quem parou há mais de 30 minutos sem enviar. Não gera aviso por e-mail e sai em 30 dias, com o que foi digitado.</p>`,
+      }))}${botaoMais(I, total)}<p class="u-apoio fx-funil__nota">Conta como incompleta quem parou há mais de 30 minutos sem enviar. Não gera aviso por e-mail e sai em 30 dias, com o que foi digitado.</p>`,
     });
   }
 
@@ -812,14 +845,15 @@ export function criarFormularios({ esc, api, apiBinario }) {
         { html: esc(dataHora(r.enviada_em || r.atualizado_em)), fim: true },
       ],
     }));
+    const total = Math.max(nEnv, R.itens.length);
     corpo.innerHTML = secao({
-      titulo: 'Respostas', n: R.itens.length,
+      titulo: 'Respostas', n: total,
       lado: seg + (R.itens.length ? '<button type="button" class="ui-acao" data-fx="csv">Baixar planilha (CSV)</button>' : ''),
       corpo: bandeja(lista({
         colunas: 'minmax(0,1fr) 120px 110px 130px', colunasCelular: 'minmax(0,1fr) 110px',
         regua: [{ texto: cliente ? 'Cliente' : 'Quem respondeu' }, { texto: 'Estado' }, { texto: 'Origem', celular: false }, { texto: 'Enviada', fim: true }],
         linhas, vazio: form().publicado_numero ? 'Nenhuma resposta ainda.' : 'Publique o formulário para receber respostas.',
-      })),
+      })) + botaoMais(R, total),
     });
   }
 
@@ -835,6 +869,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   async function fichaResposta(id) {
     let r = R?.itens.find((x) => x.id === id) || I?.itens.find((x) => x.id === id);
+    if (!r && R?.proximo) { // aberta pelo e-mail, mais antiga que a primeira página
+      await lerRespostasAte(() => R.itens.some((x) => x.id === id)).catch(() => {});
+      r = R.itens.find((x) => x.id === id);
+      if (r && aba === 'respostas' && verResp === 'enviadas') desenharRespostas(pagina.querySelector('[data-corpo]'));
+    }
     if (!r) { toque('Resposta não encontrada (pode ter sido arquivada)'); return; }
     const cs = camposDa(r);
     const html = cs.map((c) => {
@@ -906,7 +945,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
     }
   }
 
-  function baixarCsv() {
+  async function baixarCsv() {
+    if (R.proximo) {
+      toque('Juntando todas as respostas…');
+      try { await lerRespostasAte(); } catch (e) { return toque('Não foi possível carregar todas: ' + e.message); }
+      if (aba === 'respostas' && verResp === 'enviadas') desenharRespostas(pagina.querySelector('[data-corpo]'));
+    }
     const todos = [];
     for (const n of Object.keys(R.campos).sort((a, b) => b - a)) for (const c of R.campos[n]) {
       if (!SO_EXIBICAO.includes(c.tipo) && !todos.some((x) => x.id === c.id)) todos.push(c);
@@ -1179,6 +1223,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (q === 'publicar') return publicar();
         if (q === 'previa') return abrirPrevia();
         if (q === 'csv') return baixarCsv();
+        if (q === 'mais-respostas') {
+          b.disabled = true; b.textContent = 'Carregando…';
+          const inc = verResp === 'incompletas';
+          try { await (inc ? lerIncompletas(true) : lerRespostas(true)); } catch (e) { b.disabled = false; b.textContent = 'Carregar mais'; return toque('Não foi possível carregar mais: ' + e.message); }
+          return desenharRespostas(pagina.querySelector('[data-corpo]'));
+        }
         if (q === 'novo-link') return gavetaLink();
         if (q === 'arquivar') return arquivar();
         if (q === 'restaurar') {
@@ -1219,6 +1269,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
           c.colunas = [...(c.colunas || []), { id: '', rotulo: '', tipo: 'texto', _nova: true }];
           mudou(); redesenharBloco(c); redesenharPainel();
           return pagina.querySelector(`.fx-q[data-k="${c._k}"] [data-col="${c.colunas.length - 1}"]`)?.focus();
+        }
+        if (acaoQ === 'lin-mais') {
+          c.linhas = [...(c.linhas || []), ''];
+          mudou(); redesenharBloco(c); redesenharPainel();
+          return pagina.querySelector(`.fx-q[data-k="${c._k}"] [data-lin="${c.linhas.length - 1}"]`)?.focus();
+        }
+        if (acaoQ === 'lin-tirar') {
+          c.linhas.splice(Number(q.dataset.linI), 1);
+          if (!c.linhas.length) { delete c.linhas; delete c.acrescentar; }
+          mudou(); redesenharBloco(c); redesenharPainel(); return;
         }
         if (acaoQ === 'col-tirar') {
           if ((c.colunas || []).length < 2) return;
@@ -1373,6 +1433,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (t.value.trim()) c.unidade = t.value.trim(); else delete c.unidade;
         mudou(); redesenharBloco(c); return;
       }
+      if (t.dataset.lin !== undefined) {
+        const c = campoDe(t);
+        if (!c?.linhas) return;
+        c.linhas[Number(t.dataset.lin)] = t.value;
+        return mudou();
+      }
       if (t.dataset.col !== undefined) {
         const c = campoDe(t);
         if (!c) return;
@@ -1381,7 +1447,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (k._nova || !k.id) { k.id = idColuna(c, t.value, k); }
         mudou(); redesenharPainelSe(c); return;
       }
-      if (t.dataset.p && !['tipo', 'obrig', 'multipla', 'formato', 'fonte', 'casas', 'unidade'].includes(t.dataset.p)) {
+      if (t.dataset.p && !['tipo', 'obrig', 'multipla', 'acrescentar', 'formato', 'fonte', 'casas', 'unidade'].includes(t.dataset.p)) {
         const c = selecionada();
         if (!c) return;
         const k = t.dataset.p;
@@ -1411,9 +1477,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
         else if (t.checked) k.obrig = true; else delete k.obrig;
         return mudou();
       }
-      if (t.dataset.p === 'obrig' || t.dataset.p === 'multipla') {
+      if (t.dataset.p === 'obrig' || t.dataset.p === 'multipla' || t.dataset.p === 'acrescentar') {
         if (t.checked) c[t.dataset.p] = true; else delete c[t.dataset.p];
-        mudou(); redesenharBloco(c); return;
+        mudou(); redesenharBloco(c); if (t.dataset.p === 'acrescentar') redesenharPainel(); return;
       }
       if (t.dataset.semodo && c.se) {
         if (t.dataset.semodo === 'e') c.se.todas = true; else delete c.se.todas;

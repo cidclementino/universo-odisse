@@ -217,6 +217,9 @@ repositório; rotas versionadas.
   mascara enquanto se digita e confere ao sair do campo; o servidor confere de novo. No rascunho do link de cliente, o
   que não passa fica guardado como foi digitado e só é conferido no envio.
 - **Tabela e pessoas**: colunas com tipo (os mesmos formatos), obrigatórias por linha; linhas em branco somem.
+  **Linhas prontas** (só tabela, `linhas` + `acrescentar`): o editor escreve o nome de cada linha na primeira coluna; a
+  pessoa preenche o resto e, com `acrescentar`, põe outras. O servidor acha a linha pronta pelo nome (o do retrato vale),
+  guarda na ordem do formulário e descarta a pronta em branco; pergunta obrigatória com coluna obrigatória exige todas.
   **Assinatura**: desenhada na página (PNG, traço escuro, até 1 MB, conferido pela assinatura do arquivo) + nome.
   **Dado do estúdio** (`automatico`): projeto e cliente do link, data do envio, preenchidos pelo servidor.
 - **Condições**: uma ou várias opções da pergunta-alvo; várias valem como “ou” (qualquer uma) ou, em caixas de marcar,
