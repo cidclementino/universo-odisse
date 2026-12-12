@@ -288,12 +288,15 @@ export function criarFormularios({ esc, api, apiBinario }) {
     return '';
   }
 
+  const valoresDe = (se) => (typeof se.valor === 'boolean' ? [] : Array.isArray(se.valor) ? se.valor : [se.valor]).map(String);
   function textoLogica(c) {
     if (!c.se) return '';
+    if (Array.isArray(c.se.valor) && !c.se.valor.length) return '<p class="fx-q__logica">Marque no painel quais respostas mostram esta pergunta. Até lá, aparece sempre.</p>';
     const alvo = campos.find((x) => x.id === c.se.campo);
     const ops = (alvo?.opcoes || []).map((o) => o.trim()).filter(Boolean);
-    const quebrada = !alvo || (typeof c.se.valor !== 'boolean' && ops.length && !ops.includes(String(c.se.valor)));
-    if (quebrada) return `<p class="fx-q__logica is-quebrada">${esc(alvo ? `Esta pergunta depende de “${c.se.valor}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
+    const sumiram = valoresDe(c.se).filter((v) => ops.length && !ops.includes(v));
+    const quebrada = !alvo || sumiram.length;
+    if (quebrada) return `<p class="fx-q__logica is-quebrada">${esc(alvo ? `Esta pergunta depende de “${sumiram.join('” e “')}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
     const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join('” ou “') : c.se.valor}”`;
     return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} for ${esc(v)}</p>`;
   }
@@ -373,8 +376,6 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const cond = campos.slice(0, i).filter((x) => (x.tipo === 'escolha' && x.opcoes?.length) || x.tipo === 'marcar' || x.tipo === 'consentimento');
     const alvo = c.se ? campos.find((x) => x.id === c.se.campo) : null;
     const opsAlvo = (alvo?.opcoes || []).map((o) => o.trim()).filter(Boolean);
-    const valoresAlvo = alvo ? (opsAlvo.length ? opsAlvo : ['__marcado']) : [];
-    const valorSe = c.se ? (typeof c.se.valor === 'boolean' ? '__marcado' : Array.isArray(c.se.valor) ? c.se.valor[0] : c.se.valor) : '';
     const n = campos.slice(0, i + 1).filter((x) => !SO_EXIBICAO.includes(x.tipo)).length;
     const grupos = TIPOS_GRUPOS.map(([g, ts]) => `<optgroup label="${esc(g)}">${ts.map((x) => `<option value="${x}"${x === t ? ' selected' : ''}>${esc(NOME_TIPO[x])}</option>`).join('')}</optgroup>`).join('');
     return `<aside class="fx-p" data-painel>
@@ -410,8 +411,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
       ${t === 'assinatura' ? '<p class="fx-p__apoio">A pessoa assina com o dedo ou o mouse e escreve o nome. O desenho fica guardado com a resposta.</p>' : ''}
       ${t !== 'secao' ? `<div class="fx-p__bloco"><h3 class="fx-p__sub">Quando aparece</h3>
         ${cond.length ? `${linha('', `<select data-se="campo"><option value="">Sempre</option>${cond.map((x) => `<option value="${esc(x.id)}"${c.se?.campo === x.id ? ' selected' : ''}>Quando “${esc(x.rotulo || x.id)}” for…</option>`).join('')}</select>`)}
-          ${alvo && c.se && typeof c.se.valor !== 'boolean' && !opsAlvo.includes(String(c.se.valor)) ? `<p class="fx-p__alerta">A opção “${esc(c.se.valor)}” não existe mais em “${esc(alvo.rotulo || alvo.id)}”. Escolha outra.</p>` : ''}
-          ${alvo ? linha('', `<select data-se="valor">${valoresAlvo.map((v) => `<option value="${esc(v)}"${v === valorSe ? ' selected' : ''}>${v === '__marcado' ? 'marcada' : esc(v)}</option>`).join('')}</select>`) : ''}`
+          ${alvo && c.se && valoresDe(c.se).some((v) => !opsAlvo.includes(v)) ? `<p class="fx-p__alerta">${esc(valoresDe(c.se).filter((v) => !opsAlvo.includes(v)).map((v) => `“${v}”`).join(' e '))} não existe mais em “${esc(alvo.rotulo || alvo.id)}”. Desmarque.</p>` : ''}
+          ${alvo && opsAlvo.length ? `<div class="fx-se-ops" role="group" aria-label="Opções que mostram esta pergunta">
+              ${[...opsAlvo, ...valoresDe(c.se).filter((v) => !opsAlvo.includes(v))].map((v) => `<label class="fx-se-op"><input type="checkbox" data-sev="${esc(v)}"${valoresDe(c.se).includes(v) ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('')}
+            </div><p class="fx-p__apoio">Marque mais de uma para “ou”: a pergunta aparece se qualquer uma for escolhida.</p>`
+            : alvo ? '<p class="fx-p__apoio">Aparece quando a caixa for marcada.</p>' : ''}`
           : '<p class="fx-p__apoio">Sempre. Para mostrar só depois de uma resposta, ponha antes uma pergunta de escolha.</p>'}</div>` : ''}
       <div class="fx-p__pe">
         <button type="button" class="fx-texto" data-q="duplicar">${icone('duplicar', 14)}Duplicar</button>
@@ -569,6 +573,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     .map(({ _novo, _k, ...c }) => (c.opcoes ? { ...c, opcoes: [...new Set(c.opcoes.map((o) => o.trim()).filter(Boolean))] } : c))
     .map((c) => (c.colunas ? { ...c, colunas: c.colunas.filter((k) => k.id && (k.rotulo || '').trim()).map(({ _nova, ...k }) => ({ ...k, rotulo: k.rotulo.trim() })) } : c))
     .filter((c) => !c.colunas || c.colunas.length)
+    .map((c) => (c.se && Array.isArray(c.se.valor) && !c.se.valor.length ? (({ se, ...x }) => x)(c) : c))
     .filter((c) => c.tipo !== 'escolha' || c.opcoes.length);
 
   function mudou() {
@@ -1094,7 +1099,10 @@ export function criarFormularios({ esc, api, apiBinario }) {
         c.opcoes[j] = t.value;
         // quem dependia desta opção acompanha o nome novo
         const agora = t.value.trim();
-        if (antes && agora) for (const x of campos) if (x.se?.campo === c.id && x.se.valor === antes) x.se.valor = agora;
+        if (antes && agora) for (const x of campos) {
+          if (x.se?.campo !== c.id || typeof x.se.valor === 'boolean') continue;
+          x.se.valor = Array.isArray(x.se.valor) ? x.se.valor.map((v) => (v === antes ? agora : v)) : x.se.valor === antes ? agora : x.se.valor;
+        }
         redesenharDependentes(c);
         return mudou();
       }
@@ -1151,6 +1159,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (t.dataset.p === 'obrig' || t.dataset.p === 'multipla') {
         if (t.checked) c[t.dataset.p] = true; else delete c[t.dataset.p];
         mudou(); redesenharBloco(c); return;
+      }
+      if (t.dataset.sev !== undefined && c.se) {
+        // várias opções = "ou"; nenhuma marcada = aparece sempre
+        const marcadas = [...pagina.querySelectorAll('[data-sev]:checked')].map((x) => x.dataset.sev);
+        // sem nenhuma marcada, a condição fica só na tela (a pergunta aparece sempre até marcar uma)
+        c.se = { campo: c.se.campo, valor: marcadas.length === 1 ? marcadas[0] : marcadas };
+        mudou(); redesenharBloco(c); redesenharPainel(); return;
       }
       if (t.dataset.se) {
         const sc = pagina.querySelector('[data-se="campo"]');
