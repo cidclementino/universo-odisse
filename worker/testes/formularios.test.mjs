@@ -394,4 +394,21 @@ ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casc
   const p3 = await chamar('GET', `formularios/${fl.id}/respostas?limite=2&de=4`);
   ok(p1.itens.length === 2 && p1.proximo === 2 && p3.itens.length === 1 && p3.proximo === null, 'respostas em páginas, com o próximo');
 }
+// ---- medição (0037): GA4 e conversão do Google Ads na página pública
+{
+  let fm = (await chamar('POST', 'formularios', { nome: 'Med', slug: 'med', campos: [{ id: 'nome', tipo: 'texto', rotulo: 'Nome' }] })).registro;
+  ok((await pedir('PATCH', `formularios/${fm.id}`, { versao: fm.versao, medicao_ga4: 'UA-123' })).status === 422, 'GA4 só aceita G-…');
+  ok((await pedir('PATCH', `formularios/${fm.id}`, { versao: fm.versao, medicao_ads: 'AW-123' })).status === 422, 'Ads pede o send_to com rótulo');
+  fm = (await chamar('PATCH', `formularios/${fm.id}`, { versao: fm.versao, medicao_ga4: ' g-7lphdftz5t ', medicao_ads: 'AW-18312358206/hmLlCNLg29IcEL7SgZxE' })).registro;
+  ok(fm.medicao_ga4 === 'G-7LPHDFTZ5T', 'GA4 limpo e em maiúsculas');
+  fm = (await chamar('POST', `formularios/${fm.id}/publicar`, { versao: fm.versao })).registro;
+  fm = (await chamar('PATCH', `formularios/${fm.id}`, { versao: fm.versao, aberto: 1 })).registro;
+  const pg = (await pub('formularios/publico/med', null, 'GET')).j;
+  ok(pg.formulario.medicao.ga4 === 'G-7LPHDFTZ5T' && pg.formulario.medicao.ads.startsWith('AW-18312358206/'), 'a página recebe a medição');
+  const pv = (await chamar('POST', `formularios/${fm.id}/previa`, {}));
+  const tk = pv.url.split('#')[1];
+  ok(!(await pub(`formularios/previa/${tk}`, null, 'GET')).j.formulario.medicao, 'a prévia não leva a medição');
+  fm = (await chamar('PATCH', `formularios/${fm.id}`, { versao: fm.versao, medicao_ga4: '', medicao_ads: null })).registro;
+  ok(!(await pub('formularios/publico/med', null, 'GET')).j.formulario.medicao, 'vazio: nada vai para a página');
+}
 console.log('todos os testes dos formulários passaram');

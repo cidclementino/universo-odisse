@@ -1103,6 +1103,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
           ${guardaId === 'outro' ? `<div class="fx-cfg__datas"><label><span>Meses</span><input type="number" min="1" max="120" data-cfg="guardar_meses" class="fx-cfg__num" value="${esc(guarda ?? '')}"></label></div>` : ''}`)}
       </div>
 
+      ${publico ? `<h2 class="fx-cfg__sec">Medição</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('Google Analytics (GA4)', 'Conta quem abre, até que pergunta chega e quem envia. O mesmo ID das landing pages.',
+          `<input data-cfg="medicao_ga4" value="${esc(f.medicao_ga4 || '')}" placeholder="G-7LPHDFTZ5T" maxlength="20" spellcheck="false" aria-label="ID do Google Analytics">`)}
+        ${linhaCfg('Conversão do Google Ads', 'Disparada a cada envio. No Google Ads: Metas › Conversões › a ação › Configuração da tag, o valor de send_to.',
+          `<input data-cfg="medicao_ads" value="${esc(f.medicao_ads || '')}" placeholder="AW-18312358206/rótulo" maxlength="80" spellcheck="false" aria-label="send_to da conversão do Google Ads">`)}
+      </div>` : ''}
+
       <h2 class="fx-cfg__sec">Identificação</h2>
       <div class="fx-cfg__caixa">
         ${linhaCfg('Nome interno', 'Só a equipe vê.', `<input data-cfg="nome" value="${esc(f.nome)}" maxlength="160" required>`)}
@@ -1152,6 +1160,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (t.dataset.cfg === 'limite_respostas' || t.dataset.cfg === 'guardar_meses') return salvarAjuste({ [t.dataset.cfg]: t.value ? Number(t.value) : null });
       if (t.dataset.cfg === 'nome') { if (!t.value.trim()) { t.value = form().nome; return; } return salvarAjuste({ nome: t.value.trim() }, { redesenhar: false }); }
       if (t.dataset.cfg === 'slug') return salvarAjuste({ slug: t.value.trim() });
+      if (t.dataset.cfg === 'medicao_ga4' || t.dataset.cfg === 'medicao_ads') return salvarAjuste({ [t.dataset.cfg]: t.value.trim() || null });
       if (t.dataset.cfg === 'nucleo') return salvarAjuste({ nucleo: t.value || null }, { redesenhar: false });
       if (t.dataset.cfgSn) return salvarAjuste({ [t.dataset.cfgSn]: t.checked ? 1 : 0 });
       if (t.matches('[data-cfg-limite]')) return salvarAjuste({ limite_respostas: t.checked ? (form().limite_respostas || 100) : null });

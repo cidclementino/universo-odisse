@@ -226,12 +226,27 @@ function validarEmails(s) {
   return lista.join(', ') || null;
 }
 
+// medição (0037): o ID do GA4 e o send_to da conversão do Google Ads; vazio = nada carrega na página
+export function validarMedicao(valores) {
+  if ('medicao_ga4' in valores) {
+    const v = String(valores.medicao_ga4 ?? '').trim().toUpperCase();
+    if (v && !/^G-[A-Z0-9]{4,15}$/.test(v)) throw new ErroApi(422, 'Google Analytics: use o ID da propriedade, como G-7LPHDFTZ5T');
+    valores.medicao_ga4 = v || null;
+  }
+  if ('medicao_ads' in valores) {
+    const v = String(valores.medicao_ads ?? '').trim();
+    if (v && !/^AW-\d{6,15}\/[A-Za-z0-9_-]{6,40}$/.test(v)) throw new ErroApi(422, 'Conversão do Google Ads: use o send_to da ação, como AW-18312358206/hmLlCNLg29IcEL7SgZxE');
+    valores.medicao_ads = v || null;
+  }
+}
+
 // regras da tabela formularios (registradas em api.js)
 export const regraFormularios = {
   async criar(env, ferramenta, valores) {
     valores.slug = validarSlug(valores.slug);
     if (valores.campos) valores.campos = validarCampos(valores.campos);
     if ('avisar_emails' in valores) valores.avisar_emails = validarEmails(valores.avisar_emails);
+    validarMedicao(valores);
     if (valores.aberto) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
     return [];
   },
@@ -248,6 +263,7 @@ export const regraFormularios = {
       mudancas.avisar_emails = validarEmails(mudancas.avisar_emails);
       if (mudancas.avisar_emails === atual.avisar_emails) delete mudancas.avisar_emails;
     }
+    validarMedicao(mudancas);
     if (mudancas.aberto === 1 && !atual.publicado_numero) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
     const abre = 'abre_em' in mudancas ? mudancas.abre_em : atual.abre_em;
     const fecha = 'fecha_em' in mudancas ? mudancas.fecha_em : atual.fecha_em;
@@ -622,6 +638,8 @@ const paraPagina = (f, pub) => ({
   fundo: pub.dados.fundo || 'claro',
   titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos,
   fecha_em: f.fecha_em,
+  // medição (0037): vale na hora, não espera publicar; só no público
+  ...(f.acesso === 'publico' && (f.medicao_ga4 || f.medicao_ads) ? { medicao: { ga4: f.medicao_ga4 || null, ads: f.medicao_ads || null } } : {}),
 });
 
 async function arquivosDaResposta(env, rspId) {
@@ -975,7 +993,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       const retrato = retratoDe(f);
       const auto = await automaticos(env, retrato.campos, null);
       for (const x of retrato.campos) if (x.tipo === 'automatico' && !auto[x.id] && EXEMPLOS_AUTOMATICOS[x.fonte]) auto[x.id] = EXEMPLOS_AUTOMATICOS[x.fonte];
-      return { formulario: paraPagina(f, { numero: 0, dados: retrato }), aberto: true, automaticos: auto,
+      return { formulario: { ...paraPagina(f, { numero: 0, dados: retrato }), medicao: undefined }, aberto: true, automaticos: auto,
         previa: { salvo_em: f.atualizado_em, expira_em, publicado: !!f.publicado_numero } };
     }
 
