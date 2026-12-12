@@ -9,6 +9,7 @@
 // página mostra, e cada resposta fica com o retrato que respondeu.
 
 import { exibir } from '../worker/dados/formatos.js';
+import { lerCopia, gravarCopia } from './memoria.js';
 import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone, acao } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://f.odisse.com.br';
@@ -81,6 +82,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const [a, b] = await Promise.all([api(v1('formularios?limite=200&arquivados=1')), api(v1('formularios/novidades'))]);
     if (a.status !== 200) throw new Error(erroDe(a));
     L = { todos: a.itens, itens: a.itens.filter((f) => !f.arquivado_em), novas: Object.fromEntries((b.itens || []).map((x) => [x.formulario_id, x.novas])) };
+    gravarCopia('formularios:lista', L);
   }
 
   function situacaoDe(f) {
@@ -206,9 +208,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   // ================================================================ formulário
 
+  // cópia local (memoria.js): a lista e o formulário aparecem na hora com a última leitura; a nova chega por baixo
   async function lerFormulario(id) {
     const r = await api(v1(`formularios/${id}/painel`));
     if (r.status !== 200) throw new Error(erroDe(r));
+    gravarCopia(`formularios:${id}`, r);
+    aplicarPainel(r);
+  }
+  function aplicarPainel(r) {
     F = r;
     if (!sujo) {
       campos = JSON.parse(F.formulario.campos || '[]').map((c) => ({ ...c, _k: chave() }));
@@ -1398,15 +1405,23 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return;
       }
       if (sub) {
-        if (!mesmo) { F = null; R = null; I = null; verResp = 'enviadas'; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = ''; }
+        if (!mesmo) {
+          F = null; R = null; I = null; verResp = 'enviadas'; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = '';
+          const copia = lerCopia(`formularios:${sub}`);
+          if (copia?.formulario) aplicarPainel(copia);
+        }
         desenharForm();
-        try { await lerFormulario(sub); } catch (e) { F = null; desenharForm(e.message); return; }
-        desenharForm();
+        const antes = F && JSON.stringify(F);
+        try { await lerFormulario(sub); } catch (e) { if (!F) desenharForm(e.message); else toque('Sem conexão: mostrando a última cópia'); return; }
+        // só redesenha se mudou e se a pessoa ainda não começou a mexer (para não perder o foco no meio da escrita)
+        if (!antes || (JSON.stringify(F) !== antes && !sujo)) desenharForm(); else atualizarTopo();
         return;
       }
       F = null; sujo = false;
+      L ||= lerCopia('formularios:lista');
       desenharLista();
-      try { await lerLista(); desenharLista(); } catch (e) { desenharLista(e.message); }
+      const antesL = L && JSON.stringify(L);
+      try { await lerLista(); if (JSON.stringify(L) !== antesL) desenharLista(); } catch (e) { if (!L) desenharLista(e.message); }
     },
   };
 }
