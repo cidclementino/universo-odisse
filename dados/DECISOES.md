@@ -237,6 +237,10 @@ repositório; rotas versionadas.
   chegaram a cada pergunta do retrato atual). Sai 30 dias depois da última mudança, arquivada e com os dados apagados
   (desligado: o rascunho público sai em 48 h, como antes). No link do cliente o rascunho já salvava; a chave só mostra.
   O aviso a quem responde fica na política de privacidade do odisse.com.br (texto no painel do portfolio).
+- **Medição** (0037, `medicao_ga4`, `medicao_ads`, Configurações › Medição, só público): a página carrega o gtag e manda
+  os eventos que o Fillout mandava (`formulario_iniciado`, `formulario_etapa` com `step_id` = a pergunta, `formulario_enviado`)
+  e a conversão do Google Ads no envio (`transaction_id` = a resposta). Vale na hora; a prévia não mede. As landing pages
+  usam o linker com f.odisse.com.br para o gclid chegar.
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
 ## Como mudar a estrutura

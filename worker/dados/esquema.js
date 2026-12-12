@@ -999,6 +999,8 @@ export const TABELAS = {
       confirmar_campo: T('texto', { max: 40, rotulo: 'Confirmação para o e-mail do campo' }),
       guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
       registrar_incompletas: T('sn', { rotulo: 'Registrar respostas incompletas' }), // 0036
+      medicao_ga4: T('texto', { max: 20, rotulo: 'Google Analytics (GA4)' }), // 0037
+      medicao_ads: T('texto', { max: 80, rotulo: 'Conversão do Google Ads' }), // 0037
     },
     imutaveis: ['acesso'],
     padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0 },
