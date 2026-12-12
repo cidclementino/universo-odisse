@@ -284,3 +284,6 @@
 .fx-funil__n { text-align: right; font-variant-numeric: tabular-nums; }
 .fx-funil__n.is-perda { color: var(--ui-perigo, #A3402B); font-weight: 600; }
 .fx-funil__nota { margin: 10px 0 0; font-size: 12.5px; opacity: .75; }
+
+/* lista: respostas novas e duplicar no fim da linha */
+.fx-lista-fim { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }

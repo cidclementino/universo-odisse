@@ -109,23 +109,63 @@ export function criarFormularios({ esc, api, apiBinario }) {
           { html: nome(f.nome, { contexto: f.acesso === 'publico' ? `f.odisse.com.br/${f.slug}` : 'link privado por cliente' }) },
           { html: etiqueta(f.acesso === 'publico' ? 'Público' : 'Cliente'), celular: false },
           { html: quando(sit, tom) },
-          { html: n ? quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao') : '', fim: true },
+          { html: `<span class="fx-lista-fim">${n ? quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao') : ''}${f.arquivado_em ? ''
+            : `<button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
         ],
       };
     });
     pagina.innerHTML = cabecalho('Formulários', 'Candidaturas, contato e o que o cliente responde sobre o projeto', lado)
       + numeros([
+        { rotulo: 'Formulários', valor: L.itens.length, apoio: `${L.itens.filter((f) => f.acesso === 'cliente').length} de cliente` },
         { rotulo: 'No ar', valor: noAr, apoio: 'públicos recebendo respostas' },
         { rotulo: 'Respostas novas', valor: novas, apoio: novas ? 'ainda não lidas' : 'nada por ler', tom: novas ? 'problema' : '' },
-        { rotulo: 'Formulários', valor: L.itens.length, apoio: `${L.itens.filter((f) => f.acesso === 'cliente').length} de cliente` },
       ], { estatico: true })
       + secao({ titulo: verArquivados ? 'Arquivados' : 'Formulários', n: mostrar.length,
         lado: arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '',
         corpo: bandeja(lista({
-        colunas: 'minmax(0,1fr) 90px 110px 90px', colunasCelular: 'minmax(0,1fr) 100px 80px',
+        colunas: 'minmax(0,1fr) 90px 110px 130px', colunasCelular: 'minmax(0,1fr) 100px 110px',
         regua: [{ texto: 'Formulário' }, { texto: 'Acesso', celular: false }, { texto: 'Situação' }, { texto: '', fim: true }],
         linhas, vazio: verArquivados ? 'Nenhum formulário arquivado.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
       })) });
+  }
+
+  // duplicar: pede só o nome novo; o endereço sai do nome. Copia perguntas, textos e configurações; nasce sem publicar.
+  async function gavetaDuplicar(id) {
+    const r0 = await api(v1(`formularios/${id}/painel`));
+    if (r0.status !== 200) return toque(`Não foi possível abrir: ${erroDe(r0)}`);
+    const o = r0.formulario;
+    const g = gaveta.abrir({
+      titulo: 'Duplicar formulário',
+      texto: `Uma cópia de “${o.nome}”, com as mesmas perguntas, textos e configurações. Nasce sem publicar.`,
+      corpo: `<form class="fx-form fx-campos" data-dup>
+        <label class="fx-p__linha"><span class="fx-p__rot">Nome do novo formulário</span><input name="nome" required maxlength="160" value="${esc(o.nome + ' (cópia)')}">
+          ${o.acesso === 'publico' ? '<small>f.odisse.com.br/<b data-ver></b>/</small>' : ''}</label>
+        <p class="fx-erro" data-erro hidden></p>
+      </form>`,
+      acoes: '<button type="button" class="ui-acao" data-fechar-gaveta>Cancelar</button><button type="button" class="ui-acao is-principal" data-duplicar>Duplicar</button>',
+    });
+    const fm = g.querySelector('form');
+    const ver = () => { const v = g.querySelector('[data-ver]'); if (v) v.textContent = slugDe(fm.nome.value) || '…'; };
+    fm.nome.addEventListener('input', ver);
+    ver();
+    fm.nome.focus();
+    fm.nome.select();
+    const duplicar = async () => {
+      const nomeNovo = fm.nome.value.trim();
+      if (!nomeNovo) return fm.nome.focus();
+      const corpo = { nome: nomeNovo, slug: slugDe(nomeNovo), acesso: o.acesso, nucleo: o.nucleo || null, fundo: o.fundo || 'claro',
+        titulo: o.titulo || null, descricao: o.descricao || null, texto_final: o.texto_final || null,
+        campos: JSON.parse(o.campos || '[]'), confirmar_campo: o.confirmar_campo || null,
+        avisar_emails: o.avisar_emails || null, avisar_quando: o.avisar_quando || 'cada', guardar_meses: o.guardar_meses ?? null,
+        registrar_incompletas: o.registrar_incompletas ? 1 : 0 };
+      const r = await api(v1('formularios'), { method: 'POST', body: JSON.stringify(corpo) });
+      if (r.status !== 201) { const e = g.querySelector('[data-erro]'); e.textContent = r.status === 409 ? 'Já existe um formulário com este endereço. Mude o nome.' : erroDe(r); e.hidden = false; return; }
+      gaveta.fechar(true);
+      toque('Formulário duplicado');
+      location.hash = `#/formularios/${r.registro.id}`;
+    };
+    g.querySelector('[data-duplicar]').addEventListener('click', duplicar);
+    fm.addEventListener('submit', (ev) => { ev.preventDefault(); duplicar(); });
   }
 
   function gavetaNovo() {
@@ -1026,6 +1066,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (b) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
+        if (q === 'duplicar' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return gavetaDuplicar(b.dataset.id); }
         if (q === 'publicar') return publicar();
         if (q === 'previa') return abrirPrevia();
         if (q === 'csv') return baixarCsv();
