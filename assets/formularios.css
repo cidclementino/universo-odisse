@@ -122,6 +122,23 @@
 .fx-folha__final textarea { font-size: 15px; overflow: hidden; }
 .fx-folha button:focus-visible { outline: 2px solid var(--fx-tinta); outline-offset: 2px; }
 
+/* prévias dos tipos novos */
+.fx-falso.is-unidade { display: flex; justify-content: space-between; }
+.fx-falso.is-auto { font-style: normal; opacity: 1; color: var(--fx-tinta); border-bottom-style: dotted; }
+.fx-falso.is-assinatura { height: 96px; border: 1px solid var(--fx-linha); border-radius: 4px; position: relative; padding: 0; }
+.fx-falso.is-assinatura span { position: absolute; left: 6%; right: 6%; bottom: 26%; border-top: 1px solid var(--fx-linha); }
+.fx-q__logica.is-quebrada { color: #A3402B; font-weight: 700; }
+.fx-folha[data-fundo="azul"] .fx-q__logica.is-quebrada { color: #F5B8A6; }
+
+/* tabela e pessoas: o nome das colunas se escreve no cabeçalho */
+.fx-tab__cab, .fx-tab__linha { display: grid; grid-template-columns: repeat(var(--colunas), minmax(0, 1fr)); gap: 0 14px; }
+.fx-folha .fx-tab__cab input { font-size: 13px; color: var(--fx-suave); padding: 2px 4px; margin-left: -4px; }
+.fx-tab__linha span { border-bottom: 1px solid var(--fx-linha); height: 30px; }
+.fx-tab__pe { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.fx-tab__nota { font: 700 11.5px 'Public Sans', sans-serif; text-transform: uppercase; letter-spacing: .05em; border: 1px solid var(--fx-linha); border-radius: 999px; padding: 6px 14px; opacity: .7; }
+.fx-tab__pe button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--fx-suave); font: 400 13.5px 'Public Sans', sans-serif; cursor: pointer; padding: 4px 0; }
+.fx-tab__pe button:hover { color: var(--fx-tinta); text-decoration: underline; text-underline-offset: 3px; }
+
 /* fundo: Claro ou Azul, no painel */
 .fx-fundos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .fx-fundo { height: 34px; border-radius: var(--ui-raio-p); border: 1px solid var(--ui-linha-forte); font: 600 12.5px var(--ui-fonte); cursor: pointer; }
@@ -161,6 +178,25 @@
 .fx-texto:hover { background: var(--ui-bandeja); color: var(--ui-texto); }
 .fx-texto.is-perigo:hover { color: var(--ui-perigo); }
 
+/* colunas da tabela, no painel */
+.fx-col { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto 28px; gap: 6px; align-items: center; font-size: 12.5px; }
+.fx-col__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-texto); }
+.fx-p .fx-col select { min-height: 30px; padding: 4px 6px; font-size: 12px; }
+.fx-col__obrig { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-texto-2); font-size: 11.5px; }
+.fx-p__alerta { margin: 0; font-size: 12.5px; color: var(--ui-perigo); font-weight: 500; }
+.fx-lista-erros { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--ui-texto); }
+.fx-lista-erros li + li { margin-top: 6px; }
+
+/* formulários do editor fora do painel (gavetas, configurações): o mesmo desenho dos campos do painel */
+.fx-campos { display: flex; flex-direction: column; gap: 14px; }
+.fx-campos select, .fx-campos input:not([type="checkbox"]), .fx-campos textarea { font: 13px var(--ui-fonte); color: var(--ui-texto); background: #fff;
+  border: 1px solid var(--ui-linha-forte); border-radius: var(--ui-raio-p); padding: 7px 9px; width: 100%; box-sizing: border-box; min-height: 34px; }
+.fx-campos textarea { resize: vertical; line-height: 1.45; }
+.fx-campos select:focus, .fx-campos input:focus, .fx-campos textarea:focus { outline: none; border-color: var(--ui-foco); box-shadow: 0 0 0 3px rgba(60, 130, 220, .15); }
+.fx-campos input.fx-medio { width: 120px; }
+.fx-campos small { font-size: 11.5px; color: var(--ui-texto-3); line-height: 1.4; }
+.fx-campos .fx-p__linha { gap: 5px; }
+
 /* chave liga/desliga */
 .fx-chave { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; position: relative; }
 .fx-chave input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -187,13 +223,13 @@
 .fx-erro { color: var(--ui-perigo); font-size: 13px; margin: 8px 0 0; }
 .fx-botoes { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .fx-config { display: flex; flex-direction: column; gap: 14px; max-width: 640px; }
-.fx-bloco { background: var(--ui-painel); border: 1px solid var(--ui-linha); border-radius: var(--ui-raio); padding: 16px 18px 4px; }
-.fx-h { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.fx-bloco { background: var(--ui-painel); border: 1px solid var(--ui-linha); border-radius: var(--ui-raio); padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.fx-h { font-size: 14px; font-weight: 600; margin: 0; }
 .fx-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fx-linha { display: flex; align-items: center; gap: 8px; }
 .fx-medio { width: 96px; }
 .fx-opcao { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 13.5px; }
-.fx-acoes-config { display: flex; gap: 10px; justify-content: space-between; }
+.fx-acoes-config { display: flex; gap: 10px; justify-content: space-between; align-items: center; }
 .fx-largo { width: 100%; }
 .fx-form { display: block; }
 .fx-ficha-secao { font-size: 13px; font-weight: 600; color: var(--ui-texto); margin: 18px 0 6px; }
@@ -201,6 +237,12 @@
 .fx-arq:hover { border-color: var(--ui-ardosia); }
 .fx-pedido { margin-top: 16px; border-top: 1px solid var(--ui-linha); padding-top: 10px; font-size: 13px; }
 .fx-pedido p { margin: 4px 0 0; white-space: pre-wrap; }
+.fx-ficha-tabela { margin: 10px 0; font-size: 13px; }
+.fx-ficha-tabela > span { display: block; color: var(--ui-texto-2); margin-bottom: 6px; }
+.fx-ficha-tabela table { width: 100%; border-collapse: collapse; }
+.fx-ficha-tabela th { text-align: left; font-weight: 600; color: var(--ui-texto-2); border-bottom: 1px solid var(--ui-linha-forte); padding: 4px 8px 4px 0; }
+.fx-ficha-tabela td { border-bottom: 1px solid var(--ui-linha); padding: 5px 8px 5px 0; }
+.fx-assinatura img { display: block; max-width: 240px; height: auto; margin-bottom: 4px; background: #FBF8F1; border-radius: 4px; }
 .fx-url { display: flex; gap: 8px; }
 .fx-url input { flex: 1; font: 13px var(--ui-fonte); border: 1px solid var(--ui-linha-forte); border-radius: var(--ui-raio-p); padding: 7px 9px; }
 

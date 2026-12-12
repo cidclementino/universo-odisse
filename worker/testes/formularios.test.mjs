@@ -2,7 +2,7 @@
 // Rodar: node --no-warnings worker/testes/formularios.test.mjs
 import { criarD1 } from './d1.mjs';
 import { api } from '../dados/api.js';
-import { rotina, novidades, htmlCasca } from '../dados/formularios.js';
+import { rotina, novidades, htmlCasca, htmlRedirecionar } from '../dados/formularios.js';
 
 const DIR = decodeURIComponent(new URL('../../dados/migracoes', import.meta.url).pathname);
 const r2 = new Map();
@@ -138,7 +138,8 @@ ok(r3.status === 201 && r3.j.avisos.falhas.length === 2, 'e-mail fora do ar: res
 correioFalha = false;
 const antes = correio.length;
 const rot0 = await rotina(env, new Date(Date.now() + 11 * 60e3));
-ok(rot0.resumos === 1 && correio.length === antes + 1 && /Caio/.test(correio.at(-1).texto), 'rotina reenvia o aviso que não saiu');
+ok(rot0.resumos === 1 && rot0.confirmacoes === 1 && correio.length === antes + 2 && correio.slice(antes).some((m) => m.tipo === 'equipe' && /Caio/.test(m.texto))
+  && correio.slice(antes).some((m) => m.tipo === 'externo' && m.para[0] === 'caio@x.com'), 'rotina reenvia o aviso e a confirmação que não saíram');
 
 // resumo diário
 f = (await chamar('PATCH', `formularios/${f.id}`, { versao: f.versao, avisar_quando: 'diario' })).registro;
@@ -208,6 +209,85 @@ ok((await pub('formularios/link/naoexiste12345678901234', null, 'GET')).status =
 const lk3 = await chamar('POST', `formularios/${fc.id}/links`, { expira_em: new Date(Date.now() - 1000).toISOString() });
 ok((await pub(`formularios/link/${lk3.url.split('/r/#')[1]}`, null, 'GET')).status === 410, 'link vencido: 410');
 ok((await pedir('POST', 'respostas', {})).status === 405, 'respostas só nascem pela página');
+
+
+// ---- formatos, tabelas, assinatura e automáticos (0035)
+{
+  let ft = (await chamar('POST', 'formularios', { nome: 'Cadastro', slug: 'cadastro', avisar_emails: 'cid@odisse.com.br', confirmar_campo: 'email', campos: [
+    { id: 'nome', tipo: 'texto', rotulo: 'Nome', formato: 'nome', obrig: true },
+    { id: 'email', tipo: 'email', rotulo: 'E-mail', obrig: true },
+    { id: 'cpf', tipo: 'cpf', rotulo: 'CPF' },
+    { id: 'cnpj', tipo: 'cnpj', rotulo: 'CNPJ' },
+    { id: 'cep', tipo: 'cep', rotulo: 'CEP' },
+    { id: 'tel', tipo: 'telefone', rotulo: 'WhatsApp' },
+    { id: 'area', tipo: 'numero', rotulo: 'Área', casas: 1, unidade: 'm²', min: 10 },
+    { id: 'verba', tipo: 'moeda', rotulo: 'Verba' },
+    { id: 'quando', tipo: 'data', rotulo: 'Quando' },
+    { id: 'moradores', tipo: 'pessoas', rotulo: 'Quem mora' },
+    { id: 'ambientes', tipo: 'tabela', rotulo: 'Ambientes', colunas: [{ id: 'amb', rotulo: 'Ambiente', tipo: 'texto', obrig: true }, { id: 'm2', rotulo: 'Área', tipo: 'numero' }], max: 3 },
+    { id: 'ass', tipo: 'assinatura', rotulo: 'Assinatura' },
+    { id: 'hoje', tipo: 'automatico', rotulo: 'Data', fonte: 'data' },
+  ] })).registro;
+  ok(JSON.parse(ft.campos).find((c) => c.id === 'moradores').colunas.map((c) => c.id).join() === 'nome,relacao,telefone', 'pessoas nasce com nome, relação e telefone');
+  ok((await pedir('PATCH', `formularios/${ft.id}`, { versao: ft.versao, campos: [{ id: 'x', tipo: 'automatico', rotulo: 'X', fonte: 'lua' }] })).status === 422, 'automático só de fontes conhecidas');
+  ft = (await chamar('POST', `formularios/${ft.id}/publicar`, { versao: ft.versao })).registro;
+  ft = (await chamar('PATCH', `formularios/${ft.id}`, { versao: ft.versao, aberto: 1 })).registro;
+  const ruim = await pub('formularios/publico/cadastro/respostas', { dados: { nome: 'x', email: 'a@b.co', cpf: '111.111.111-11', cnpj: '11.222.333/0001-80', tel: '9999', area: '5', quando: '31/02/2027' } });
+  const er = ruim.j.erros.join(' | ');
+  ok(/CPF: CPF inválido/.test(er) && /CNPJ: CNPJ inválido/.test(er) && /WhatsApp: telefone/.test(er) && /Área: no mínimo 10/.test(er) && /Quando: data inexistente/.test(er), 'CPF, CNPJ, telefone, mínimo e data conferidos');
+  const rs = (await pub('formularios/publico/cadastro/respostas', { enviar: false })).j;
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
+  ok((await pub(`formularios/publico/cadastro/respostas/${rs.id}/arquivos/ass?chave=${rs.chave}`, null, 'PUT', { binario: new TextEncoder().encode('não sou png'), tipo: 'image/png' })).status === 415, 'assinatura só aceita PNG de verdade');
+  const asa = (await pub(`formularios/publico/cadastro/respostas/${rs.id}/arquivos/ass?chave=${rs.chave}`, null, 'PUT', { binario: png, tipo: 'image/png' })).j.arquivo;
+  ok((await pub(`formularios/publico/cadastro/respostas/${rs.id}/enviar`, { chave: rs.chave, dados: { nome: 'a', email: 'a@b.co', ass: { nome: '', arquivo: asa.id } } })).j.erro.includes('nome de quem assina'), 'assinatura pede o nome também');
+  const linhaRuim = await pub(`formularios/publico/cadastro/respostas/${rs.id}/enviar`, { chave: rs.chave, dados: { nome: 'a', email: 'a@b.co', ambientes: [{ m2: '12' }] } });
+  ok(/Ambientes: linha 1: falta Ambiente/.test(linhaRuim.j.erro), 'coluna obrigatória conferida linha a linha');
+  const okr = await pub(`formularios/publico/cadastro/respostas/${rs.id}/enviar`, { chave: rs.chave, dados: {
+    nome: 'MARIA DE FÁTIMA  silva', email: 'Maria@X.com', cpf: '52998224725', cnpj: '12abc34501de35', cep: '58000000', tel: '83 99999 0000',
+    area: '120,57', verba: 'R$ 150.000,00', quando: '05/03/2027',
+    moradores: [{ nome: 'joão  pedro', relacao: 'filho', telefone: '' }, { nome: '', relacao: '', telefone: '' }],
+    ambientes: [{ amb: 'Sala', m2: '32,5' }, { amb: '', m2: '' }], ass: { nome: 'maria de fátima silva', arquivo: asa.id }, hoje: 'forjado' } });
+  ok(okr.status === 200, 'envio com tudo normalizado');
+  const d = (await chamar('GET', `formularios/${ft.id}/respostas`)).itens[0].dados;
+  ok(d.nome === 'Maria de Fátima Silva' && d.email === 'maria@x.com' && d.cpf === '529.982.247-25' && d.cnpj === '12.ABC.345/01DE-35' && d.cep === '58000-000'
+    && d.tel === '+5583999990000' && d.area === 120.6 && d.verba === 150000 && d.quando === '2027-03-05', 'nome, e-mail, documentos, telefone, número, moeda e data normalizados');
+  ok(d.moradores.length === 1 && d.moradores[0].nome === 'João Pedro' && d.ambientes.length === 1 && d.ambientes[0].m2 === 32.5, 'linhas em branco somem; células normalizadas');
+  ok(d.ass.nome === 'Maria de Fátima Silva' && d.ass.arquivo === asa.id, 'assinatura guarda o nome e o desenho');
+  ok(/^\d{2}\/\d{2}\/\d{4}$/.test(d.hoje), 'automático vem do servidor, não do navegador');
+  const aviso = correio.findLast((m) => m.tipo === 'equipe');
+  ok(aviso.texto.includes('WhatsApp: (83) 99999-0000') && aviso.texto.includes('Área: 120,6 m²') && aviso.texto.includes('· João Pedro · filho'), 'e-mail mostra os valores formatados');
+
+  // confirmação que falhou: pendente, reenviada pela rotina
+  correioFalha = true;
+  await pub('formularios/publico/cadastro/respostas', { dados: { nome: 'Rui', email: 'rui@x.com' } });
+  correioFalha = false;
+  const n0 = correio.length;
+  const rt = await rotina(env, new Date(Date.now() + 11 * 60e3));
+  ok(rt.confirmacoes === 1 && correio.slice(n0).some((m) => m.tipo === 'externo' && m.para[0] === 'rui@x.com'), 'confirmação que não saiu é reenviada pela rotina');
+
+  // condição apontando para opção apagada: não publica
+  let fq = (await chamar('POST', 'formularios', { nome: 'Cond', slug: 'cond', campos: [
+    { id: 'a', tipo: 'escolha', rotulo: 'A', opcoes: ['Sim', 'Outra'] }, { id: 'b', tipo: 'texto', rotulo: 'B', se: { campo: 'a', valor: 'Outra' } }] })).registro;
+  fq = (await chamar('PATCH', `formularios/${fq.id}`, { versao: fq.versao, campos: [
+    { id: 'a', tipo: 'escolha', rotulo: 'A', opcoes: ['Sim', 'Outro'] }, { id: 'b', tipo: 'texto', rotulo: 'B', se: { campo: 'a', valor: 'Outra' } }] })).registro;
+  const cp = await pedir('POST', `formularios/${fq.id}/publicar`, { versao: fq.versao });
+  ok(cp.status === 422 && /“B” só aparece quando “A” for “Outra”/.test(cp.j.erro), 'condição sem a opção impede publicar, com o porquê');
+
+  // automático do link de cliente: projeto e cliente
+  let fa = (await chamar('POST', 'formularios', { nome: 'Vistoria', slug: 'vistoria', acesso: 'cliente', campos: [
+    { id: 'proj', tipo: 'automatico', rotulo: 'Projeto', fonte: 'projeto' }, { id: 'cli', tipo: 'automatico', rotulo: 'Cliente', fonte: 'cliente' },
+    { id: 'ok', tipo: 'marcar', rotulo: 'Tudo certo' }] })).registro;
+  fa = (await chamar('POST', `formularios/${fa.id}/publicar`, { versao: fa.versao })).registro;
+  const pj = (await chamar('POST', 'projetos', { nome: 'Casa Aurora', codigo: 'OA-2024-009' }, 'projetos')).registro;
+  const la = await chamar('POST', `formularios/${fa.id}/links`, { alvo_id: pj.id, destinatario_nome: 'Lia Moura' });
+  const tka = la.url.split('/r/#')[1];
+  ok((await pub(`formularios/link/${tka}`, null, 'GET')).j.automaticos.proj === 'Casa Aurora', 'o cliente vê o nome do projeto');
+  await pub(`formularios/link/${tka}`, { enviar: true, dados: { ok: true } });
+  const da = (await chamar('GET', `formularios/${fa.id}/respostas`)).itens[0].dados;
+  ok(da.proj === 'Casa Aurora' && da.cli === 'Lia Moura', 'resposta guarda projeto e cliente');
+}
+const redir = htmlRedirecionar('candidatura-2027');
+ok(redir.includes("location.replace('/candidatura-2027/' + location.search)") && redir.includes('noindex'), 'endereço antigo leva ao novo, com os parâmetros');
 
 const casca = htmlCasca('candidatura', { titulo: 'Trabalhe <no> Odisse', descricao: 'Linha 1\nLinha "2"' });
 ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casca.includes('Linha 1 Linha &quot;2&quot;') && casca.includes('data-slug="candidatura"'), 'casca da página: título e descrição escapados');

@@ -211,6 +211,17 @@ repositório; rotas versionadas.
   nela) e o painel da pergunta selecionada (tipo, obrigatória, opções, limites, quando aparece); o rascunho grava sozinho e
   Publicar grava o retrato; respostas (ficha, arquivos, planilha CSV, pedir ajuste e concluir), links de cliente e configurações. O
   e-mail de aviso abre a resposta em `#/formularios/r/<rsp_id>`.
+- **Formatos** (`worker/dados/formatos.js`, um código só para o servidor, a página pública e o editor): nome próprio,
+  e-mail em minúsculas, telefone guardado como +55DDDNÚMERO (aceita internacional), CPF e CNPJ (inclusive o alfanumérico
+  de 2026) com dígitos conferidos, CEP, número em pt-BR (casas e unidade), moeda em reais, data dd/mm/aaaa. A página
+  mascara enquanto se digita e confere ao sair do campo; o servidor confere de novo. No rascunho do link de cliente, o
+  que não passa fica guardado como foi digitado e só é conferido no envio.
+- **Tabela e pessoas**: colunas com tipo (os mesmos formatos), obrigatórias por linha; linhas em branco somem.
+  **Assinatura**: desenhada na página (PNG, traço escuro, até 1 MB, conferido pela assinatura do arquivo) + nome.
+  **Dado do estúdio** (`automatico`): projeto e cliente do link, data do envio, preenchidos pelo servidor.
+- **Condições**: renomear uma opção leva junto as perguntas que dependem dela; opção apagada vira aviso no editor e
+  impede publicar. **Endereço mudado**: o antigo passa a levar ao novo (casca de redirecionamento).
+- **Confirmação** a quem respondeu: se falhar, a rotina diária tenta por 3 dias (`respostas.confirmacao`, 0035).
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
 ## Como mudar a estrutura

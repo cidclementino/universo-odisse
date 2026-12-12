@@ -27,13 +27,14 @@
 // testes por env.correio). Falha de e-mail nunca derruba a resposta: o aviso fica pendente e a rotina tenta de novo.
 
 import { ErroApi } from './regras.js';
-import { agoraISO, novoId, normalizar, limpar } from './util.js';
+import { agoraISO, novoId, normalizar } from './util.js';
+import { lerTexto, lerEmail, lerTelefone, lerData, lerNumero, lerMoeda, lerCpf, lerCnpj, lerCep, exibir, formatarData } from './formatos.js';
 
 export const URL_PUBLICA = 'https://f.odisse.com.br';
 export const URL_HUB = 'https://universo.odisse.com.br/#/formularios';
 
-const TIPOS_CAMPO = ['secao', 'paragrafo', 'texto', 'texto_longo', 'email', 'telefone', 'data', 'numero', 'escolha',
-  'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico'];
+const TIPOS_CAMPO = ['secao', 'paragrafo', 'texto', 'texto_longo', 'email', 'telefone', 'data', 'numero', 'moeda', 'cpf', 'cnpj', 'cep',
+  'escolha', 'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico'];
 const SO_EXIBICAO = ['secao', 'paragrafo', 'automatico'];
 const MAX_CAMPOS = 150;
 const MAX_MB_PADRAO = 20;
@@ -62,11 +63,36 @@ const urlResposta = (id) => `${URL_HUB}/r/${id}`;
 // ---------------------------------------------------------------- definição dos campos
 
 // Confere e normaliza a lista de campos do formulário. Devolve o texto JSON pronto para gravar.
+const FORMATOS_TEXTO = ['livre', 'nome', 'frase', 'maiusculas', 'minusculas'];
+export const TIPOS_COLUNA = ['texto', 'nome', 'email', 'telefone', 'numero', 'moeda', 'data', 'cpf'];
+export const FONTES_AUTOMATICO = ['projeto', 'cliente', 'data'];
+const COLUNAS_PESSOAS = [
+  { id: 'nome', rotulo: 'Nome', tipo: 'nome', obrig: true },
+  { id: 'relacao', rotulo: 'Relação', tipo: 'texto' },
+  { id: 'telefone', rotulo: 'Telefone', tipo: 'telefone' },
+];
+
+function validarColunas(lista, onde, erros) {
+  if (!Array.isArray(lista) || !lista.length) { erros.push(`${onde}: a tabela precisa de ao menos uma coluna`); return []; }
+  if (lista.length > 8) erros.push(`${onde}: no máximo 8 colunas`);
+  const vistas = new Set();
+  return lista.slice(0, 8).map((k, j) => {
+    const id = String(k?.id || '').trim();
+    if (!/^[a-z][a-z0-9_]{0,29}$/.test(id) || vistas.has(id)) erros.push(`${onde}: coluna ${j + 1} com id inválido ou repetido`);
+    vistas.add(id);
+    if (!String(k?.rotulo || '').trim()) erros.push(`${onde}: coluna ${j + 1} sem nome`);
+    const tipo = TIPOS_COLUNA.includes(k?.tipo) ? k.tipo : 'texto';
+    const n = { id, rotulo: String(k?.rotulo || '').trim().slice(0, 60), tipo };
+    if (k?.obrig) n.obrig = true;
+    return n;
+  });
+}
+
 export function validarCampos(valor) {
   const lista = typeof valor === 'string' ? lerJson(valor, null) : valor;
   if (!Array.isArray(lista)) throw new ErroApi(422, 'Campos: precisa ser uma lista');
   if (lista.length > MAX_CAMPOS) throw new ErroApi(422, `Campos: no máximo ${MAX_CAMPOS}`);
-  const vistos = new Set();
+  const vistos = new Map();
   const erros = [];
   const out = lista.map((c, i) => {
     const onde = `campo ${i + 1}${c?.rotulo ? ` (${c.rotulo})` : ''}`;
@@ -79,8 +105,8 @@ export function validarCampos(valor) {
     if (c.tipo === 'paragrafo') {
       if (!String(c.texto || '').trim()) erros.push(`${onde}: parágrafo sem texto`);
       n.texto = String(c.texto || '').slice(0, 4000);
-    } else {
-      if (!String(c.rotulo || '').trim()) erros.push(`${onde}: falta o rótulo`);
+    } else if (!String(c.rotulo || '').trim()) {
+      erros.push(`${onde}: falta o rótulo`);
     }
     if (c.rotulo) n.rotulo = String(c.rotulo).trim().slice(0, 300);
     if (c.ajuda) n.ajuda = String(c.ajuda).trim().slice(0, 1000);
@@ -90,6 +116,7 @@ export function validarCampos(valor) {
       if (!Number.isInteger(m) || m < 1) erros.push(`${onde}: máximo inválido`);
       else n.max = m;
     }
+    if (c.tipo === 'texto' && FORMATOS_TEXTO.includes(c.formato) && c.formato !== 'livre') n.formato = c.formato;
     if (['escolha', 'marcar'].includes(c.tipo) && c.opcoes !== undefined) {
       const ops = Array.isArray(c.opcoes) ? c.opcoes.map((o) => String(o).trim()).filter(Boolean) : [];
       if (new Set(ops).size !== ops.length) erros.push(`${onde}: opções repetidas`);
@@ -99,9 +126,21 @@ export function validarCampos(valor) {
       if (!n.opcoes?.length) erros.push(`${onde}: escolha precisa de opções`);
       if (c.multipla) n.multipla = true;
     }
-    if (['numero'].includes(c.tipo)) {
-      if (c.min !== undefined && c.min !== '') n.min = Number(c.min);
-      if (c.max_valor !== undefined && c.max_valor !== '') n.max_valor = Number(c.max_valor);
+    if (['numero', 'moeda'].includes(c.tipo)) {
+      for (const k of ['min', 'max_valor']) {
+        if (c[k] === undefined || c[k] === null || c[k] === '') continue;
+        if (!Number.isFinite(Number(c[k]))) erros.push(`${onde}: ${k === 'min' ? 'mínimo' : 'máximo'} inválido`);
+        else n[k] = Number(c[k]);
+      }
+      if (n.min !== undefined && n.max_valor !== undefined && n.min > n.max_valor) erros.push(`${onde}: o mínimo passa do máximo`);
+    }
+    if (c.tipo === 'numero') {
+      if (c.casas !== undefined && c.casas !== null && c.casas !== '') {
+        const k = Number(c.casas);
+        if (!Number.isInteger(k) || k < 0 || k > 4) erros.push(`${onde}: casas decimais de 0 a 4`);
+        else n.casas = k;
+      }
+      if (c.unidade) n.unidade = String(c.unidade).trim().slice(0, 20);
     }
     if (c.tipo === 'arquivo') {
       if (c.tipos_arquivo) {
@@ -114,8 +153,15 @@ export function validarCampos(valor) {
       n.max_mb = mb;
       n.max = Math.min(n.max || 1, 10);
     }
+    if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
+      n.colunas = validarColunas(c.colunas?.length ? c.colunas : c.tipo === 'pessoas' ? COLUNAS_PESSOAS : null, onde, erros);
+      n.max = Math.min(n.max || 20, 50);
+    }
     if (c.tipo === 'consentimento' && c.texto) n.texto = String(c.texto).slice(0, 4000);
-    if (c.tipo === 'automatico' && c.fonte) n.fonte = String(c.fonte).slice(0, 40);
+    if (c.tipo === 'automatico') {
+      if (!FONTES_AUTOMATICO.includes(c.fonte)) erros.push(`${onde}: escolha de onde vem o dado (projeto, cliente ou data)`);
+      n.fonte = c.fonte;
+    }
     if (c.se) {
       const alvo = String(c.se.campo || '');
       if (!vistos.has(alvo)) erros.push(`${onde}: a condição precisa apontar para um campo anterior`);
@@ -123,11 +169,26 @@ export function validarCampos(valor) {
       if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) erros.push(`${onde}: a condição precisa de um valor`);
       n.se = { campo: alvo, valor: Array.isArray(v) ? v.map(String) : (typeof v === 'boolean' ? v : String(v)) };
     }
-    vistos.add(id);
+    vistos.set(id, n);
     return n;
   });
   if (erros.length) throw new ErroApi(422, erros.join(' · '), { erros });
   return JSON.stringify(out);
+}
+
+// Antes de publicar: condições que apontam para uma opção que não existe mais deixariam a pergunta escondida para sempre.
+export function conferirCondicoes(campos) {
+  const problemas = [];
+  for (const c of campos) {
+    if (!c.se) continue;
+    const alvo = campos.find((x) => x.id === c.se.campo);
+    const nome = c.rotulo || c.id;
+    if (!alvo) { problemas.push(`“${nome}” depende de uma pergunta que não existe mais`); continue; }
+    if (typeof c.se.valor === 'boolean' || !alvo.opcoes?.length) continue;
+    const faltam = (Array.isArray(c.se.valor) ? c.se.valor : [c.se.valor]).filter((v) => !alvo.opcoes.includes(v));
+    if (faltam.length) problemas.push(`“${nome}” só aparece quando “${alvo.rotulo}” for “${faltam.join('” ou “')}”, opção que não existe mais`);
+  }
+  return problemas;
 }
 
 function validarSlug(s) {
@@ -178,6 +239,7 @@ export const regraFormularios = {
 // ---------------------------------------------------------------- publicação
 
 const retratoDe = (f) => ({
+  slug: f.slug,
   titulo: f.titulo || f.nome,
   fundo: f.fundo || 'claro',
   descricao: f.descricao || null,
@@ -200,8 +262,10 @@ async function publicar(env, ferramenta, f, aux) {
     const c = retrato.campos.find((x) => x.id === retrato.confirmar_campo);
     if (!c || c.tipo !== 'email') throw new ErroApi(422, 'Confirmação: escolha um campo de e-mail do formulário');
   }
+  const problemas = conferirCondicoes(retrato.campos);
+  if (problemas.length) throw new ErroApi(422, `Antes de publicar, ajuste: ${problemas.join(' · ')}`, { erros: problemas });
   const assinatura = await sha256(JSON.stringify(retrato));
-  const u = await ultimaPublicacao(env, f.id, false);
+  const u = await ultimaPublicacao(env, f.id, true);
   if (u && u.assinatura === assinatura) throw new ErroApi(409, 'sem_mudanca', { detalhe: 'nada mudou desde a última publicação' });
   const numero = (u?.numero || 0) + 1;
   const agora = agoraISO();
@@ -212,7 +276,12 @@ async function publicar(env, ferramenta, f, aux) {
   // página pública: a casca (o formulário já está publicado mesmo se isto falhar; publicar de novo tenta outra vez)
   let casca = null;
   if (f.acesso === 'publico') {
-    try { casca = await garantirCasca(env, f.slug, retrato); } catch (e) { casca = { ok: false, motivo: String(e?.message || e) }; }
+    try {
+      casca = await gravarCasca(env, f.slug, htmlCasca(f.slug, retrato));
+      // mudou o endereço: o antigo passa a levar para o novo (links já divulgados continuam valendo)
+      const antigo = u?.dados?.slug;
+      if (antigo && antigo !== f.slug && casca.ok) casca.antigo = await gravarCasca(env, antigo, htmlRedirecionar(f.slug));
+    } catch (e) { casca = { ok: false, motivo: String(e?.message || e) }; }
   }
   return { registro: nova, publicacao: { numero, publicado_em: agora, assinatura }, casca };
 }
@@ -242,7 +311,6 @@ export function htmlCasca(slug, retrato) {
 <meta property="og:type" content="website">
 <meta property="og:url" content="${URL_PUBLICA}/${esc(slug)}/">
 <link rel="icon" href="https://marca.odisse.com.br/favicon/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css">
 <link rel="stylesheet" href="/assets/formulario.css">
 </head>
 <body data-slug="${esc(slug)}">
@@ -253,7 +321,25 @@ export function htmlCasca(slug, retrato) {
 `;
 }
 
-async function garantirCasca(env, slug, retrato) {
+// a página antiga, quando o endereço muda: leva para o novo, com os parâmetros do link (origem, utm)
+export function htmlRedirecionar(novo) {
+  const destino = `/${esc(novo)}/`;
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${destino}">
+<link rel="canonical" href="${URL_PUBLICA}${destino}">
+<title>Odisse</title>
+<script>location.replace('${destino}' + location.search);</script>
+</head>
+<body><p><a href="${destino}">Este formulário mudou de endereço.</a></p></body>
+</html>
+`;
+}
+
+async function gravarCasca(env, slug, html) {
   if (!env.FORMULARIOS_GITHUB_TOKEN) return { ok: false, motivo: 'sem_token', url: `${env.FORMULARIOS_URL || URL_PUBLICA}/?f=${slug}` };
   const gh = (caminho, op = {}) => fetch(`https://api.github.com/repos/${REPO_PAGINAS}/contents/${caminho}`, {
     ...op,
@@ -261,7 +347,6 @@ async function garantirCasca(env, slug, retrato) {
       'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'universo-odisse', ...(op.headers || {}) },
   });
   const caminho = `${slug}/index.html`;
-  const html = htmlCasca(slug, retrato);
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(html)));
   const atual = await gh(caminho);
   let sha;
@@ -290,8 +375,40 @@ function condicaoBate(c, dados) {
 
 const vazio = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || v === false;
 
+// Um valor de um tipo simples (também usado nas colunas das tabelas). Lança Error com a mensagem para a pessoa.
+function valorSimples(tipo, v, c = {}) {
+  switch (tipo) {
+    case 'texto': {
+      const t = lerTexto(v, c.formato);
+      if (t.length > (c.max || 300)) throw new Error(`no máximo ${c.max || 300} caracteres`);
+      return t;
+    }
+    case 'nome': return lerTexto(v, 'nome').slice(0, 160);
+    case 'texto_longo': {
+      const t = String(v).replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (t.length > (c.max || 6000)) throw new Error(`no máximo ${c.max || 6000} caracteres`);
+      return t;
+    }
+    case 'email': return lerEmail(v);
+    case 'telefone': return lerTelefone(v);
+    case 'data': return lerData(v);
+    case 'numero': return lerNumero(v, { casas: c.casas ?? null, min: c.min, max: c.max_valor });
+    case 'moeda': return lerMoeda(v, { min: c.min, max: c.max_valor });
+    case 'cpf': return lerCpf(v);
+    case 'cnpj': return lerCnpj(v);
+    case 'cep': return lerCep(v);
+    case 'link': {
+      const s = String(v).trim();
+      const u = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+      if (!/^https?:\/\/[^\s/$.?#][^\s]*\.[^\s]+$/i.test(u) || u.length > 500) throw new Error('endereço inválido');
+      return u;
+    }
+    default: return null;
+  }
+}
+
 // Limpa os dados contra os campos do retrato. `final`: exige os obrigatórios. Campos que não aparecem (condição)
-// são descartados. `arquivosDa`: ids de arquivo que pertencem à resposta (para os campos de arquivo).
+// são descartados. `arquivosDa`: ids de arquivo que pertencem à resposta (arquivos e assinaturas).
 export function validarDados(campos, dados, { final = false, arquivosDa = null } = {}) {
   const entrada = dados && typeof dados === 'object' && !Array.isArray(dados) ? dados : {};
   const out = {};
@@ -301,34 +418,18 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
     if (!condicaoBate(c, out)) continue;
     const v = entrada[c.id];
     const rot = c.rotulo || c.id;
-    if (vazio(v)) {
-      if (final && c.obrig) erros.push(c.tipo === 'consentimento' ? `${rot}: é preciso aceitar` : `${rot}: obrigatório`);
-      continue;
-    }
+    const falta = () => { if (final && c.obrig) erros.push(c.tipo === 'consentimento' ? `${rot}: é preciso aceitar` : `${rot}: obrigatório`); };
+    if (vazio(v)) { falta(); continue; }
     try {
       let x;
       switch (c.tipo) {
-        case 'texto': x = limpar(c.id, v, { tipo: 'texto', max: c.max || 300, rotulo: rot }); break;
-        case 'texto_longo': x = limpar(c.id, v, { tipo: 'textoLongo', max: c.max || 6000, rotulo: rot }); break;
-        case 'email': x = limpar(c.id, v, { tipo: 'email', rotulo: rot }); break;
-        case 'telefone': x = limpar(c.id, v, { tipo: 'telefone', rotulo: rot }); break;
-        case 'data': x = limpar(c.id, v, { tipo: 'data', rotulo: rot }); break;
-        case 'numero': x = limpar(c.id, v, { tipo: 'real', min: c.min, max: c.max_valor, rotulo: rot }); break;
-        case 'assinatura': x = limpar(c.id, v, { tipo: 'texto', max: 160, rotulo: rot }); break;
-        case 'link': {
-          const s = String(v).trim();
-          const u = /^https?:\/\//i.test(s) ? s : `https://${s}`;
-          if (!/^https?:\/\/[^\s/$.?#][^\s]*$/i.test(u) || u.length > 500) throw new Error(`${rot}: endereço inválido`);
-          x = u; break;
-        }
         case 'consentimento': x = v === true || v === 1 || v === '1' || v === 'sim'; break;
         case 'escolha': case 'marcar': {
           if (c.tipo === 'marcar' && !c.opcoes?.length) { x = !!(v === true || v === 1 || v === '1' || v === 'sim'); break; }
           const lista = Array.isArray(v) ? v.map(String) : [String(v)];
-          const fora = lista.filter((o) => !c.opcoes.includes(o));
-          if (fora.length) throw new Error(`${rot}: opção inválida`);
+          if (lista.some((o) => !c.opcoes.includes(o))) throw new Error('opção inválida');
           if (c.tipo === 'escolha' && !c.multipla) {
-            if (lista.length > 1) throw new Error(`${rot}: escolha uma opção só`);
+            if (lista.length > 1) throw new Error('escolha uma opção só');
             x = lista[0];
           } else {
             x = c.opcoes.filter((o) => lista.includes(o));
@@ -337,21 +438,48 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
         }
         case 'arquivo': {
           const ids = (Array.isArray(v) ? v : [v]).map(String);
-          if (ids.length > (c.max || 1)) throw new Error(`${rot}: no máximo ${c.max || 1} arquivo(s)`);
-          if (arquivosDa && ids.some((i) => !arquivosDa.has(i))) throw new Error(`${rot}: arquivo não encontrado (envie de novo)`);
+          if (ids.length > (c.max || 1)) throw new Error(`no máximo ${c.max || 1} arquivo(s)`);
+          if (arquivosDa && ids.some((i) => !arquivosDa.has(i))) throw new Error('arquivo não encontrado (envie de novo)');
           x = ids; break;
         }
-        case 'tabela': case 'pessoas': {
-          const s = JSON.stringify(v);
-          if (s.length > 20000) throw new Error(`${rot}: grande demais`);
-          x = v; break;
+        case 'assinatura': {
+          if (typeof v !== 'object') throw new Error('assine no quadro e escreva o nome');
+          const nome = v.nome ? lerTexto(v.nome, 'nome').slice(0, 160) : '';
+          const arq = v.arquivo ? String(v.arquivo) : '';
+          if (!nome && !arq) { x = null; break; }
+          if (!arq) throw new Error('falta a assinatura no quadro');
+          if (!nome) throw new Error('falta o nome de quem assina');
+          if (arquivosDa && !arquivosDa.has(arq)) throw new Error('assinatura não encontrada (assine de novo)');
+          x = { nome, arquivo: arq };
+          break;
         }
-        default: x = null;
+        case 'tabela': case 'pessoas': {
+          if (!Array.isArray(v)) throw new Error('formato inválido');
+          const linhas = [];
+          v.forEach((linha, li) => {
+            if (!linha || typeof linha !== 'object') return;
+            const limpa = {};
+            for (const k of c.colunas) {
+              const cel = linha[k.id];
+              if (cel === undefined || cel === null || String(cel).trim() === '') continue;
+              try { limpa[k.id] = valorSimples(k.tipo, cel, k); } catch (e) { throw new Error(`linha ${li + 1}, ${k.rotulo}: ${e.message}`); }
+            }
+            if (!Object.keys(limpa).length) return; // linha em branco: some
+            for (const k of c.colunas) if (k.obrig && limpa[k.id] === undefined) throw new Error(`linha ${li + 1}: falta ${k.rotulo}`);
+            linhas.push(limpa);
+          });
+          if (linhas.length > (c.max || 20)) throw new Error(`no máximo ${c.max || 20} linhas`);
+          x = linhas;
+          break;
+        }
+        default: x = valorSimples(c.tipo, v, c);
       }
       if (!vazio(x)) out[c.id] = x;
-      else if (final && c.obrig) erros.push(c.tipo === 'consentimento' ? `${rot}: é preciso aceitar` : `${rot}: obrigatório`);
+      else falta();
     } catch (e) {
-      erros.push(e.message);
+      // rascunho (link do cliente salvando aos poucos): guarda o que foi digitado como está; a conferência é no envio
+      if (!final) { const bruto = JSON.stringify(v); if (bruto.length <= 20000) out[c.id] = v; continue; }
+      erros.push(`${rot}: ${e.message}`);
     }
   }
   if (erros.length) throw new ErroApi(422, erros.join(' · '), { erros });
@@ -361,7 +489,8 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
 // nome e e-mail de quem respondeu, para as listas e a confirmação
 function quemRespondeu(retrato, dados) {
   const campos = retrato.campos;
-  const nomeC = campos.find((c) => c.tipo === 'texto' && /^nome/.test(c.id))
+  const nomeC = campos.find((c) => c.tipo === 'texto' && c.formato === 'nome')
+    || campos.find((c) => c.tipo === 'texto' && /^nome/.test(c.id))
     || campos.find((c) => c.tipo === 'texto' && /nome/i.test(c.rotulo || ''));
   const emailC = campos.find((c) => c.id === retrato.confirmar_campo) || campos.find((c) => c.tipo === 'email');
   const email = emailC ? dados[emailC.id] || null : null;
@@ -441,9 +570,28 @@ async function atualizarResposta(env, ferramenta, r, mudancas, acao = 'alterar')
 }
 
 // Envia (público ou link): valida contra o retrato da resposta, grava enviada e avisa.
+// Dados automáticos: o que o estúdio já sabe (nome do projeto, nome do cliente, a data), preenchido pelo servidor.
+export async function automaticos(env, campos, link) {
+  const fontes = new Set(campos.filter((c) => c.tipo === 'automatico').map((c) => c.fonte));
+  if (!fontes.size) return {};
+  const v = {};
+  if (fontes.has('data')) v.data = formatarData(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10));
+  if (fontes.has('cliente') && link?.destinatario_nome) v.cliente = link.destinatario_nome;
+  if (fontes.has('projeto') && link?.alvo_id) {
+    const a = link.alvo_id;
+    let p = null;
+    if (a.startsWith('prj_')) p = await env.DB.prepare('SELECT codigo, nome FROM projetos WHERE id = ?').bind(a).first();
+    if (a.startsWith('esc_')) p = await env.DB.prepare('SELECT p.codigo, p.nome FROM escopo_cartoes e JOIN projetos p ON p.id = e.projeto_id WHERE e.id = ?').bind(a).first();
+    if (a.startsWith('opo_')) { const o = await env.DB.prepare('SELECT titulo FROM oportunidades WHERE id = ?').bind(a).first(); if (o) p = { nome: o.titulo }; }
+    if (p) v.projeto = p.nome;
+  }
+  return Object.fromEntries(campos.filter((c) => c.tipo === 'automatico' && v[c.fonte]).map((c) => [c.id, v[c.fonte]]));
+}
+
 async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
   const ids = new Set((await arquivosDaResposta(env, r.id)).map((a) => a.id));
-  const dados = validarDados(pub.dados.campos, dadosBrutos, { final: true, arquivosDa: ids });
+  const link = r.link_id ? await env.DB.prepare('SELECT * FROM formularios_links WHERE id = ?').bind(r.link_id).first() : null;
+  const dados = { ...validarDados(pub.dados.campos, dadosBrutos, { final: true, arquivosDa: ids }), ...(await automaticos(env, pub.dados.campos, link)) };
   const { titulo, email } = quemRespondeu(pub.dados, dados);
   const reenvio = r.estado === 'reaberta' || (r.link_id && r.estado === 'enviada');
   const nova = await atualizarResposta(env, ferramenta, r, {
@@ -452,7 +600,7 @@ async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
     enviada_em: agoraISO(), lida_em: null, avisado_em: null, pedido_ajuste: null,
   }, 'enviar');
   // arquivos enviados mas não usados em nenhum campo ficam arquivados
-  const usados = new Set(Object.values(dados).flat().filter((v) => typeof v === 'string' && v.startsWith('arq_')));
+  const usados = new Set(Object.values(dados).flat().map((v) => (v && typeof v === 'object' ? v.arquivo : v)).filter((v) => typeof v === 'string' && v.startsWith('arq_')));
   const soltos = [...ids].filter((i) => !usados.has(i));
   if (soltos.length) {
     await env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE id IN (${soltos.map(() => '?').join(',')})`).bind(agoraISO(), ...soltos).run();
@@ -464,23 +612,27 @@ async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
 // Arquivo de um campo: cria o registro (dono = a resposta) e guarda no R2. Só a equipe lê depois.
 async function receberArquivo(env, ferramenta, pub, r, campoId, url, request, aux) {
   if (!env.ARQUIVOS) throw new ErroApi(503, 'armazenamento de arquivos (R2) ainda não ligado');
-  const c = pub.dados.campos.find((x) => x.id === campoId && x.tipo === 'arquivo');
+  const c = pub.dados.campos.find((x) => x.id === campoId && (x.tipo === 'arquivo' || x.tipo === 'assinatura'));
   if (!c) throw new ErroApi(404, 'campo de arquivo não encontrado');
-  const nome = String(url.searchParams.get('nome') || 'arquivo').replace(/[\\/\u0000-\u001f]/g, '').slice(0, 200) || 'arquivo';
+  const assinatura = c.tipo === 'assinatura';
+  const nome = assinatura ? 'assinatura.png' : String(url.searchParams.get('nome') || 'arquivo').replace(/[\\/\u0000-\u001f]/g, '').slice(0, 200) || 'arquivo';
   const ext = extensao(nome);
   if (c.tipos_arquivo?.length && !c.tipos_arquivo.includes(ext)) {
     throw new ErroApi(415, `${c.rotulo}: só ${c.tipos_arquivo.map((t) => t.toUpperCase()).join(', ')}`);
   }
-  const max = (c.max_mb || MAX_MB_PADRAO) * 1048576;
+  const max = assinatura ? 1048576 : (c.max_mb || MAX_MB_PADRAO) * 1048576;
   const declarado = Number(request.headers.get('Content-Length') || 0);
   if (declarado > max) throw new ErroApi(413, `${c.rotulo}: no máximo ${c.max_mb || MAX_MB_PADRAO} MB`);
   const ja = await env.DB.prepare(`SELECT count(*) AS n FROM arquivos WHERE dono_id = ? AND arquivado_em IS NULL`).bind(r.id).first();
-  const maxTotal = pub.dados.campos.filter((x) => x.tipo === 'arquivo').reduce((s, x) => s + (x.max || 1), 0) * 2;
+  const maxTotal = pub.dados.campos.filter((x) => x.tipo === 'arquivo').reduce((s, x) => s + (x.max || 1), 0) * 2
+    + pub.dados.campos.filter((x) => x.tipo === 'assinatura').length * 4;
   if ((ja?.n || 0) >= maxTotal) throw new ErroApi(429, 'arquivos demais nesta resposta');
   const corpo = await request.arrayBuffer();
   if (!corpo.byteLength) throw new ErroApi(422, 'arquivo vazio');
-  if (corpo.byteLength > max) throw new ErroApi(413, `${c.rotulo}: no máximo ${c.max_mb || MAX_MB_PADRAO} MB`);
-  const tipo = (request.headers.get('Content-Type') || 'application/octet-stream').slice(0, 100);
+  if (corpo.byteLength > max) throw new ErroApi(413, `${c.rotulo}: no máximo ${assinatura ? 1 : c.max_mb || MAX_MB_PADRAO} MB`);
+  // a assinatura é sempre um PNG (desenhado no quadro da página): confere a assinatura do arquivo, não o nome
+  if (assinatura && ![0x89, 0x50, 0x4e, 0x47].every((b, i) => new Uint8Array(corpo)[i] === b)) throw new ErroApi(415, 'assinatura: só PNG');
+  const tipo = assinatura ? 'image/png' : (request.headers.get('Content-Type') || 'application/octet-stream').slice(0, 100);
   const { registro } = await aux.criar(env, ferramenta, 'arquivos', {
     dono_id: r.id, nome_original: nome, tipo_mime: tipo, categoria: 'outro', tamanho: corpo.byteLength, legenda: campoId,
   }, { semPermissao: true });
@@ -538,19 +690,18 @@ async function criarLink(env, ferramenta, f, corpo, aux) {
 
 // ---------------------------------------------------------------- e-mails
 
-const valorLegivel = (c, v, arquivos) => {
-  if (c.tipo === 'arquivo') return (v || []).map((id) => arquivos.find((a) => a.id === id)?.nome_original || id).join(', ');
-  if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(', ');
-  if (typeof v === 'boolean') return v ? 'sim' : 'não';
-  if (v && typeof v === 'object') return JSON.stringify(v);
-  return String(v);
-};
+const valorLegivel = (c, v, arquivos) => exibir(c, v, { arquivos });
 
 function textoDasRespostas(campos, dados, arquivos) {
   const linhas = [];
   for (const c of campos) {
     if (c.tipo === 'secao') { linhas.push('', `— ${c.rotulo} —`); continue; }
-    if (SO_EXIBICAO.includes(c.tipo) || !(c.id in dados)) continue;
+    if ((SO_EXIBICAO.includes(c.tipo) && c.tipo !== 'automatico') || !(c.id in dados)) continue;
+    if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
+      linhas.push(`${c.rotulo}:`);
+      for (const linha of dados[c.id]) linhas.push(`  · ${c.colunas.map((k) => exibir(k, linha[k.id])).filter(Boolean).join(' · ')}`);
+      continue;
+    }
     linhas.push(`${c.rotulo}: ${valorLegivel(c, dados[c.id], arquivos)}`);
   }
   return linhas.join('\n').trim();
@@ -588,20 +739,23 @@ async function avisarResposta(env, f, pub, r, { reenvio = false } = {}) {
       responder_para: r.email || undefined,
     });
   }
-  if (pub.dados.confirmar_campo && dados[pub.dados.confirmar_campo] && !reenvio) {
-    msgs.push({
-      tipo: 'externo', para: [dados[pub.dados.confirmar_campo]], chave: 'confirmacao',
-      assunto: `Recebemos sua resposta · ${pub.dados.titulo}`,
-      texto: [pub.dados.texto_final || 'Recebemos sua resposta. Obrigado.', '', 'Odisse, Estúdio de Arquitetura e Design'].join('\n'),
-    });
-  }
+  const confirmar = pub.dados.confirmar_campo && dados[pub.dados.confirmar_campo] && !reenvio;
+  if (confirmar) msgs.push(mensagemConfirmacao(pub.dados, dados));
   const res = msgs.length ? await despachar(env, msgs) : { enviados: [], falhas: [] };
   // aviso à equipe resolvido: saiu agora, ou não há o que avisar já (sem e-mails ou "nunca");
   // no resumo diário, fica pendente para a rotina
   const equipeOk = imediato ? res.enviados.includes('equipe') : f.avisar_quando !== 'diario' || !equipe.length;
   if (equipeOk) await env.DB.prepare('UPDATE respostas SET avisado_em = ? WHERE id = ?').bind(agoraISO(), r.id).run();
+  // confirmação que não saiu fica pendente: a rotina diária tenta de novo
+  if (confirmar) await env.DB.prepare('UPDATE respostas SET confirmacao = ? WHERE id = ?').bind(res.enviados.includes('confirmacao') ? 'enviada' : 'pendente', r.id).run();
   return res;
 }
+
+const mensagemConfirmacao = (retrato, dados) => ({
+  tipo: 'externo', para: [dados[retrato.confirmar_campo]], chave: 'confirmacao',
+  assunto: `Recebemos sua resposta · ${retrato.titulo}`,
+  texto: [retrato.texto_final || 'Recebemos sua resposta. Obrigado.', '', 'Odisse, Estúdio de Arquitetura e Design'].join('\n'),
+});
 
 // Envia pelo correio (../correio.js) ou pelo injetado nos testes. Nunca lança: devolve o que saiu e o que falhou.
 async function despachar(env, msgs) {
@@ -651,6 +805,19 @@ export async function rotina(env, agora = new Date()) {
         ...rs.map((r) => `· ${r.titulo || 'sem nome'} (${(r.enviada_em || '').slice(0, 10)}) — ${urlResposta(r.id)}`)].join('\n'),
     }]);
     if (res.enviados.length) { await marcar(); out.resumos++; out.avisos += n; }
+  }
+  // 1b. confirmações a quem respondeu que não saíram: tenta por 3 dias, depois desiste
+  const { results: semConfirmar } = await env.DB.prepare(`SELECT r.id, r.dados, r.enviada_em, p.dados AS retrato
+    FROM respostas r JOIN formularios_publicacoes p ON p.formulario_id = r.formulario_id AND p.numero = r.publicacao
+    WHERE r.confirmacao = 'pendente' AND r.arquivado_em IS NULL`).all();
+  out.confirmacoes = 0;
+  for (const r of semConfirmar) {
+    if (Date.parse(r.enviada_em) < agora.getTime() - 3 * 864e5) {
+      await env.DB.prepare(`UPDATE respostas SET confirmacao = 'falhou' WHERE id = ?`).bind(r.id).run();
+      continue;
+    }
+    const res = await despachar(env, [mensagemConfirmacao(lerJson(r.retrato, {}), lerJson(r.dados, {}))]);
+    if (res.enviados.length) { await env.DB.prepare(`UPDATE respostas SET confirmacao = 'enviada' WHERE id = ?`).bind(r.id).run(); out.confirmacoes++; }
   }
   // 2. rascunhos públicos (envio de arquivos que não terminou): arquivados com os arquivos depois de 48 h
   const corte = new Date(agora.getTime() - RASCUNHO_PUBLICO_HORAS * 3600e3).toISOString();
@@ -712,7 +879,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       const pub = await publicacaoDe(env, f);
       if (!c && m === 'GET') {
         const s = await situacaoPublica(env, f);
-        return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug) };
+        return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug), automaticos: await automaticos(env, pub.dados.campos, null) };
       }
       if (c !== 'respostas') throw new ErroApi(404, 'rota não encontrada');
       await exigirAberto(env, f);
@@ -747,6 +914,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       return {
         formulario: paraPagina(f, pub),
         destinatario_nome: l.destinatario_nome,
+        automaticos: await automaticos(env, pub.dados.campos, l),
         resposta: r ? { estado: r.estado, dados: lerJson(r.dados, {}), enviada_em: r.enviada_em, pedido_ajuste: r.pedido_ajuste,
           arquivos: (await arquivosDaResposta(env, r.id)).map((x) => ({ id: x.id, nome: x.nome_original, tamanho: x.tamanho })) } : null,
       };
