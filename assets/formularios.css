@@ -1,7 +1,7 @@
 /* Estúdio › Formulários (assets/formularios.js). Só classes fx-: as peças ui-* vêm da base/v2.
    O editor é uma folha de papel (o formulário como a pessoa vai ver) sobre a bandeja, com o painel da pergunta ao lado. */
 
-.pagina-formularios { max-width: 1180px; }
+.pagina-formularios { max-width: var(--ui-larg-conteudo); } /* a mesma largura das outras páginas */
 
 /* ---------------------------------------------------------------- topo */
 .fx-topo { margin-bottom: 18px; }
@@ -31,7 +31,7 @@
 @font-face { font-family: 'Public Sans'; font-weight: 400; font-display: swap; src: url('/marketing/assets/fonts/public-sans-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Public Sans'; font-weight: 700; font-display: swap; src: url('/marketing/assets/fonts/public-sans-latin-700-normal.woff2') format('woff2'); }
 
-.fx-editor { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.fx-editor { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .fx-mesa { background: var(--ui-bandeja); border-radius: var(--ui-raio); padding: 28px; }
 .fx-folha { --fx-fundo: #FBF8F1; --fx-tinta: #202020; --fx-acao: #1F4A73; --fx-sobre: #FBF8F1; --fx-suave: rgba(32, 32, 32, .6); --fx-linha: rgba(32, 32, 32, .26); --fx-veu: rgba(32, 32, 32, .05);
   max-width: 680px; margin: 0 auto; background: var(--fx-fundo); color: var(--fx-tinta); border-radius: var(--ui-raio-m);
