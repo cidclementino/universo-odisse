@@ -63,6 +63,11 @@
       "descricao": "Cartas, ofícios, declarações e memorandos",
       "rota": "documentos",
       "separada": true
+    },
+    {
+      "id": "formularios",
+      "nome": "Formulários",
+      "descricao": "Candidaturas, contato e o que o cliente responde sobre o projeto"
     }
   ],
   "ramos": [
@@ -581,6 +586,13 @@
               "canais",
               "credenciais"
             ]
+          },
+          {
+            "id": "formularios",
+            "nome": "Formulários",
+            "icone": "formularios",
+            "rota": "formularios",
+            "contagem": "formularios"
           },
           {
             "id": "biblioteca",

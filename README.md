@@ -14,6 +14,7 @@ Cada ferramenta continua no seu próprio repositório e endereço. O Universo d�
 | **Equipe** | Quem faz: pessoas (sócio, cargo, título, registro, foto, assinatura, bios), listas de cargos e títulos. Todas as ferramentas leem daqui | `#/equipe` |
 | **Marca** | Quem somos: marca-mãe (que é o Estúdio), núcleos, paleta e tipografia; edição em PT/EN e envio de logos | `#/marca` |
 | **Biblioteca** | O que se reutiliza: acervo, referências, modelos, procedimentos | `#/biblioteca` |
+| **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
 | Documentos (na Biblioteca) | Cartas, ofícios, declarações e memorandos numerados; folhas em branco da marca | `#/documentos` |
 
 Os endereços das redes em Canais e os dados em Marca vêm do `odisse.json` da marca (fonte única); não se repetem aqui.

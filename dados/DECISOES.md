@@ -179,7 +179,7 @@ repositório; rotas versionadas.
 - **Simulação**: fica fora das contas reais até ser efetivada; uma conta real não volta a ser simulação.
 - Encerrar = `fim`; arquivar = cadastrada por engano.
 
-## Formulários (casa: hub, /formularios/; página pública em f.odisse.com.br)
+## Formulários (casa: hub, #/formularios; página pública em f.odisse.com.br)
 
 - **Substitui o Zite.** Um construtor só para dois acessos: **público** (link aberto `f.odisse.com.br/<slug>`:
   candidatura, contato, LP; a origem vem no link) e **cliente** (link privado por pessoa e assunto,
@@ -207,6 +207,9 @@ repositório; rotas versionadas.
   (`RESEND_API_KEY`), do subdomínio `avisos.odisse.com.br`: o DNS do odisse.com.br fica no Registro.br e o e-mail no
   Google Workspace, e o Email Routing da Cloudflare brigaria com os dois. E-mail que falha não derruba a resposta: o aviso à equipe fica pendente e a rotina diária
   tenta de novo. As respostas novas também aparecem na Início.
+- **Editor** (`assets/formularios.js`, Estúdio › Formulários): perguntas (rascunho salvo à mão, Ctrl S; Publicar grava o
+  retrato), respostas (ficha, arquivos, planilha CSV, pedir ajuste e concluir), links de cliente e configurações. O
+  e-mail de aviso abre a resposta em `#/formularios/r/<rsp_id>`.
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
 ## Como mudar a estrutura
