@@ -30,7 +30,7 @@ import { ErroApi } from './regras.js';
 import { agoraISO, novoId, normalizar, limpar } from './util.js';
 
 export const URL_PUBLICA = 'https://f.odisse.com.br';
-export const URL_HUB = 'https://universo.odisse.com.br/formularios/';
+export const URL_HUB = 'https://universo.odisse.com.br/#/formularios';
 
 const TIPOS_CAMPO = ['secao', 'paragrafo', 'texto', 'texto_longo', 'email', 'telefone', 'data', 'numero', 'escolha',
   'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico'];
@@ -57,7 +57,7 @@ const extensao = (nome) => (String(nome).toLowerCase().match(/\.([a-z0-9]{1,8})$
 // o token vai depois do # : não chega a nenhum servidor nem fica em registro de acesso
 const urlLink = (env, token) => `${env.FORMULARIOS_URL || URL_PUBLICA}/r/#${token}`;
 const urlPublica = (env, slug) => `${env.FORMULARIOS_URL || URL_PUBLICA}/${slug}/`;
-const urlResposta = (id) => `${URL_HUB}#/respostas/${id}`;
+const urlResposta = (id) => `${URL_HUB}/r/${id}`;
 
 // ---------------------------------------------------------------- definição dos campos
 

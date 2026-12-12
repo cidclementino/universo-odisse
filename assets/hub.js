@@ -17,6 +17,7 @@ import { criarAcervo } from './acervo.js';
 import { criarKpis } from './kpis.js';
 import { criarCredenciais } from './credenciais.js';
 import { criarFinanceiro } from './financeiro.js';
+import { criarFormularios } from './formularios.js';
 import { contagensDe, arvoreDe } from './inicio.js';
 import { lerCopia } from './memoria.js';
 import { montarCasca, abas } from '../base/v2/componentes.js';
@@ -91,6 +92,7 @@ const pastas = criarPastas({ esc, api, toque });
 const kpis = criarKpis({ esc, api, toque });
 const financeiro = criarFinanceiro({ esc, api, toque });
 const acervo = criarAcervo({ esc, api, apiBinario, toque });
+const formularios = criarFormularios({ esc, api, apiBinario });
 const empresa = criarEmpresa({ esc, api, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } });
 
 // Perfil (antes "O Estúdio"): Empresa · Equipe · Marca · Canais · Credenciais são subpáginas, com Abas no alto
@@ -172,6 +174,11 @@ const PAGINAS = {
   acervo() {
     return '<div id="pagina-acervo" class="pagina-acervo"></div>';
   },
+
+  // Estúdio › Formulários: editor, respostas e links de cliente (assets/formularios.js; página pública f.odisse.com.br)
+  formularios() {
+    return '<div id="pagina-formularios" class="pagina-formularios"></div>';
+  },
 };
 
 function depois(rota) {
@@ -188,6 +195,7 @@ function depois(rota) {
   if (rota === 'kpis') kpis.ligar(vista.querySelector('#pagina-kpis'));
   if (rota === 'financeiro') financeiro.ligar(vista.querySelector('#pagina-financeiro'));
   if (rota === 'acervo') acervo.ligar(vista.querySelector('#pagina-acervo'));
+  if (rota === 'formularios') formularios.ligar(vista.querySelector('#pagina-formularios'));
   if (rota === 'biblioteca') documentos.ligarModelos(vista.querySelector('#biblioteca-modelos'));
 }
 
@@ -257,7 +265,20 @@ async function entrar() {
     casca.arvore('projetos', arvoreDe(copia));
   }
   mostrar();
-  if (!entrar.ligado) { window.addEventListener('hashchange', mostrar); entrar.ligado = true; }
+  if (!entrar.ligado) {
+    // Formulários: perguntas editadas e não salvas pedem confirmação antes de trocar de página
+    let ultimo = location.hash;
+    window.addEventListener('hashchange', () => {
+      if (formularios.temAlteracoes() && ultimo.startsWith('#/formularios/') && location.hash !== ultimo
+        && !confirm('As alterações do formulário não foram salvas. Sair mesmo assim?')) {
+        history.replaceState(null, '', ultimo);
+        return;
+      }
+      ultimo = location.hash;
+      mostrar();
+    });
+    entrar.ligado = true;
+  }
 }
 
 function sair() {

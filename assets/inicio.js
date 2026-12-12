@@ -50,6 +50,7 @@ export function contagensDe(d) {
     inicio: itensDe(d).filter((i) => !feitos(d.hoje)[i.id]).length,
     radar: r ? { n: r, tipo: 'novo', rotulo: `${r} novos hoje` } : 0,
     calendario: at ? { n: at, tipo: 'alerta', rotulo: `${at} atrasadas` } : 0,
+    formularios: (() => { const n = (d.formularios?.itens || []).reduce((s, f) => s + f.novas, 0); return n ? { n, tipo: 'novo', rotulo: `${n} respostas novas` } : 0; })(),
   };
 }
 export const arvoreDe = (d) => (d?.projetos?.itens || []).map((p) => ({ nome: p.nome, cod: p.codigo.slice(-3), href: PROJETO + p.id }));
