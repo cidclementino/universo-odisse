@@ -998,9 +998,10 @@ export const TABELAS = {
       avisar_quando: T('lista', { valores: ['cada', 'diario', 'nunca'], rotulo: 'Quando avisar' }),
       confirmar_campo: T('texto', { max: 40, rotulo: 'Confirmação para o e-mail do campo' }),
       guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
+      registrar_incompletas: T('sn', { rotulo: 'Registrar respostas incompletas' }), // 0036
     },
     imutaveis: ['acesso'],
-    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro' },
+    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0 },
     versoes: true,
     permissoes: { hub: 'E', maquina: 'E' },
     filtros: ['acesso', 'slug', 'nucleo'],

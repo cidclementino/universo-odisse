@@ -326,4 +326,39 @@ ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casc
   const antigo = await velho(env, fp.id, Date.now() - 2 * 3600e3);
   ok((await pub(`formularios/previa/${antigo.token}`, null, 'GET')).status === 410, 'prévia vencida avisa que expirou');
 }
+// respostas incompletas: salva aos poucos só com a chave ligada; lista, onde param e a saída em 30 dias
+{
+  const CS = [{ id: 'nome', tipo: 'texto', rotulo: 'Nome', formato: 'nome', obrig: true }, { id: 'email', tipo: 'email', rotulo: 'E-mail', obrig: true },
+    { id: 'area', tipo: 'numero', rotulo: 'Área', obrig: true }];
+  let fi = (await chamar('POST', 'formularios', { nome: 'Incompletas', slug: 'incompletas', acesso: 'publico', campos: CS })).registro;
+  fi = (await chamar('POST', `formularios/${fi.id}/publicar`, { versao: fi.versao })).registro;
+  fi = (await chamar('PATCH', `formularios/${fi.id}`, { versao: fi.versao, aberto: 1 })).registro;
+  const base = 'formularios/publico/incompletas/respostas';
+  const r1 = (await pub(base, { enviar: false })).j;
+  ok((await pub(`${base}/${r1.id}/salvar`, { chave: r1.chave, dados: { nome: 'ana' } })).status === 403, 'sem a chave ligada, não salva aos poucos');
+  ok((await pub('formularios/publico/incompletas', null, 'GET')).j.incompletas === false, 'a página sabe que não salva');
+  fi = (await chamar('PATCH', `formularios/${fi.id}`, { versao: fi.versao, registrar_incompletas: 1 })).registro;
+  ok((await pub('formularios/publico/incompletas', null, 'GET')).j.incompletas === true, 'ligado: a página salva aos poucos');
+  ok((await pub(`${base}/${r1.id}/salvar`, { chave: 'errada', dados: { nome: 'ana' } })).status === 404, 'salvar exige a chave do rascunho');
+  const sv = await pub(`${base}/${r1.id}/salvar`, { chave: r1.chave, dados: { nome: 'ana souza', email: 'ana@' } });
+  ok(sv.status === 200, 'salva o que foi digitado, mesmo com e-mail incompleto');
+  const r2 = (await pub(base, { enviar: false })).j;
+  await pub(`${base}/${r2.id}/salvar`, { chave: r2.chave, dados: { nome: 'Bia' } });
+  const r3 = (await pub(base, { enviar: false })).j; // abriu e não preencheu nada: não conta
+  await pub(base, { dados: { nome: 'Caio', email: 'caio@x.com', area: '120' } });
+  // ainda não passou meia hora: nada é incompleta
+  ok((await chamar('GET', `formularios/${fi.id}/respostas?estado=incompleta`)).itens.length === 0, 'rascunho recente ainda não é incompleta');
+  await env.DB.prepare(`UPDATE respostas SET atualizado_em = ? WHERE id IN (?, ?, ?)`).bind(new Date(Date.now() - 40 * 60e3).toISOString(), r1.id, r2.id, r3.id).run();
+  const inc = await chamar('GET', `formularios/${fi.id}/respostas?estado=incompleta`);
+  ok(inc.itens.length === 2 && inc.itens.some((x) => x.titulo === 'Ana Souza'), 'incompletas: as paradas com algo preenchido, com o nome');
+  ok((await chamar('GET', `formularios/${fi.id}/painel`)).incompletas === 2, 'painel conta as incompletas');
+  const ab = await chamar('GET', `formularios/${fi.id}/abandono`);
+  ok(ab.comecaram === 3 && ab.enviaram === 1 && ab.perguntas.map((x) => x.chegaram).join() === '3,2,1', 'onde param: 3 no nome, 2 no e-mail, 1 na área');
+  // 30 dias depois da última mudança: sai e os dados são apagados
+  await rotina(env, new Date(Date.now() + 3 * 864e5));
+  ok((await chamar('GET', `formularios/${fi.id}/respostas?estado=incompleta`)).itens.length === 2, 'ligado: a incompleta fica mais que 48 h');
+  await rotina(env, new Date(Date.now() + 31 * 864e5));
+  const apagada = await env.DB.prepare('SELECT dados, titulo, arquivado_em FROM respostas WHERE id = ?').bind(r1.id).first();
+  ok(apagada.arquivado_em && apagada.dados === '{}' && apagada.titulo === null, 'depois de 30 dias a incompleta sai com os dados apagados');
+}
 console.log('todos os testes dos formulários passaram');
