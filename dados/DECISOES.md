@@ -219,9 +219,14 @@ repositório; rotas versionadas.
 - **Tabela e pessoas**: colunas com tipo (os mesmos formatos), obrigatórias por linha; linhas em branco somem.
   **Assinatura**: desenhada na página (PNG, traço escuro, até 1 MB, conferido pela assinatura do arquivo) + nome.
   **Dado do estúdio** (`automatico`): projeto e cliente do link, data do envio, preenchidos pelo servidor.
-- **Condições**: renomear uma opção leva junto as perguntas que dependem dela; opção apagada vira aviso no editor e
+- **Condições**: uma ou várias opções da pergunta-alvo; várias valem como “ou” (qualquer uma) ou, em caixas de marcar,
+  como “e” (`se.todas`: todas marcadas). Renomear uma opção leva junto as perguntas que dependem dela; opção apagada vira aviso no editor e
   impede publicar. **Endereço mudado**: o antigo passa a levar ao novo (casca de redirecionamento).
 - **Confirmação** a quem respondeu: se falhar, a rotina diária tenta por 3 dias (`respostas.confirmacao`, 0035).
+- **Prévia do rascunho**: “Ver prévia” no editor grava o que falta e abre `f.odisse.com.br/previa/#<token>`, o rascunho
+  desenhado pela página de verdade. O token (`frm_id.expira.HMAC`, chave derivada de `UNIVERSO_SENHA`) vale 1 h e não
+  fica guardado; a rota `formularios/previa/:token` só lê. Enviar confere as respostas e mostra o fim, sem gravar nada;
+  arquivos e assinatura ficam no navegador; o “Dado do estúdio” aparece com exemplos. `previa` é endereço reservado.
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
 ## Como mudar a estrutura

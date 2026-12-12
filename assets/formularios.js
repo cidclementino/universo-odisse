@@ -207,6 +207,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <div class="fx-topo__acoes">
           <span class="fx-gravacao${erroGravacao ? ' is-erro' : ''}" data-gravacao aria-live="polite">${esc(estadoGravacao())}</span>
           ${f.acesso === 'publico' && f.publicado_numero ? acao('Ver página', { href: urlForm(f), novaAba: true }) : ''}
+          ${f.acesso === 'cliente' || !f.publicado_numero || pendente ? acao('Ver prévia', { dados: { fx: 'previa' }, titulo: 'Abre o rascunho como a pessoa vai ver. Nada é gravado.' }) : ''}
           ${f.arquivado_em ? acao('Restaurar', { principal: true, dados: { fx: 'restaurar' } })
             : acao(F.publicacao ? 'Publicar alterações' : 'Publicar', { principal: true, dados: { fx: 'publicar' }, desligada: !publicavel })}
         </div>
@@ -297,8 +298,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const sumiram = valoresDe(c.se).filter((v) => ops.length && !ops.includes(v));
     const quebrada = !alvo || sumiram.length;
     if (quebrada) return `<p class="fx-q__logica is-quebrada">${esc(alvo ? `Esta pergunta depende de “${sumiram.join('” e “')}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
-    const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join('” ou “') : c.se.valor}”`;
-    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} for ${esc(v)}</p>`;
+    const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join(c.se.todas ? '” e “' : '” ou “') : c.se.valor}”`;
+    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} ${c.se.todas ? 'tiver marcadas' : 'for'} ${esc(v)}</p>`;
   }
 
   function bloco(c, i) {
@@ -414,7 +415,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
           ${alvo && c.se && valoresDe(c.se).some((v) => !opsAlvo.includes(v)) ? `<p class="fx-p__alerta">${esc(valoresDe(c.se).filter((v) => !opsAlvo.includes(v)).map((v) => `“${v}”`).join(' e '))} não existe mais em “${esc(alvo.rotulo || alvo.id)}”. Desmarque.</p>` : ''}
           ${alvo && opsAlvo.length ? `<div class="fx-se-ops" role="group" aria-label="Opções que mostram esta pergunta">
               ${[...opsAlvo, ...valoresDe(c.se).filter((v) => !opsAlvo.includes(v))].map((v) => `<label class="fx-se-op"><input type="checkbox" data-sev="${esc(v)}"${valoresDe(c.se).includes(v) ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('')}
-            </div><p class="fx-p__apoio">Marque mais de uma para “ou”: a pergunta aparece se qualquer uma for escolhida.</p>`
+            </div>${alvo.tipo === 'marcar' && valoresDe(c.se).length > 1
+              ? `<div class="fx-se-modo" role="radiogroup" aria-label="Como as opções se combinam">
+                  <label class="fx-se-op"><input type="radio" name="fx-se-modo" data-semodo="ou"${c.se.todas ? '' : ' checked'}><span>Qualquer uma (ou)</span></label>
+                  <label class="fx-se-op"><input type="radio" name="fx-se-modo" data-semodo="e"${c.se.todas ? ' checked' : ''}><span>Todas (e)</span></label></div>
+                <p class="fx-p__apoio">${c.se.todas ? 'A pergunta aparece só se a pessoa marcar todas as opções escolhidas.' : 'A pergunta aparece se a pessoa marcar qualquer uma delas.'}</p>`
+              : `<p class="fx-p__apoio">${alvo.tipo === 'marcar' ? 'Marque mais de uma para combinar com “ou” ou “e”.' : 'Marque mais de uma para “ou”: a pergunta aparece se qualquer uma for escolhida. Escolha aceita uma resposta só, por isso aqui não há “e”.'}</p>`}`
             : alvo ? '<p class="fx-p__apoio">Aparece quando a caixa for marcada.</p>' : ''}`
           : '<p class="fx-p__apoio">Sempre. Para mostrar só depois de uma resposta, ponha antes uma pergunta de escolha.</p>'}</div>` : ''}
       <div class="fx-p__pe">
@@ -621,6 +627,18 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (g) { g.textContent = estadoGravacao(); g.classList.toggle('is-erro', !!erroGravacao); }
     const pend = pagina?.querySelector('.fx-pendente');
     if (!pend && F?.publicacao && (F.pendente || sujo)) atualizarTopo();
+  }
+
+  // prévia: grava o que falta e abre o rascunho na página (link de 1 h). A aba abre já no clique, para o
+  // navegador não bloquear, e recebe o endereço quando o link chega.
+  async function abrirPrevia() {
+    const janela = window.open('', '_blank');
+    if (janela) janela.document.title = 'Prévia…';
+    const fechar = (msg) => { janela?.close(); toque(msg); };
+    if (!(await salvar())) return fechar(erroGravacao || 'Não foi possível salvar antes da prévia');
+    const r = await api(v1(`formularios/${form().id}/previa`), { method: 'POST', body: '{}' });
+    if (r.status !== 200 || !r.url) return fechar(`Não foi possível abrir a prévia: ${erroDe(r)}`);
+    if (janela) { janela.opener = null; janela.location.replace(r.url); } else window.open(r.url, '_blank', 'noopener');
   }
 
   async function publicar() {
@@ -936,6 +954,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
         if (q === 'publicar') return publicar();
+        if (q === 'previa') return abrirPrevia();
         if (q === 'csv') return baixarCsv();
         if (q === 'novo-link') return gavetaLink();
         if (q === 'arquivar') return arquivar();
@@ -1171,11 +1190,15 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (t.checked) c[t.dataset.p] = true; else delete c[t.dataset.p];
         mudou(); redesenharBloco(c); return;
       }
+      if (t.dataset.semodo && c.se) {
+        if (t.dataset.semodo === 'e') c.se.todas = true; else delete c.se.todas;
+        mudou(); redesenharBloco(c); redesenharPainel(); return;
+      }
       if (t.dataset.sev !== undefined && c.se) {
         // várias opções = "ou"; nenhuma marcada = aparece sempre
         const marcadas = [...pagina.querySelectorAll('[data-sev]:checked')].map((x) => x.dataset.sev);
         // sem nenhuma marcada, a condição fica só na tela (a pergunta aparece sempre até marcar uma)
-        c.se = { campo: c.se.campo, valor: marcadas.length === 1 ? marcadas[0] : marcadas };
+        c.se = { campo: c.se.campo, valor: marcadas.length === 1 ? marcadas[0] : marcadas, ...(c.se.todas && marcadas.length > 1 ? { todas: true } : {}) };
         mudou(); redesenharBloco(c); redesenharPainel(); return;
       }
       if (t.dataset.se) {

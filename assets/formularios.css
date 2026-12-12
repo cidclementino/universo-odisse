@@ -187,6 +187,7 @@
 .fx-se-ops { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--ui-linha); border-radius: var(--ui-raio-p); padding: 6px 8px; }
 .fx-se-op { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
 .fx-se-op input { margin: 0; accent-color: var(--ui-texto); }
+.fx-se-modo { display: flex; gap: 16px; margin-top: 8px; }
 
 /* colunas da tabela, no painel */
 .fx-col { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto 28px; gap: 6px; align-items: center; font-size: 12.5px; }
