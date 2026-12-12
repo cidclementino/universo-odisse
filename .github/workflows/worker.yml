@@ -113,16 +113,12 @@ jobs:
             const tirar = (cab) => { s = s.replace(new RegExp("\\[\\[" + cab + "\\]\\][\\s\\S]*?(?=\\n\\s*\\n|\\n#|$)"), ""); };
             if (process.env.D1 !== "1") tirar("d1_databases");
             if (process.env.R2 !== "1") tirar("r2_buckets");
-            // e-mail da equipe (formulários): só depois de ativar o Email Routing de odisse.com.br e criar a
-            // variável do repositório CORREIO_ATIVO = 1 (Settings → Secrets and variables → Actions → Variables)
-            if (process.env.CORREIO !== "1") tirar("send_email");
             fs.writeFileSync(f, s);
             console.log(s);
           '
         env:
           D1: ${{ steps.d1.outputs.ok }}
           R2: ${{ steps.r2.outputs.ok }}
-          CORREIO: ${{ vars.CORREIO_ATIVO }}
 
       - name: Aplicar migrações do banco
         if: steps.d1.outputs.ok == '1'

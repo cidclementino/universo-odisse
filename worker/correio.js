@@ -1,18 +1,17 @@
 // Correio do hub: os e-mails que o Universo manda (por ora, os avisos dos formulários, dados/formularios.js).
 //
-// Dois caminhos, porque a Cloudflare só entrega de graça para endereços verificados:
-//   equipe   binding send_email CORREIO (Email Routing de odisse.com.br). Cada destinatário precisa estar
-//            verificado em Email Routing › Destination addresses. Remetente: CORREIO_DE (padrão abaixo),
-//            que precisa ser um endereço de odisse.com.br.
-//   externo  quem respondeu e clientes: serviço de envio (Resend), com o secret RESEND_API_KEY e o domínio
-//            odisse.com.br verificado lá. Sem a chave, o envio falha com uma mensagem clara (a resposta é gravada
-//            do mesmo jeito; a API devolve o que não saiu).
+// Tudo sai pelo Resend (secret RESEND_API_KEY), do subdomínio de envio avisos.odisse.com.br, verificado lá com
+// registros no DNS do Registro.br. O odisse.com.br continua com o DNS no Registro.br e o e-mail no Google Workspace:
+// nada disso muda. Sem a chave, o envio falha com uma mensagem clara (a resposta é gravada do mesmo jeito; a API
+// devolve o que não saiu e a rotina diária tenta de novo os avisos da equipe).
+// Alternativa guardada: se um dia o hub tiver o binding send_email CORREIO (Email Routing / Email Service da
+// Cloudflare), os avisos da equipe saem por ele.
 //
 // mensagem = { tipo: 'equipe' | 'externo', para: [e-mails], assunto, texto, responder_para? }
 
 import { EmailMessage } from 'cloudflare:email';
 
-const DE = 'Odisse <formularios@odisse.com.br>';
+const DE = 'Odisse <formularios@avisos.odisse.com.br>';
 
 const b64 = (s) => {
   const bytes = new TextEncoder().encode(s);
@@ -44,14 +43,13 @@ function mime({ de, para, assunto, texto, responder_para }) {
 
 export async function enviar(env, m) {
   const de = env.CORREIO_DE || DE;
-  if (m.tipo === 'equipe') {
-    if (!env.CORREIO) throw new Error('envio para a equipe não configurado (binding send_email CORREIO)');
+  if (m.tipo === 'equipe' && env.CORREIO) {
     for (const para of m.para) {
       await env.CORREIO.send(new EmailMessage(enderecoDe(de), para, mime({ de, para, ...m })));
     }
     return;
   }
-  if (!env.RESEND_API_KEY) throw new Error('envio externo não configurado (secret RESEND_API_KEY)');
+  if (!env.RESEND_API_KEY) throw new Error('envio de e-mail não configurado (secret RESEND_API_KEY)');
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

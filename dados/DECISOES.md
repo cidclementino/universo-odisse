@@ -200,9 +200,9 @@ repositório; rotas versionadas.
 - **Link do cliente**: uma resposta por link; salva aos poucos sem exigir obrigatórios; a equipe **reabre** com um
   pedido de ajuste (vai por e-mail ao cliente) ou **conclui** (trava). Revogar = arquivar o link; `expira_em` encerra.
 - **Avisos por e-mail** (`worker/correio.js`): à equipe (`avisar_emails`) a cada resposta ou num resumo diário (cron
-  do hub); confirmação a quem respondeu (`confirmar_campo`); convite e pedido de ajuste ao cliente. Equipe pelo Email
-  Routing da Cloudflare (destinatários verificados; ligado pela variável `CORREIO_ATIVO`); externos pelo Resend
-  (`RESEND_API_KEY`). E-mail que falha não derruba a resposta: o aviso à equipe fica pendente e a rotina diária
+  do hub); confirmação a quem respondeu (`confirmar_campo`); convite e pedido de ajuste ao cliente. Tudo pelo Resend
+  (`RESEND_API_KEY`), do subdomínio `avisos.odisse.com.br`: o DNS do odisse.com.br fica no Registro.br e o e-mail no
+  Google Workspace, e o Email Routing da Cloudflare brigaria com os dois. E-mail que falha não derruba a resposta: o aviso à equipe fica pendente e a rotina diária
   tenta de novo. As respostas novas também aparecem na Início.
 - Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
 
