@@ -2,7 +2,7 @@
 // Rodar: node --no-warnings worker/testes/formularios.test.mjs
 import { criarD1 } from './d1.mjs';
 import { api } from '../dados/api.js';
-import { rotina, novidades } from '../dados/formularios.js';
+import { rotina, novidades, htmlCasca } from '../dados/formularios.js';
 
 const DIR = decodeURIComponent(new URL('../../dados/migracoes', import.meta.url).pathname);
 const r2 = new Map();
@@ -58,7 +58,7 @@ ok((await pub('formularios/publico/candidatura-estagio', null, 'GET')).status ==
 let painel = await chamar('GET', `formularios/${f0.id}/painel`);
 ok(painel.pendente && !painel.publicacao, 'painel: pendente, nunca publicado');
 const pb = await chamar('POST', `formularios/${f0.id}/publicar`, { versao: f0.versao });
-ok(pb.publicacao.numero === 1, 'publica o retrato 1');
+ok(pb.publicacao.numero === 1 && pb.casca.motivo === 'sem_token' && pb.casca.url.endsWith('/?f=candidatura-estagio'), 'publica o retrato 1 (sem token, a página abre por ?f=)');
 ok((await pedir('POST', `formularios/${f0.id}/publicar`, { versao: pb.registro.versao })).status === 409, 'publicar sem mudança dá 409');
 let f = (await chamar('PATCH', `formularios/${f0.id}`, { versao: pb.registro.versao, aberto: 1 })).registro;
 
@@ -164,8 +164,8 @@ ok((await pub('formularios/publico/briefing', null, 'GET')).status === 404, 'for
 ok((await pedir('POST', `formularios/${f.id}/links`, {})).status === 422, 'formulário público não gera link privado');
 const antes3 = correio.length;
 const lk = await chamar('POST', `formularios/${fc.id}/links`, { alvo_id: prj.id, destinatario_nome: 'Marina Costa', destinatario_email: 'marina@x.com', enviar_convite: true });
-const token = lk.url.split('/r/')[1];
-ok(lk.url.startsWith('https://f.odisse.com.br/r/') && !('token' in lk.registro) && correio.length === antes3 + 1 && correio.at(-1).texto.includes(lk.url), 'link criado, convite enviado com o endereço');
+const token = lk.url.split('/r/#')[1];
+ok(lk.url.startsWith('https://f.odisse.com.br/r/#') && !('token' in lk.registro) && correio.length === antes3 + 1 && correio.at(-1).texto.includes(lk.url), 'link criado, convite enviado com o endereço');
 ok((await chamar('GET', `formularios-links/${lk.registro.id}/url`)).url === lk.url, 'a equipe recupera o link');
 
 const v0 = (await pub(`formularios/link/${token}`, null, 'GET')).j;
@@ -193,11 +193,13 @@ ok((await pub(`formularios/link/${token}`, { dados: { moradores: 1 } })).status 
 
 const lk2 = (await chamar('POST', `formularios/${fc.id}/links`, { destinatario_nome: 'Outro' })).registro;
 await chamar('POST', `formularios-links/${lk2.id}/arquivar`, { versao: lk2.versao });
-const tk2 = (await chamar('GET', `formularios-links/${lk2.id}/url`)).url.split('/r/')[1];
+const tk2 = (await chamar('GET', `formularios-links/${lk2.id}/url`)).url.split('/r/#')[1];
 ok((await pub(`formularios/link/${tk2}`, null, 'GET')).status === 404, 'link revogado deixa de abrir');
 ok((await pub('formularios/link/naoexiste12345678901234', null, 'GET')).status === 404, 'token desconhecido: 404');
 const lk3 = await chamar('POST', `formularios/${fc.id}/links`, { expira_em: new Date(Date.now() - 1000).toISOString() });
-ok((await pub(`formularios/link/${lk3.url.split('/r/')[1]}`, null, 'GET')).status === 410, 'link vencido: 410');
+ok((await pub(`formularios/link/${lk3.url.split('/r/#')[1]}`, null, 'GET')).status === 410, 'link vencido: 410');
 ok((await pedir('POST', 'respostas', {})).status === 405, 'respostas só nascem pela página');
 
+const casca = htmlCasca('candidatura', { titulo: 'Trabalhe <no> Odisse', descricao: 'Linha 1\nLinha "2"' });
+ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casca.includes('Linha 1 Linha &quot;2&quot;') && casca.includes('data-slug="candidatura"'), 'casca da página: título e descrição escapados');
 console.log('todos os testes dos formulários passaram');
