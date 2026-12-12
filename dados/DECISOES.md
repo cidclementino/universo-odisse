@@ -241,7 +241,16 @@ repositório; rotas versionadas.
   os eventos que o Fillout mandava (`formulario_iniciado`, `formulario_etapa` com `step_id` = a pergunta, `formulario_enviado`)
   e a conversão do Google Ads no envio (`transaction_id` = a resposta). Vale na hora; a prévia não mede. As landing pages
   usam o linker com f.odisse.com.br para o gclid chegar.
-- Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
+- **Funil** (0038, Configurações › Funil, só público): `funil_cria` (nada, só contato, contato e oportunidade),
+  `funil_quando` (pela ficha: a equipe confere e confirma; sozinho: ao chegar), `funil_campos` (de quais perguntas vêm
+  nome, e-mail e telefone; vazio = pelo tipo) e `funil_servico` (título "Nome · serviço"). Mesmo e-mail ou telefone de
+  uma pessoa que já existe liga a ela. A oportunidade nasce em Lead, no núcleo do formulário, com a origem do link
+  (`lp-x` = Landing page · x; sem origem = Site) e as respostas numa interação com o link da ficha. Na resposta:
+  `pessoa_id`, `oportunidade_id`; a lista mostra a etapa. Sozinho que falha não derruba o envio.
+- **PDF no cartão** (0038, link de cliente): concluir gera o PDF no navegador (`assets/formularios-pdf.js`, jsPDF como
+  as propostas) com a assinatura SHA-256 do conteúdo no rodapé, sobe como arquivo e o liga ao cartão do escopo do link
+  (dono do arquivo; sem cartão, o projeto). `pdf_versao` conta: pedir ajuste e concluir de novo = versão seguinte, a
+  anterior fica. O cartão mostra os PDFs em Projetos › Escopo › "Respostas do cliente".
 
 ## Como mudar a estrutura
 

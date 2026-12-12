@@ -781,6 +781,8 @@ function escPainelAtualizar() {
       <div class="escm-esq">
         ${datas}${dec}
         ${bloco('Materiais', listaMats)}
+        ${(E.documentos || []).some((d) => d.dono_id === c.id) ? bloco('Respostas do cliente', `<div class="escm-mats">${E.documentos.filter((d) => d.dono_id === c.id)
+          .map((d) => `<button type="button" class="u-botao" data-doc="${escHtml(d.id)}" data-doc-nome="${escHtml(d.nome_original)}">${ESC_IC.fora}<span>${escHtml(d.nome_original)}</span></button>`).join('')}</div>`) : ''}
         ${bloco('Observações', `<textarea id="m-obs" rows="3" class="escm-obs" placeholder="Anotações deste cartão no projeto">${escHtml(c.observacoes || '')}</textarea>`)}
         ${bloco('Alterações deste cartão', listaAlts)}
         <div class="escm-pe">${c.encerramento ? '<span></span>' : c.suprimido_em ? '<button type="button" class="u-botao" id="m-restaurar">Restaurar ao escopo</button>' : `<button type="button" class="btn-link perigo" id="m-suprimir">Suprimir ${etapa ? 'a etapa' : 'este cartão'}</button>`}
@@ -792,6 +794,14 @@ function escPainelAtualizar() {
   raiz.querySelector('.escm-esq').scrollTop = rolagem;
   const $ = (s) => raiz.querySelector(s);
   $('.escm-fechar').onclick = escFecharCartao;
+  raiz.querySelectorAll('[data-doc]').forEach((b2) => b2.onclick = async () => {
+    try {
+      const blob = await Universo.baixarArquivo(b2.dataset.doc);
+      const url = URL.createObjectURL(blob);
+      Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { alert('Não foi possível abrir o PDF: ' + e.message); }
+  });
   raiz.querySelectorAll('[data-m-dur]').forEach((b2) => b2.onclick = () => escDuracao(c.id, Number(b2.dataset.mDur)));
   raiz.querySelectorAll('[data-m-mov]').forEach((b2) => b2.onclick = () => escMover(c.id, Number(b2.dataset.mMov)));
   const gd = $('#m-dias');

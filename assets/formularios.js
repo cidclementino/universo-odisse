@@ -112,7 +112,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
           { html: etiqueta(f.acesso === 'publico' ? 'Público' : 'Cliente'), celular: false },
           { html: quando(sit, tom) },
           { html: `<span class="fx-lista-fim">${n ? quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao') : ''}${f.arquivado_em ? ''
-            : `${situacaoDe(f)[0] === 'No ar' ? `<button type="button" class="ui-acao fx-mini" data-fx="ver-pagina" data-url="${esc(urlForm(f))}" title="Abre a página pública">Ver página ↗</button>`
+            : `${f.acesso === 'publico' && f.publicado_numero ? `<button type="button" class="ui-acao fx-mini" data-fx="copiar-link" data-url="${esc(urlForm(f))}" title="Copia ${esc(urlForm(f))}">Copiar link</button>` : ''}${situacaoDe(f)[0] === 'No ar' ? `<button type="button" class="ui-acao fx-mini" data-fx="ver-pagina" data-url="${esc(urlForm(f))}" title="Abre a página pública">Ver página ↗</button>`
               : `<button type="button" class="ui-acao fx-mini" data-fx="ver-previa" data-id="${esc(f.id)}" title="Abre o rascunho como a pessoa vai ver. Nada é gravado.">Ver prévia ↗</button>`}<button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
         ],
       };
@@ -126,7 +126,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       + secao({ titulo: verArquivados ? 'Arquivados' : 'Formulários', n: mostrar.length,
         lado: arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '',
         corpo: bandeja(lista({
-        colunas: 'minmax(0,1fr) 90px 110px 210px', colunasCelular: 'minmax(0,1fr) 90px 150px',
+        colunas: 'minmax(0,1fr) 90px 110px 300px', colunasCelular: 'minmax(0,1fr) 90px 150px',
         regua: [{ texto: 'Formulário' }, { texto: 'Acesso', celular: false }, { texto: 'Situação' }, { texto: '', fim: true }],
         linhas, vazio: verArquivados ? 'Nenhum formulário arquivado.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
       })) });
@@ -836,12 +836,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
       return;
     }
     const cliente = form().acesso === 'cliente';
+    // coluna Funil (0038): a etapa da oportunidade ligada; "—" = ainda não foi
+    const comFunil = !cliente && (form().funil_cria !== 'nada' || R.itens.some((r) => r.pessoa_id || r.oportunidade_id));
     const linhas = R.itens.map((r) => ({
       abre: r.id,
       celulas: [
         { html: nome(r.titulo || 'Sem nome', { contexto: r.email || '' }) },
         { html: !r.lida_em && r.estado === 'enviada' ? quando('Nova', 'atencao') : quando(ESTADOS[r.estado] || r.estado, r.estado === 'reaberta' ? 'atencao' : r.estado === 'concluida' ? 'ok' : '') },
         { html: esc(r.origem || ''), celular: false },
+        ...(comFunil ? [{ html: r.etapa_funil ? quando(ETAPAS[r.etapa_funil] || r.etapa_funil, 'ok') : r.pessoa_id ? quando('Contato', 'ok') : quando('—'), celular: false }] : []),
+        ...(cliente ? [{ html: r.pdf_arquivo_id ? quando(`PDF v${r.pdf_versao || 1}`, 'ok') : quando('—'), celular: false }] : []),
         { html: esc(dataHora(r.enviada_em || r.atualizado_em)), fim: true },
       ],
     }));
@@ -850,8 +854,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
       titulo: 'Respostas', n: total,
       lado: seg + (R.itens.length ? '<button type="button" class="ui-acao" data-fx="csv">Baixar planilha (CSV)</button>' : ''),
       corpo: bandeja(lista({
-        colunas: 'minmax(0,1fr) 120px 110px 130px', colunasCelular: 'minmax(0,1fr) 110px',
-        regua: [{ texto: cliente ? 'Cliente' : 'Quem respondeu' }, { texto: 'Estado' }, { texto: 'Origem', celular: false }, { texto: 'Enviada', fim: true }],
+        colunas: `minmax(0,1fr) 120px 110px ${comFunil || cliente ? '100px ' : ''}130px`, colunasCelular: 'minmax(0,1fr) 110px',
+        regua: [{ texto: cliente ? 'Cliente' : 'Quem respondeu' }, { texto: 'Estado' }, { texto: 'Origem', celular: false },
+          ...(comFunil ? [{ texto: 'Funil', celular: false }] : []), ...(cliente ? [{ texto: 'PDF', celular: false }] : []), { texto: 'Enviada', fim: true }],
         linhas, vazio: form().publicado_numero ? 'Nenhuma resposta ainda.' : 'Publique o formulário para receber respostas.',
       })) + botaoMais(R, total),
     });
@@ -906,9 +911,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
       etiqueta: quando(ESTADOS[r.estado] || r.estado, r.estado === 'reaberta' ? 'atencao' : '', { pequeno: true }),
       titulo: r.titulo || 'Resposta',
       texto: [r.enviada_em ? `Enviada em ${dataHora(r.enviada_em)}` : 'Ainda não enviada', r.origem ? `origem: ${r.origem}` : '', r.publicacao !== form().publicado_numero ? `versão ${r.publicacao} do formulário` : ''].filter(Boolean).join(' · '),
-      corpo: html + (r.pedido_ajuste ? `<div class="fx-pedido"><b>Ajuste pedido</b><p>${esc(r.pedido_ajuste)}</p></div>` : ''),
+      corpo: '<div data-extra></div>' + (html ? `<h4 class="fx-ficha-tit">Respostas</h4>${html}` : '')
+        + (r.pedido_ajuste ? `<div class="fx-pedido"><b>Ajuste pedido</b><p>${esc(r.pedido_ajuste)}</p></div>` : ''),
       acoes, larga: true,
     });
+    const extra = g.querySelector('[data-extra]');
+    if (!cliente && ['enviada', 'concluida'].includes(r.estado) && (form().funil_cria !== 'nada' || r.pessoa_id || r.oportunidade_id)) blocoFunil(r, extra);
+    if (cliente && (r.estado === 'concluida' || r.pdf_arquivo_id)) blocoPdf(r, extra);
     g.querySelectorAll('[data-assinatura]').forEach(async (el) => {
       const x = await apiBinario(`/api/v1/arquivos/${el.dataset.assinatura}/conteudo`).catch(() => null);
       if (!x?.ok) { el.textContent = '(desenho indisponível) '; return; }
@@ -920,9 +929,19 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (b) return abrirArquivo(b.dataset.arq, b.dataset.nome);
       const q = ev.target.closest('[data-r]')?.dataset.r;
       if (q === 'concluir') {
+        const bt = ev.target.closest('[data-r]');
+        bt.disabled = true; bt.textContent = 'Concluindo…';
         const x = await api(v1(`respostas/${r.id}/concluir`), { method: 'POST', body: JSON.stringify({ versao: r.versao }) });
-        if (x.status !== 200) return toque(erroDe(x));
-        toque('Resposta concluída'); gaveta.fechar(true); R = null; await lerFormulario(form().id); desenharForm();
+        if (x.status !== 200) { bt.disabled = false; bt.textContent = 'Concluir'; return toque(erroDe(x)); }
+        Object.assign(r, x.registro, { dados: r.dados, arquivos: r.arquivos });
+        // concluir gera o PDF e guarda no cartão do escopo
+        bt.textContent = 'Gerando o PDF…';
+        try {
+          const ctx = await lerContextoPdf(r);
+          await gerarPdf(r, ctx, ctx.cartao?.id || null);
+          toque('Concluída: o PDF está no cartão');
+        } catch (e) { toque('Concluída, mas o PDF não saiu: ' + e.message + '. Gere de novo na ficha.'); }
+        gaveta.fechar(true); R = null; await lerFormulario(form().id); desenharForm();
       }
       if (q === 'reabrir') {
         g.querySelector('.ui-gaveta__acoes').innerHTML = `<label class="fx-p__linha fx-largo fx-campos"><span class="fx-p__rot">O que o cliente precisa ajustar?</span>
@@ -943,6 +962,133 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const x = await api(v1(`respostas/${r.id}/lida`), { method: 'POST', body: '{}' });
       if (x.status === 200) { Object.assign(r, x.registro, { dados: r.dados, arquivos: r.arquivos }); }
     }
+  }
+
+  // ---------------------------------------------------------------- funil e PDF na ficha (0038)
+
+  const ETAPAS = { lead: 'Lead', contato: 'Contato', briefing: 'Briefing', proposta: 'Proposta', negociacao: 'Negociação', ganha: 'Ganha', perdida: 'Perdida' };
+  const ORIGENS = { landing_page: 'Landing page', site: 'Site', instagram: 'Instagram', indicacao: 'Indicação', herma: 'Herma', radar: 'Radar', outro: 'Outro' };
+  const NUCLEO_NOME = Object.fromEntries(NUCLEOS);
+  const fuLinha = (rot, html) => `<div class="fx-fu__linha"><span>${esc(rot)}</span><span>${html}</span></div>`;
+  const fuBloco = (titulo, lado, linhas) => `<div class="fx-fu"><div class="fx-fu__cab"><h4>${esc(titulo)}</h4>${lado ? `<span>${esc(lado)}</span>` : ''}</div>${bandeja(linhas)}</div>`;
+  const linkContato = (p) => `<a href="/vendas/contatos.html#${esc(p.id)}" target="_blank" rel="noopener">${esc(p.nome)}</a>`;
+
+  async function blocoFunil(r, alvo, { novaPessoa = false, escolher = false } = {}) {
+    alvo.innerHTML = '<p class="u-apoio">Conferindo o funil…</p>';
+    const x = await api(v1(`respostas/${r.id}/funil`));
+    if (x.status !== 200) { alvo.innerHTML = `<p class="u-apoio">Funil: ${esc(erroDe(x))}</p>`; return; }
+    const ja = x.ligada || (x.cria === 'contato' && r.pessoa_id && x.pessoa);
+    if (ja) {
+      alvo.innerHTML = fuBloco('No funil', '', [
+        x.pessoa ? fuLinha('Contato', linkContato(x.pessoa)) : '',
+        x.ligada ? fuLinha('Oportunidade', `<a href="/vendas/crm.html#${esc(x.ligada.id)}" target="_blank" rel="noopener">${esc(x.ligada.titulo)}</a> · ${esc(ETAPAS[x.ligada.etapa_funil] || x.ligada.etapa_funil)}`) : '',
+      ].join(''));
+      return;
+    }
+    if (x.cria === 'nada') { alvo.innerHTML = ''; return; }
+    const p = novaPessoa ? null : x.pessoa;
+    const ct = x.contato;
+    const o = x.oportunidade;
+    const comOpo = x.cria === 'oportunidade';
+    const linhas = [
+      fuLinha('Contato', p
+        ? `<b>Já existe</b> · ${linkContato(p)}<small>mesmo e-mail ou telefone · <button type="button" class="fx-texto" data-funil="nova-pessoa">é outra pessoa</button></small>`
+        : `<b>Novo</b> · ${esc(ct.nome || ct.email || 'Sem nome')}<small>${esc([ct.email, ct.telefone].filter(Boolean).join(' · ') || 'sem e-mail nem telefone')}${x.pessoa ? ' · <button type="button" class="fx-texto" data-funil="mesma-pessoa">usar o que já existe</button>' : ' · nenhum contato com este e-mail ou telefone'}</small>`),
+      comOpo ? fuLinha('Oportunidade', `<b>${esc((p ? `${p.nome} · ${o.titulo.split(' · ').slice(1).join(' · ')}` : o.titulo))}</b><small>${esc([o.nucleo_id ? `núcleo ${NUCLEO_NOME[o.nucleo_id] || o.nucleo_id}` : '', 'etapa Lead'].filter(Boolean).join(' · '))}</small>`) : '',
+      comOpo ? fuLinha('Origem', `${esc(ORIGENS[o.origem] || o.origem)}${o.origem_detalhe ? ` · ${esc(o.origem_detalhe)}` : ''}${r.origem ? `<small>do link: origem=${esc(r.origem)}</small>` : ''}`) : '',
+      fuLinha('Interação', `As respostas entram no histórico ${comOpo ? 'da oportunidade' : 'do contato'}, com o link desta ficha.`),
+    ].join('');
+    const principal = comOpo ? (p ? 'Criar a oportunidade' : 'Criar contato e oportunidade') : (p ? 'Ligar a este contato' : 'Criar o contato');
+    const abertas = comOpo && p ? x.abertas : [];
+    alvo.innerHTML = fuBloco('Levar ao funil', 'nada é criado até você confirmar', linhas)
+      + (escolher && abertas.length
+        ? `<div class="fx-fu__abertas"><p class="u-apoio">Oportunidades abertas de ${esc(p.nome)}:</p>${abertas.map((a) => `<button type="button" class="ui-acao" data-funil-opo="${esc(a.id)}">${esc(a.titulo)} · ${esc(ETAPAS[a.etapa_funil] || a.etapa_funil)}</button>`).join('')}
+           <button type="button" class="fx-texto" data-funil="voltar">voltar</button></div>`
+        : `<div class="fx-fu__acoes"><span class="fx-fu__principal"><button type="button" class="ui-botao-largo" data-funil="criar">${esc(principal)}</button></span>${abertas.length ? '<button type="button" class="ui-acao" data-funil="escolher">Ligar a uma que já existe</button>' : ''}</div>`);
+    alvo.onclick = async (ev) => {
+      const b = ev.target.closest('[data-funil], [data-funil-opo]');
+      if (!b) return;
+      const acaoF = b.dataset.funil;
+      if (acaoF === 'nova-pessoa') return blocoFunil(r, alvo, { novaPessoa: true });
+      if (acaoF === 'mesma-pessoa' || acaoF === 'voltar') return blocoFunil(r, alvo);
+      if (acaoF === 'escolher') return blocoFunil(r, alvo, { escolher: true });
+      b.disabled = true;
+      const corpo = { versao: r.versao, nova_pessoa: novaPessoa, pessoa_id: p?.id || null, oportunidade_id: b.dataset.funilOpo || null };
+      const y = await api(v1(`respostas/${r.id}/funil`), { method: 'POST', body: JSON.stringify(corpo) });
+      if (y.status !== 200) { b.disabled = false; return toque(erroDe(y)); }
+      Object.assign(r, y.registro, { dados: r.dados, arquivos: r.arquivos });
+      r.etapa_funil = y.oportunidade_id ? (r.etapa_funil || 'lead') : null;
+      toque(y.oportunidade_id ? 'No funil: contato e oportunidade' : 'Contato ligado');
+      blocoFunil(r, alvo);
+      if (aba === 'respostas' && verResp === 'enviadas') desenharRespostas(pagina.querySelector('[data-corpo]'));
+    };
+  }
+
+  async function lerContextoPdf(r) {
+    const x = await api(v1(`respostas/${r.id}/pdf`));
+    if (x.status !== 200) throw new Error(erroDe(x));
+    return x;
+  }
+
+  // monta o PDF (assets/formularios-pdf.js), sobe como arquivo e liga à resposta e ao cartão
+  async function gerarPdf(r, ctx, cartaoId) {
+    const { montarPdfResposta } = await import('./formularios-pdf.js');
+    const versao = (r.pdf_versao || 0) + 1;
+    const cartao = (cartaoId && ctx.cartoes.find((c) => c.id === cartaoId)) || ctx.cartao || null;
+    const { blob, sha256 } = await montarPdfResposta({
+      r, campos: camposDa(r), ctx: { ...ctx, cartao }, versao,
+      lerArquivo: async (id) => { const x = await apiBinario(`/api/v1/arquivos/${id}/conteudo`); if (!x.ok) throw new Error('arquivo'); return x.blob(); },
+    });
+    const nomeArq = [cartao?.codigo, ctx.formulario.titulo, ctx.projeto?.nome].filter(Boolean).join(' · ').replace(/[\\/:*?"<>|]/g, '-').slice(0, 150)
+      + (versao > 1 ? ` v${versao}` : '') + '.pdf';
+    const c = await api(v1('arquivos'), { method: 'POST', body: JSON.stringify({ nome_original: nomeArq, tipo_mime: 'application/pdf', categoria: 'outro',
+      tamanho: blob.size, legenda: `SHA-256 ${sha256}`, dono_id: r.id }) });
+    if (c.status !== 200 && c.status !== 201) throw new Error(erroDe(c));
+    const up = await apiBinario(`/api/v1/arquivos/${c.registro.id}/conteudo?variante=g`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/pdf' } });
+    if (!up.ok) throw new Error('não foi possível guardar o PDF');
+    const z = await api(v1(`respostas/${r.id}/pdf`), { method: 'POST', body: JSON.stringify({ versao: r.versao, arquivo_id: c.registro.id, cartao_id: cartao?.id || null, versao_pdf: versao }) });
+    if (z.status !== 200) throw new Error(erroDe(z));
+    Object.assign(r, z.registro, { dados: r.dados, arquivos: r.arquivos });
+    return z;
+  }
+
+  async function blocoPdf(r, alvo, ctxPronto = null) {
+    if (!ctxPronto) alvo.innerHTML = '<p class="u-apoio">Conferindo o PDF…</p>';
+    let ctx = ctxPronto;
+    try { ctx = ctx || await lerContextoPdf(r); } catch (e) { alvo.innerHTML = `<p class="u-apoio">PDF: ${esc(e.message)}</p>`; return; }
+    const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+    const hash = String(ctx.pdf?.legenda || '').replace(/^SHA-256 /, '');
+    const linhas = [
+      fuLinha('Cartão', ctx.projeto
+        ? `<select data-pdf-cartao aria-label="Cartão do escopo"><option value="">Sem cartão (fica no projeto)</option>${ctx.cartoes.map((c) => `<option value="${esc(c.id)}"${ctx.cartao?.id === c.id ? ' selected' : ''}>${esc([c.codigo, c.texto].filter(Boolean).join(' · '))}</option>`).join('')}</select>
+           <small>${esc(ctx.projeto.nome)}${ctx.cartao?.fase_nome ? ` · ${esc(ctx.cartao.fase_nome)}` : ''}</small>`
+        : 'O link não é de um projeto: o PDF fica com a resposta.'),
+      fuLinha('PDF', ctx.pdf ? `<b>${esc(ctx.pdf.nome_original)}</b><small>${esc([ctx.pdf.tamanho ? kb(ctx.pdf.tamanho) : '', `versão ${ctx.versao}`, dataHora(ctx.pdf.criado_em)].filter(Boolean).join(' · '))}</small>` : 'Ainda não gerado.'),
+      hash ? fuLinha('Conferência', `Assinatura SHA-256 <code>${esc(hash.slice(0, 8))} … ${esc(hash.slice(-8))}</code>, impressa no rodapé. O PDF não muda depois de gerado.`) : '',
+    ].join('');
+    alvo.innerHTML = fuBloco('No escopo do projeto', ctx.pdf ? 'gerado ao concluir' : '', linhas)
+      + `<div class="fx-fu__acoes">${ctx.pdf ? `<span class="fx-fu__principal"><button type="button" class="ui-botao-largo" data-pdf="abrir">Abrir PDF</button></span><button type="button" class="ui-acao" data-pdf="gerar">Gerar de novo</button>`
+        : '<span class="fx-fu__principal"><button type="button" class="ui-botao-largo" data-pdf="gerar">Gerar PDF</button></span>'}</div>`
+      + (ctx.pdf ? '<p class="u-apoio fx-fu__nota">Pedir ajuste reabre a resposta; ao concluir de novo sai a versão seguinte, e a anterior fica guardada.</p>' : '');
+    alvo.onchange = async (ev) => {
+      if (!ev.target.matches('[data-pdf-cartao]')) return;
+      const cid = ev.target.value || null;
+      if (!ctx.pdf) { ctx = { ...ctx, cartao: ctx.cartoes.find((c) => c.id === cid) || null }; return blocoPdf(r, alvo, ctx); }
+      if (!cid) return toque('Escolha um cartão');
+      const y = await api(v1(`respostas/${r.id}/pdf`), { method: 'POST', body: JSON.stringify({ versao: r.versao, cartao_id: cid }) });
+      if (y.status !== 200) return toque(erroDe(y));
+      Object.assign(r, y.registro, { dados: r.dados, arquivos: r.arquivos });
+      toque('O PDF foi para o outro cartão');
+      blocoPdf(r, alvo, y);
+    };
+    alvo.onclick = async (ev) => {
+      const b = ev.target.closest('[data-pdf]');
+      if (!b) return;
+      if (b.dataset.pdf === 'abrir') return abrirArquivo(ctx.pdf.id, ctx.pdf.nome_original);
+      b.disabled = true; b.textContent = 'Gerando…';
+      try { const z = await gerarPdf(r, ctx, ctx.cartao?.id || null); toque('PDF gerado'); blocoPdf(r, alvo, z); }
+      catch (e) { b.disabled = false; b.textContent = 'Gerar PDF'; toque('O PDF não saiu: ' + e.message); }
+    };
   }
 
   async function baixarCsv() {
@@ -1103,6 +1249,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
           ${guardaId === 'outro' ? `<div class="fx-cfg__datas"><label><span>Meses</span><input type="number" min="1" max="120" data-cfg="guardar_meses" class="fx-cfg__num" value="${esc(guarda ?? '')}"></label></div>` : ''}`)}
       </div>
 
+      ${publico ? desenharCfgFunil(f) : ''}
+
       ${publico ? `<h2 class="fx-cfg__sec">Medição</h2>
       <div class="fx-cfg__caixa">
         ${linhaCfg('Google Analytics (GA4)', 'Conta quem abre, até que pergunta chega e quem envia. O mesmo ID das landing pages.',
@@ -1125,6 +1273,33 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <p class="fx-cfg__d">Arquivar tira a página do ar e guarda as respostas. Dá para restaurar.</p>
         <button type="button" class="fx-texto is-perigo" data-fx="arquivar">Arquivar formulário</button></div>`}
     </div>`;
+  }
+
+  // Configurações › Funil (0038): o que a resposta cria, quando, e de quais perguntas vêm nome, e-mail e telefone
+  function desenharCfgFunil(f) {
+    const cria = f.funil_cria || 'nada';
+    let mapa = {};
+    try { mapa = JSON.parse(f.funil_campos || '{}') || {}; } catch { mapa = {}; }
+    const qs = campos.filter((c) => c.id && !SO_EXIBICAO.includes(c.tipo));
+    const tiposDe = { nome: ['texto', 'nome'], email: ['email'], telefone: ['telefone'] };
+    const sel = (k, rot) => `<label class="fx-cfg__mapa"><span>${rot}</span><select data-cfg-funil="${k}" aria-label="${rot}">
+      <option value="">Pelo tipo da pergunta</option>
+      ${qs.filter((c) => tiposDe[k].includes(c.tipo)).map((c) => `<option value="${esc(c.id)}"${mapa[k] === c.id ? ' selected' : ''}>${esc(c.rotulo || c.id)}</option>`).join('')}</select></label>`;
+    return `<h2 class="fx-cfg__sec">Funil</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('O que a resposta cria', 'Candidatura cria só o contato; pedido de projeto cria contato e oportunidade.',
+          segmentado([{ id: 'nada', rotulo: 'Nada' }, { id: 'contato', rotulo: 'Só contato' }, { id: 'oportunidade', rotulo: 'Contato e oportunidade' }], cria, 'cfg-funil-cria', 'O que a resposta cria'))}
+        ${cria === 'nada' ? '' : `
+        ${linhaCfg('Quando', 'Pela ficha: você confere e confirma em cada resposta. Sozinho: cria ao chegar.',
+          segmentado([{ id: 'ficha', rotulo: 'Pela ficha' }, { id: 'sozinho', rotulo: 'Sozinho' }], f.funil_quando || 'ficha', 'cfg-funil-quando', 'Quando vai ao funil'))}
+        ${linhaCfg('Quem é a pessoa', 'As perguntas que dão nome, e-mail e telefone. Mesmo e-mail ou telefone de um contato que já existe: liga a ele em vez de criar outro.',
+          `<div class="fx-cfg__mapas">${sel('nome', 'Nome')}${sel('email', 'E-mail')}${sel('telefone', 'Telefone')}</div>`)}
+        ${cria === 'oportunidade' ? linhaCfg('Oportunidade', 'Título: nome da pessoa · serviço. Entra na etapa Lead, no núcleo do formulário (Identificação).',
+          `<input data-cfg="funil_servico" value="${esc(f.funil_servico || '')}" placeholder="${esc(f.nome)}" maxlength="80" aria-label="Serviço no título da oportunidade">`) : ''}
+        ${linhaCfg('Origem', 'Vem do link do formulário. Sem origem no link, fica Site.',
+          `<div class="fx-cfg__origens"><span>origem=lp-…</span><span>Landing page · o resto do nome</span><span>origem=instagram</span><span>Instagram</span>
+            <span>origem=contato</span><span>Site · contato</span><span>outra</span><span>Outro · o texto do link</span></div>`)}`}
+      </div>`;
   }
 
   // salva um ajuste; se o servidor recusar, mostra o erro e volta ao valor guardado
@@ -1160,6 +1335,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (t.dataset.cfg === 'limite_respostas' || t.dataset.cfg === 'guardar_meses') return salvarAjuste({ [t.dataset.cfg]: t.value ? Number(t.value) : null });
       if (t.dataset.cfg === 'nome') { if (!t.value.trim()) { t.value = form().nome; return; } return salvarAjuste({ nome: t.value.trim() }, { redesenhar: false }); }
       if (t.dataset.cfg === 'slug') return salvarAjuste({ slug: t.value.trim() });
+      if (t.dataset.cfg === 'funil_servico') return salvarAjuste({ funil_servico: t.value.trim() || null }, { redesenhar: false });
+      if (t.dataset.cfgFunil) {
+        let mapa = {};
+        try { mapa = JSON.parse(form().funil_campos || '{}') || {}; } catch { mapa = {}; }
+        if (t.value) mapa[t.dataset.cfgFunil] = t.value; else delete mapa[t.dataset.cfgFunil];
+        return salvarAjuste({ funil_campos: Object.keys(mapa).length ? mapa : null }, { redesenhar: false });
+      }
       if (t.dataset.cfg === 'medicao_ga4' || t.dataset.cfg === 'medicao_ads') return salvarAjuste({ [t.dataset.cfg]: t.value.trim() || null });
       if (t.dataset.cfg === 'nucleo') return salvarAjuste({ nucleo: t.value || null }, { redesenhar: false });
       if (t.dataset.cfgSn) return salvarAjuste({ [t.dataset.cfgSn]: t.checked ? 1 : 0 });
@@ -1196,6 +1378,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return f.aberto ? desenharConfig(pagina.querySelector('[data-corpo]')) : salvarAjuste({ aberto: 1 });
       }
       if (nomeSeg === 'cfg-quando') return salvarAjuste({ avisar_quando: v });
+      if (nomeSeg === 'cfg-funil-cria') return salvarAjuste({ funil_cria: v });
+      if (nomeSeg === 'cfg-funil-quando') return salvarAjuste({ funil_quando: v });
       if (nomeSeg === 'cfg-guarda') {
         if (v === 'outro') { cfgOutro = true; return desenharConfig(pagina.querySelector('[data-corpo]')); }
         cfgOutro = false;
@@ -1226,6 +1410,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (b) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
+        if (q === 'copiar-link' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); return copiar(b.dataset.url); }
         if (q === 'ver-pagina' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); return window.open(b.dataset.url, '_blank', 'noopener'); }
         if (q === 'ver-previa' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return previaDe(b.dataset.id); }
         if (q === 'duplicar' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return gavetaDuplicar(b.dataset.id); }
