@@ -2,7 +2,7 @@
 // Rodar: node --no-warnings worker/testes/formularios.test.mjs
 import { criarD1 } from './d1.mjs';
 import { api } from '../dados/api.js';
-import { rotina, novidades, htmlCasca, htmlRedirecionar } from '../dados/formularios.js';
+import { rotina, novidades, htmlCasca, htmlRedirecionar, validarCampos, validarDados } from '../dados/formularios.js';
 
 const DIR = decodeURIComponent(new URL('../../dados/migracoes', import.meta.url).pathname);
 const r2 = new Map();
@@ -10,6 +10,7 @@ const correio = [];
 let correioFalha = false;
 const env = {
   DB: criarD1(DIR),
+  UNIVERSO_SENHA: 'senha-de-teste',
   ARQUIVOS: { put: async (k, v) => { r2.set(k, v); }, get: async (k) => (r2.has(k) ? { body: r2.get(k), httpMetadata: {} } : null) },
   correio: async (_env, m) => { if (correioFalha) throw new Error('fora do ar'); correio.push(m); },
 };
@@ -291,4 +292,38 @@ ok(redir.includes("location.replace('/candidatura-2027/' + location.search)") &&
 
 const casca = htmlCasca('candidatura', { titulo: 'Trabalhe <no> Odisse', descricao: 'Linha 1\nLinha "2"' });
 ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casca.includes('Linha 1 Linha &quot;2&quot;') && casca.includes('data-slug="candidatura"'), 'casca da página: título e descrição escapados');
+// condição "todas" (e) com caixas de marcar; "qualquer uma" (ou) é o padrão
+{
+  const cs = JSON.parse(validarCampos([
+    { id: 'usos', tipo: 'marcar', rotulo: 'Usos', opcoes: ['Morar', 'Trabalhar', 'Alugar'] },
+    { id: 'misto', tipo: 'texto', rotulo: 'Misto', obrig: true, se: { campo: 'usos', valor: ['Morar', 'Trabalhar'], todas: true } },
+    { id: 'algum', tipo: 'texto', rotulo: 'Algum', obrig: true, se: { campo: 'usos', valor: ['Morar', 'Trabalhar'] } },
+  ]));
+  ok(cs[1].se.todas === true && !cs[2].se.todas, 'condição guarda "todas" só quando pedido');
+  const falta = (dados) => { try { validarDados(cs, dados, { final: true }); return []; } catch (e) { return e.message; } };
+  ok(!String(falta({ usos: ['Morar'], algum: 'x' })).includes('Misto'), '"todas": uma opção só não mostra a pergunta');
+  ok(String(falta({ usos: ['Morar', 'Trabalhar'], algum: 'x' })).includes('Misto'), '"todas": com as duas marcadas, a pergunta aparece e é exigida');
+  ok(String(falta({ usos: ['Trabalhar'] })).includes('Algum'), '"qualquer uma": uma opção basta');
+  const esc = JSON.parse(validarCampos([
+    { id: 'a', tipo: 'escolha', rotulo: 'A', opcoes: ['X', 'Y'] },
+    { id: 'b', tipo: 'texto', rotulo: 'B', se: { campo: 'a', valor: ['X', 'Y'], todas: true } }]));
+  ok(!esc[1].se.todas, 'escolha (uma resposta) não aceita "todas"');
+}
+// prévia do rascunho: link assinado de 1 h, mostra o rascunho (não o publicado) e não recebe respostas
+{
+  const fp = (await chamar('POST', 'formularios', { nome: 'Prévia', slug: 'previa-teste', acesso: 'publico',
+    campos: [{ id: 'nome', tipo: 'texto', rotulo: 'Nome' }, { id: 'proj', tipo: 'automatico', rotulo: 'Projeto', fonte: 'projeto' }] })).registro;
+  ok((await pedir('POST', 'formularios', { nome: 'Y', slug: 'previa', campos: [] })).status === 422, '"previa" é endereço reservado');
+  const pv = await chamar('POST', `formularios/${fp.id}/previa`, {});
+  ok(pv.url.includes('/previa/#') && pv.token.startsWith(fp.id + '.'), 'link de prévia com o token depois do #');
+  const vista = await pub(`formularios/previa/${pv.token}`, null, 'GET');
+  ok(vista.status === 200 && vista.j.formulario.campos.length === 2 && vista.j.previa && vista.j.automaticos.proj === 'Casa Exemplo', 'prévia mostra o rascunho nunca publicado, com exemplos do estúdio');
+  const [id, exp, sig] = pv.token.split('.');
+  ok((await pub(`formularios/previa/${id}.${exp}.${sig.slice(0, -2)}xx`, null, 'GET')).status === 404, 'prévia com assinatura errada não abre');
+  ok((await pub(`formularios/previa/${id}.${Number(exp) + 10}.${sig}`, null, 'GET')).status === 404, 'prévia com prazo mexido não abre');
+  ok((await pub(`formularios/previa/${pv.token}`, { dados: {} }, 'POST')).status === 405, 'prévia não recebe respostas');
+  const velho = (await import('../dados/formularios.js')).criarPrevia;
+  const antigo = await velho(env, fp.id, Date.now() - 2 * 3600e3);
+  ok((await pub(`formularios/previa/${antigo.token}`, null, 'GET')).status === 410, 'prévia vencida avisa que expirou');
+}
 console.log('todos os testes dos formulários passaram');

@@ -4,6 +4,7 @@
 //   GET  formularios/novidades                  -> { itens: [{ formulario_id, nome, novas }] } respostas não lidas (Início)
 //   GET  formularios/:id/painel                 -> { formulario, pendente, publicacao, contagem, links }
 //   POST formularios/:id/publicar               -> retrato numerado; 409 sem_mudanca
+//   POST formularios/:id/previa                 -> { token, url, expira_em } link de prévia do rascunho (1 h)
 //   GET  formularios/:id/respostas?estado=&de=&limite=   -> respostas com os dados (lista da tela)
 //   POST formularios/:id/links { alvo_id?, destinatario_nome?, destinatario_email?, expira_em?, enviar_convite? }
 //                                               -> { registro, url } link privado (só formulários de cliente)
@@ -19,6 +20,7 @@
 //   PUT  formularios/publico/:slug/respostas/:rsp/arquivos/:campo?chave=…&nome=…   (corpo binário)
 //   POST formularios/publico/:slug/respostas/:rsp/enviar { chave, dados, origem? }
 //   GET  formularios/link/:token                            -> retrato + a resposta do cliente (rascunho ou enviada)
+//   GET  formularios/previa/:token                          -> o RASCUNHO, para a prévia (link de 1 h; nada se grava)
 //   POST formularios/link/:token { dados, enviar? }         -> salva (rascunho) ou envia
 //   PUT  formularios/link/:token/arquivos/:campo?nome=…     (corpo binário)
 //
@@ -168,6 +170,8 @@ export function validarCampos(valor) {
       const v = c.se.valor;
       if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) erros.push(`${onde}: a condição precisa de um valor`);
       n.se = { campo: alvo, valor: Array.isArray(v) ? v.map(String) : (typeof v === 'boolean' ? v : String(v)) };
+      // "todas" (e): só faz sentido com várias opções de caixas de marcar; sem isso vale "qualquer uma" (ou)
+      if (c.se.todas === true && Array.isArray(v) && v.length > 1 && vistos.get(alvo)?.tipo === 'marcar') n.se.todas = true;
     }
     vistos.set(id, n);
     return n;
@@ -194,7 +198,7 @@ export function conferirCondicoes(campos) {
 function validarSlug(s) {
   const slug = normalizar(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   if (slug.length < 2 || slug.length > 60) throw new ErroApi(422, 'Endereço: de 2 a 60 letras, números e hífens');
-  if (['r', 'api', 'arq', 'admin', 'publico', 'link'].includes(slug)) throw new ErroApi(422, 'Endereço: este nome é reservado');
+  if (['r', 'api', 'arq', 'admin', 'publico', 'link', 'previa'].includes(slug)) throw new ErroApi(422, 'Endereço: este nome é reservado');
   return slug;
 }
 
@@ -370,7 +374,7 @@ function condicaoBate(c, dados) {
   const quer = Array.isArray(c.se.valor) ? c.se.valor : [c.se.valor];
   if (typeof c.se.valor === 'boolean') return !!atual === c.se.valor;
   const tem = Array.isArray(atual) ? atual.map(String) : (atual === undefined || atual === null ? [] : [String(atual)]);
-  return quer.some((v) => tem.includes(String(v)));
+  return c.se.todas ? quer.every((v) => tem.includes(String(v))) : quer.some((v) => tem.includes(String(v)));
 }
 
 const vazio = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || v === false;
@@ -525,6 +529,38 @@ async function exigirAberto(env, f) {
 }
 
 // Para a página: o retrato publicado, sem nada interno.
+// ---------------------------------------------------------------- prévia do rascunho
+// Link assinado (frm_id.expira.assinatura) que vale 1 h. Nada fica guardado: a assinatura é um HMAC com uma chave
+// derivada da senha da equipe (trocar a senha encerra as prévias abertas). O token vai depois do # na página.
+const PREVIA_SEGUNDOS = 3600;
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function assinarPrevia(env, base) {
+  if (!env.UNIVERSO_SENHA) throw new ErroApi(503, 'prévia não configurada');
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(`previa-formularios:${env.UNIVERSO_SENHA}`),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(base)));
+}
+export async function criarPrevia(env, frmId, agora = Date.now()) {
+  const exp = Math.floor(agora / 1000) + PREVIA_SEGUNDOS;
+  const base = `${frmId}.${exp}`;
+  const token = `${base}.${await assinarPrevia(env, base)}`;
+  return { token, url: `${env.FORMULARIOS_URL || URL_PUBLICA}/previa/#${token}`, expira_em: new Date(exp * 1000).toISOString() };
+}
+async function lerPrevia(env, token, agora = Date.now()) {
+  const [id, exp, sig] = String(token || '').split('.');
+  if (!/^frm_[\w-]+$/.test(id || '') || !/^\d+$/.test(exp || '') || !sig) throw new ErroApi(404, 'nao_encontrado');
+  const certo = await assinarPrevia(env, `${id}.${exp}`);
+  let dif = certo.length ^ sig.length;
+  for (let i = 0; i < certo.length; i++) dif |= certo.charCodeAt(i) ^ (sig.charCodeAt(i) || 0);
+  if (dif) throw new ErroApi(404, 'nao_encontrado');
+  if (Number(exp) * 1000 < agora) throw new ErroApi(410, 'previa_expirada');
+  const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(id).first();
+  if (!f) throw new ErroApi(404, 'nao_encontrado');
+  return { f, expira_em: new Date(Number(exp) * 1000).toISOString() };
+}
+// na prévia, o que o estúdio preencheria aparece com exemplos
+const EXEMPLOS_AUTOMATICOS = { projeto: 'Casa Exemplo', cliente: 'Nome do cliente' };
+
 const paraPagina = (f, pub) => ({
   slug: f.slug, acesso: f.acesso, nucleo: f.nucleo, publicacao: pub.numero,
   fundo: pub.dados.fundo || 'claro',
@@ -870,8 +906,19 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
   const [rota, a, b, c, d] = partes;
 
   // ---- página pública (e prévia do hub)
-  if (rota === 'formularios' && (a === 'publico' || a === 'link')) {
+  if (rota === 'formularios' && (a === 'publico' || a === 'link' || a === 'previa')) {
     if (!['formularios', 'hub'].includes(ferramenta)) throw new ErroApi(403, 'esta ferramenta não pode ver isto');
+
+    // prévia do rascunho: só leitura; a página confere as respostas e mostra o fim sem enviar
+    if (a === 'previa') {
+      if (c || m !== 'GET') throw new ErroApi(405, 'a prévia não recebe respostas');
+      const { f, expira_em } = await lerPrevia(env, b);
+      const retrato = retratoDe(f);
+      const auto = await automaticos(env, retrato.campos, null);
+      for (const x of retrato.campos) if (x.tipo === 'automatico' && !auto[x.id] && EXEMPLOS_AUTOMATICOS[x.fonte]) auto[x.id] = EXEMPLOS_AUTOMATICOS[x.fonte];
+      return { formulario: paraPagina(f, { numero: 0, dados: retrato }), aberto: true, automaticos: auto,
+        previa: { salvo_em: f.atualizado_em, expira_em, publicado: !!f.publicado_numero } };
+    }
 
     if (a === 'publico') {
       const f = await formularioPorSlug(env, b);
@@ -949,6 +996,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       if (Number(corpo?.versao) !== f.versao) throw new ErroApi(409, 'conflito', { registro: f });
       return publicar(env, ferramenta, f, aux);
     }
+    if (b === 'previa' && m === 'POST') return criarPrevia(env, f.id);
     if (b === 'painel' && m === 'GET') {
       const u = await ultimaPublicacao(env, f.id);
       const pendente = !u || u.assinatura !== (await sha256(JSON.stringify(retratoDe(f))));
