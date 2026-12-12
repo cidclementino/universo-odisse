@@ -790,8 +790,11 @@ async function montarFunil(env, f, r) {
   const nomeBruto = (qc.nome && typeof dados[qc.nome.id] === 'string' && dados[qc.nome.id].trim()) || r.titulo || null;
   let nome = nomeBruto;
   try { if (nomeBruto) nome = lerTexto(nomeBruto, 'nome') || nomeBruto; } catch { /* fica como veio */ }
-  const email = (qc.email && dados[qc.email.id]) || r.email || null;
-  const telefone = (qc.telefone && dados[qc.telefone.id]) || null;
+  // sem pergunta escolhida, vale a primeira do tipo que a pessoa preencheu (ex.: telefone ou WhatsApp)
+  const cfg = lerJson(f.funil_campos, {}) || {};
+  const primeiro = (tipo) => campos.find((c) => c.tipo === tipo && dados[c.id])?.id;
+  const email = (cfg.email ? dados[cfg.email] : dados[primeiro('email')]) || r.email || null;
+  const telefone = (cfg.telefone ? dados[cfg.telefone] : dados[primeiro('telefone')]) || null;
   const pessoa = r.pessoa_id
     ? await env.DB.prepare('SELECT id, nome, email, telefone, whatsapp FROM pessoas WHERE id = ?').bind(r.pessoa_id).first()
     : await pessoaParecida(env, email, telefone);
