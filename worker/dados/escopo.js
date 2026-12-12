@@ -59,8 +59,14 @@ export async function lerEscopo(env, prjId) {
     env.DB.prepare(`SELECT a.*, c.codigo AS cartao_codigo, c.texto AS cartao_texto, c.tipo AS cartao_tipo
       FROM escopo_alteracoes a LEFT JOIN escopo_cartoes c ON c.id = a.cartao_id WHERE a.projeto_id = ? ORDER BY a.em DESC, a.atualizado_em DESC`).bind(prjId),
   ]);
+  // documentos dos cartões (0038): os PDFs das respostas do cliente guardados no cartão
+  const ids = c.results.map((x) => x.id);
+  const docs = ids.length ? (await env.DB.prepare(`SELECT id, dono_id, nome_original, tamanho, criado_em, legenda FROM arquivos
+    WHERE arquivado_em IS NULL AND variantes IS NOT NULL AND dono_id IN (SELECT id FROM escopo_cartoes WHERE projeto_id = ?) ORDER BY criado_em DESC`)
+    .bind(prjId).all()).results : [];
   return {
     projeto: p,
+    documentos: docs,
     cartoes: c.results.map((x) => ({ ...x, decisao: lerJson(x.decisao), materiais: lerMats(x) })),
     alteracoes: a.results.map((x) => ({ ...x, antes: lerJson(x.antes, x.antes), depois: lerJson(x.depois, x.depois) })),
   };

@@ -361,7 +361,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
@@ -1001,9 +1001,13 @@ export const TABELAS = {
       registrar_incompletas: T('sn', { rotulo: 'Registrar respostas incompletas' }), // 0036
       medicao_ga4: T('texto', { max: 20, rotulo: 'Google Analytics (GA4)' }), // 0037
       medicao_ads: T('texto', { max: 80, rotulo: 'Conversão do Google Ads' }), // 0037
+      funil_cria: T('lista', { valores: ['nada', 'contato', 'oportunidade'], rotulo: 'O que a resposta cria' }), // 0038
+      funil_quando: T('lista', { valores: ['ficha', 'sozinho'], rotulo: 'Quando vai ao funil' }), // 0038
+      funil_campos: T('json', { max: 400, rotulo: 'Perguntas do contato' }), // 0038
+      funil_servico: T('texto', { max: 80, rotulo: 'Serviço (título da oportunidade)' }), // 0038
     },
     imutaveis: ['acesso'],
-    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0 },
+    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0, funil_cria: 'nada', funil_quando: 'ficha' },
     versoes: true,
     permissoes: { hub: 'E', maquina: 'E' },
     filtros: ['acesso', 'slug', 'nucleo'],

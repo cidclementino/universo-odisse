@@ -240,6 +240,23 @@ export function validarMedicao(valores) {
   }
 }
 
+// funil (0038): as perguntas de nome, e-mail e telefone; ids de pergunta ou nada (adivinha pelo tipo)
+export function validarFunil(valores) {
+  if ('funil_campos' in valores && valores.funil_campos !== null) {
+    const o = lerJson(valores.funil_campos, null);
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new ErroApi(422, 'Perguntas do contato: formato inválido');
+    const limpo = {};
+    for (const k of ['nome', 'email', 'telefone']) {
+      const v = String(o[k] || '').trim();
+      if (!v) continue;
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(v)) throw new ErroApi(422, `Perguntas do contato: ${k} inválido`);
+      limpo[k] = v;
+    }
+    valores.funil_campos = Object.keys(limpo).length ? JSON.stringify(limpo) : null;
+  }
+  if ('funil_servico' in valores) valores.funil_servico = String(valores.funil_servico ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
+}
+
 // regras da tabela formularios (registradas em api.js)
 export const regraFormularios = {
   async criar(env, ferramenta, valores) {
@@ -247,6 +264,7 @@ export const regraFormularios = {
     if (valores.campos) valores.campos = validarCampos(valores.campos);
     if ('avisar_emails' in valores) valores.avisar_emails = validarEmails(valores.avisar_emails);
     validarMedicao(valores);
+    validarFunil(valores);
     if (valores.aberto) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
     return [];
   },
@@ -264,6 +282,7 @@ export const regraFormularios = {
       if (mudancas.avisar_emails === atual.avisar_emails) delete mudancas.avisar_emails;
     }
     validarMedicao(mudancas);
+    validarFunil(mudancas);
     if (mudancas.aberto === 1 && !atual.publicado_numero) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
     const abre = 'abre_em' in mudancas ? mudancas.abre_em : atual.abre_em;
     const fecha = 'fecha_em' in mudancas ? mudancas.fecha_em : atual.fecha_em;
@@ -698,7 +717,7 @@ export async function automaticos(env, campos, link) {
   return Object.fromEntries(campos.filter((c) => c.tipo === 'automatico' && v[c.fonte]).map((c) => [c.id, v[c.fonte]]));
 }
 
-async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
+async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem, aux = null) {
   const ids = new Set((await arquivosDaResposta(env, r.id)).map((a) => a.id));
   const link = r.link_id ? await env.DB.prepare('SELECT * FROM formularios_links WHERE id = ?').bind(r.link_id).first() : null;
   const dados = { ...validarDados(pub.dados.campos, dadosBrutos, { final: true, arquivosDa: ids }), ...(await automaticos(env, pub.dados.campos, link)) };
@@ -716,7 +735,181 @@ async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
     await env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE id IN (${soltos.map(() => '?').join(',')})`).bind(agoraISO(), ...soltos).run();
   }
   const avisos = await avisarResposta(env, f, pub, nova, { reenvio });
+  // funil sozinho (0038): não derruba o envio se falhar; a ficha mostra que ainda não foi
+  if (aux && !nova.link_id && f.funil_quando === 'sozinho' && ['contato', 'oportunidade'].includes(f.funil_cria)) {
+    try { await levarAoFunil(env, ferramenta, f, nova, aux); } catch (e) { console.log('funil:', e?.message || e); }
+  }
   return { id: nova.id, estado: nova.estado, texto_final: pub.dados.texto_final, avisos };
+}
+
+// ---------------------------------------------------------------- funil (0038)
+// A resposta pública vira contato (pessoa) e, se o formulário pedir, oportunidade na etapa Lead, com as respostas numa
+// interação. Pela ficha (a equipe confere: GET …/funil mostra o que seria criado e quem já existe) ou sozinho ao chegar.
+// Mesmo e-mail ou telefone de uma pessoa que já existe: liga a ela em vez de criar outra.
+
+const ORIGENS_FUNIL = ['indicacao', 'instagram', 'site', 'landing_page', 'herma', 'radar'];
+export function origemFunil(origem, nomeForm) {
+  const o = String(origem || '').trim().toLowerCase();
+  if (!o) return { origem: 'site', origem_detalhe: `formulário ${nomeForm}`.slice(0, 200) };
+  const lp = o.match(/^lp[-_](.+)$/);
+  if (lp) return { origem: 'landing_page', origem_detalhe: lp[1].slice(0, 200) };
+  if (o === 'contato') return { origem: 'site', origem_detalhe: 'contato' };
+  if (ORIGENS_FUNIL.includes(o)) return { origem: o, origem_detalhe: null };
+  return { origem: 'outro', origem_detalhe: o.slice(0, 200) };
+}
+
+// de quais perguntas vêm nome, e-mail e telefone (o que o formulário diz, senão pelo tipo)
+function camposDoContato(f, campos) {
+  const cfg = lerJson(f.funil_campos, {}) || {};
+  const acha = (id) => (id ? campos.find((c) => c.id === id) : null);
+  const nome = acha(cfg.nome) || campos.find((c) => c.tipo === 'texto' && c.formato === 'nome') || campos.find((c) => c.tipo === 'nome')
+    || campos.find((c) => c.tipo === 'texto' && /^nome/.test(c.id)) || campos.find((c) => c.tipo === 'texto' && /nome/i.test(c.rotulo || ''));
+  const email = acha(cfg.email) || campos.find((c) => c.tipo === 'email');
+  const telefone = acha(cfg.telefone) || campos.find((c) => c.tipo === 'telefone');
+  return { nome, email, telefone };
+}
+
+const soDigitos = (s) => String(s || '').replace(/\D/g, '');
+const SQL_DIGITOS = (col) => `replace(replace(replace(replace(replace(replace(coalesce(${col}, ''), ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', '')`;
+
+async function pessoaParecida(env, email, telefone) {
+  const fim = soDigitos(telefone).slice(-9);
+  const { results } = await env.DB.prepare(`SELECT id, nome, email, telefone, whatsapp FROM pessoas WHERE arquivado_em IS NULL AND (
+      (? <> '' AND lower(email) = ?) OR (length(?) >= 8 AND (${SQL_DIGITOS('telefone')} LIKE ? OR ${SQL_DIGITOS('whatsapp')} LIKE ?)))
+    ORDER BY (lower(email) = ?) DESC, atualizado_em DESC LIMIT 1`)
+    .bind(email || '', String(email || '').toLowerCase(), fim, `%${fim}`, `%${fim}`, String(email || '').toLowerCase()).all();
+  return results[0] || null;
+}
+
+// o que vai para o funil a partir desta resposta (sem gravar nada)
+async function montarFunil(env, f, r) {
+  const pub = await publicacaoDe(env, f, r.publicacao);
+  const campos = pub.dados.campos;
+  const dados = lerJson(r.dados, {});
+  const qc = camposDoContato(f, campos);
+  const nomeBruto = (qc.nome && typeof dados[qc.nome.id] === 'string' && dados[qc.nome.id].trim()) || r.titulo || null;
+  let nome = nomeBruto;
+  try { if (nomeBruto) nome = lerTexto(nomeBruto, 'nome') || nomeBruto; } catch { /* fica como veio */ }
+  const email = (qc.email && dados[qc.email.id]) || r.email || null;
+  const telefone = (qc.telefone && dados[qc.telefone.id]) || null;
+  const pessoa = r.pessoa_id
+    ? await env.DB.prepare('SELECT id, nome, email, telefone, whatsapp FROM pessoas WHERE id = ?').bind(r.pessoa_id).first()
+    : await pessoaParecida(env, email, telefone);
+  const servico = f.funil_servico || f.nome;
+  const oportunidade = {
+    titulo: `${(pessoa?.nome || nome || email || 'Sem nome')} · ${servico}`.slice(0, 160),
+    nucleo_id: f.nucleo || null, etapa_funil: 'lead', ...origemFunil(r.origem, f.nome),
+  };
+  let ligada = null;
+  if (r.oportunidade_id) ligada = await env.DB.prepare('SELECT id, titulo, etapa_funil FROM oportunidades WHERE id = ?').bind(r.oportunidade_id).first();
+  let abertas = [];
+  if (pessoa && !r.oportunidade_id) {
+    abertas = (await env.DB.prepare(`SELECT id, titulo, etapa_funil FROM oportunidades WHERE arquivado_em IS NULL
+      AND (cliente_id = ? OR contato_pessoa_id = ?) AND etapa_funil NOT IN ('ganha', 'perdida') ORDER BY atualizado_em DESC LIMIT 10`)
+      .bind(pessoa.id, pessoa.id).all()).results;
+  }
+  const resumo = [`Respostas ao formulário “${pub.dados.titulo || f.nome}”${r.enviada_em ? ` em ${formatarData(r.enviada_em.slice(0, 10))}` : ''}:`, '',
+    ...campos.filter((c) => !SO_EXIBICAO.includes(c.tipo) && c.tipo !== 'assinatura' && dados[c.id] !== undefined && dados[c.id] !== null && dados[c.id] !== '')
+      .map((c) => `${c.rotulo || c.id}: ${exibir(c, dados[c.id], { arquivos: [] })}`),
+    '', `Ficha: ${URL_HUB}/r/${r.id}`].join('\n').slice(0, 8000);
+  return { cria: f.funil_cria || 'nada', quando: f.funil_quando || 'ficha', contato: { nome, email, telefone }, pessoa, oportunidade, ligada, abertas, resumo };
+}
+
+// grava: pessoa (achada, escolhida ou nova), oportunidade (nova ou escolhida) e a interação com as respostas
+export async function levarAoFunil(env, ferramenta, f, r, aux, escolha = {}) {
+  if (f.acesso !== 'publico') throw new ErroApi(422, 'só as respostas de formulário público vão ao funil');
+  if (!['enviada', 'concluida'].includes(r.estado)) throw new ErroApi(409, 'a resposta ainda não foi enviada');
+  const cria = escolha.cria || f.funil_cria;
+  if (!cria || cria === 'nada') throw new ErroApi(422, 'este formulário não leva respostas ao funil (Configurações › Funil)');
+  if (r.oportunidade_id || (cria === 'contato' && r.pessoa_id)) throw new ErroApi(409, 'esta resposta já está no funil');
+  const m = await montarFunil(env, f, r);
+  let pessoaId = r.pessoa_id || null;
+  if (!pessoaId && escolha.pessoa_id) {
+    const p = await env.DB.prepare('SELECT id FROM pessoas WHERE id = ? AND arquivado_em IS NULL').bind(escolha.pessoa_id).first();
+    if (!p) throw new ErroApi(422, 'contato não encontrado');
+    pessoaId = p.id;
+  }
+  if (!pessoaId && m.pessoa && !escolha.nova_pessoa) pessoaId = m.pessoa.id;
+  if (!pessoaId) {
+    const base = { nome: m.contato.nome || m.contato.email || 'Sem nome', email: m.contato.email || null, confirmar_novo: true };
+    const tel = m.contato.telefone ? { telefone: m.contato.telefone, whatsapp: m.contato.telefone } : {};
+    try { pessoaId = (await aux.criar(env, ferramenta, 'pessoas', { ...base, ...tel }, { semPermissao: true })).registro.id; }
+    catch (e) { if (!tel.telefone) throw e; pessoaId = (await aux.criar(env, ferramenta, 'pessoas', base, { semPermissao: true })).registro.id; }
+  }
+  let opoId = null;
+  if (cria === 'oportunidade') {
+    if (escolha.oportunidade_id) {
+      const o = await env.DB.prepare('SELECT id FROM oportunidades WHERE id = ? AND arquivado_em IS NULL').bind(escolha.oportunidade_id).first();
+      if (!o) throw new ErroApi(422, 'oportunidade não encontrada');
+      opoId = o.id;
+    } else {
+      const nomeP = (await env.DB.prepare('SELECT nome FROM pessoas WHERE id = ?').bind(pessoaId).first())?.nome;
+      opoId = (await aux.criar(env, ferramenta, 'oportunidades', {
+        ...m.oportunidade, titulo: `${nomeP || m.contato.nome || 'Sem nome'} · ${f.funil_servico || f.nome}`.slice(0, 160),
+        cliente_id: pessoaId, contato_pessoa_id: pessoaId, observacoes: `Veio do formulário “${f.nome}”.`,
+      }, { semPermissao: true })).registro.id;
+    }
+  }
+  await aux.criar(env, ferramenta, 'interacoes', {
+    sobre_id: opoId || pessoaId, pessoa_id: pessoaId, tipo: 'mensagem',
+    data: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), resumo: m.resumo,
+  }, { semPermissao: true });
+  const nova = await atualizarResposta(env, ferramenta, r, { pessoa_id: pessoaId, oportunidade_id: opoId }, 'funil');
+  return { registro: respostaParaEquipe(nova), pessoa_id: pessoaId, oportunidade_id: opoId };
+}
+
+// ---------------------------------------------------------------- PDF da resposta do cliente (0038)
+// O editor monta o PDF (jsPDF, como as propostas) ao concluir e sobe como arquivo; aqui ele fica ligado à resposta
+// e ao cartão do escopo (dono do arquivo). Cada novo PDF da mesma resposta é a versão seguinte; os antigos ficam.
+
+async function contextoPdf(env, r) {
+  const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(r.formulario_id).first();
+  const pub = await publicacaoDe(env, f, r.publicacao);
+  const l = r.link_id ? await env.DB.prepare('SELECT * FROM formularios_links WHERE id = ?').bind(r.link_id).first() : null;
+  const alvo = l?.alvo_id || null;
+  let projeto = null;
+  let cartao = null;
+  const cartaoId = r.pdf_cartao_id || (alvo?.startsWith('esc_') ? alvo : null);
+  if (cartaoId) {
+    cartao = await env.DB.prepare('SELECT id, projeto_id, codigo, texto, fase_nome FROM escopo_cartoes WHERE id = ?').bind(cartaoId).first();
+  }
+  const prjId = cartao?.projeto_id || (alvo?.startsWith('prj_') ? alvo : null);
+  if (prjId) projeto = await env.DB.prepare('SELECT id, codigo, nome FROM projetos WHERE id = ?').bind(prjId).first();
+  const cartoes = projeto ? (await env.DB.prepare(`SELECT id, codigo, texto, fase_nome FROM escopo_cartoes WHERE projeto_id = ?
+    AND arquivado_em IS NULL ORDER BY ordem`).bind(projeto.id).all()).results : [];
+  const pdf = r.pdf_arquivo_id ? await env.DB.prepare('SELECT id, nome_original, tamanho, criado_em, legenda FROM arquivos WHERE id = ?').bind(r.pdf_arquivo_id).first() : null;
+  return {
+    formulario: { id: f.id, nome: f.nome, titulo: pub.dados.titulo || f.nome, publicacao: r.publicacao },
+    cliente: l?.destinatario_nome || r.titulo || null, projeto, cartao, cartoes, pdf, versao: r.pdf_versao || 0,
+  };
+}
+
+async function registrarPdf(env, ferramenta, r, corpo) {
+  if (!r.link_id) throw new ErroApi(422, 'só as respostas de link de cliente viram PDF');
+  if (r.estado !== 'concluida') throw new ErroApi(409, 'conclua a resposta antes de gerar o PDF');
+  const arq = await env.DB.prepare('SELECT * FROM arquivos WHERE id = ? AND arquivado_em IS NULL').bind(String(corpo?.arquivo_id || '')).first();
+  if (!arq || arq.tipo_mime !== 'application/pdf') throw new ErroApi(422, 'PDF não encontrado');
+  let cartaoId = corpo?.cartao_id || r.pdf_cartao_id || null;
+  const ctx = await contextoPdf(env, r);
+  if (cartaoId && !ctx.cartoes.some((c) => c.id === cartaoId)) throw new ErroApi(422, 'cartão de outro projeto');
+  if (!cartaoId && ctx.cartao) cartaoId = ctx.cartao.id;
+  const dono = cartaoId || ctx.projeto?.id || r.id;
+  await env.DB.prepare('UPDATE arquivos SET dono_id = ?, categoria = ?, visivel_cliente = 0, atualizado_em = ? WHERE id = ?')
+    .bind(dono, 'outro', agoraISO(), arq.id).run();
+  const nova = await atualizarResposta(env, ferramenta, r, {
+    pdf_arquivo_id: arq.id, pdf_versao: Number(corpo?.versao_pdf) || (r.pdf_versao || 0) + 1, pdf_cartao_id: cartaoId,
+  }, 'pdf');
+  return { registro: respostaParaEquipe(nova), ...(await contextoPdf(env, nova)) };
+}
+
+// só troca o cartão do PDF que já existe
+async function moverPdf(env, ferramenta, r, cartaoId) {
+  if (!r.pdf_arquivo_id) throw new ErroApi(409, 'esta resposta ainda não tem PDF');
+  const ctx = await contextoPdf(env, r);
+  if (!ctx.cartoes.some((c) => c.id === cartaoId)) throw new ErroApi(422, 'cartão de outro projeto');
+  await env.DB.prepare('UPDATE arquivos SET dono_id = ?, atualizado_em = ? WHERE id = ?').bind(cartaoId, agoraISO(), r.pdf_arquivo_id).run();
+  const nova = await atualizarResposta(env, ferramenta, r, { pdf_cartao_id: cartaoId }, 'pdf');
+  return { registro: respostaParaEquipe(nova), ...(await contextoPdf(env, nova)) };
 }
 
 // Arquivo de um campo: cria o registro (dono = a resposta) e guarda no R2. Só a equipe lê depois.
@@ -1019,7 +1212,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
         // valida antes de criar: nada de resposta em branco no banco
         validarDados(pub.dados.campos, corpo?.dados, { final: true, arquivosDa: new Set() });
         const r = await inserirResposta(env, ferramenta, { formulario_id: f.id, publicacao: pub.numero });
-        return { ...(await enviarResposta(env, ferramenta, f, pub, r, corpo?.dados, corpo?.origem)), criado: true };
+        return { ...(await enviarResposta(env, ferramenta, f, pub, r, corpo?.dados, corpo?.origem, aux)), criado: true };
       }
       // rascunho público: só com a chave
       const r = await env.DB.prepare('SELECT * FROM respostas WHERE id = ? AND formulario_id = ? AND link_id IS NULL').bind(d, f.id).first();
@@ -1028,7 +1221,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       if (r.estado !== 'rascunho') throw new ErroApi(409, 'esta resposta já foi enviada');
       const pubR = await publicacaoDe(env, f, r.publicacao);
       if (partes[5] === 'arquivos' && partes[6] && m === 'PUT') return receberArquivo(env, ferramenta, pubR, r, partes[6], url, request, aux);
-      if (partes[5] === 'enviar' && m === 'POST') return enviarResposta(env, ferramenta, f, pubR, r, corpo?.dados, corpo?.origem);
+      if (partes[5] === 'enviar' && m === 'POST') return enviarResposta(env, ferramenta, f, pubR, r, corpo?.dados, corpo?.origem, aux);
       // respostas incompletas: guarda o que foi digitado como está (a conferência é no envio)
       if (partes[5] === 'salvar' && m === 'POST') {
         if (!f.registrar_incompletas) throw new ErroApi(403, 'este formulário não salva aos poucos');
@@ -1119,8 +1312,13 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
         WHERE dono_id IN (${results.map(() => '?').join(',')}) AND arquivado_em IS NULL`).bind(...results.map((r) => r.id)).all() : { results: [] };
       const pubs = {};
       for (const n of new Set(results.map((r) => r.publicacao))) pubs[n] = (await publicacaoDe(env, f, n)).dados.campos;
+      // coluna Funil: a etapa da oportunidade ligada (0038)
+      const opoIds = [...new Set(results.map((r) => r.oportunidade_id).filter(Boolean))];
+      const etapas = opoIds.length ? Object.fromEntries((await env.DB.prepare(`SELECT id, etapa_funil FROM oportunidades
+        WHERE id IN (${opoIds.map(() => '?').join(',')})`).bind(...opoIds).all()).results.map((o) => [o.id, o.etapa_funil])) : {};
       return {
-        itens: results.map((r) => ({ ...respostaParaEquipe(r), arquivos: arqs.filter((x) => x.dono_id === r.id) })),
+        itens: results.map((r) => ({ ...respostaParaEquipe(r), arquivos: arqs.filter((x) => x.dono_id === r.id),
+          etapa_funil: r.oportunidade_id ? etapas[r.oportunidade_id] || null : null })),
         campos: pubs, proximo: results.length === limite ? de + limite : null,
       };
     }
@@ -1135,6 +1333,29 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
     const l = await env.DB.prepare('SELECT token FROM formularios_links WHERE id = ?').bind(a).first();
     if (!l) throw new ErroApi(404, 'não encontrado');
     return { url: urlLink(env, l.token) };
+  }
+  if (rota === 'respostas' && a && (b === 'funil' || b === 'pdf')) {
+    aux.exigir('respostas', ferramenta, m === 'GET' ? 'L' : 'E');
+    const r = await env.DB.prepare('SELECT * FROM respostas WHERE id = ?').bind(a).first();
+    if (!r || r.arquivado_em) throw new ErroApi(404, 'não encontrado');
+    if (b === 'funil') {
+      const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(r.formulario_id).first();
+      if (m === 'GET') return montarFunil(env, f, r);
+      if (m === 'POST') {
+        if (Number(corpo?.versao) !== r.versao) throw new ErroApi(409, 'conflito', { registro: respostaParaEquipe(r) });
+        return levarAoFunil(env, ferramenta, f, r, aux, {
+          pessoa_id: corpo?.pessoa_id || null, oportunidade_id: corpo?.oportunidade_id || null, nova_pessoa: !!corpo?.nova_pessoa,
+        });
+      }
+    }
+    if (b === 'pdf') {
+      if (m === 'GET') return contextoPdf(env, r);
+      if (m === 'POST') {
+        if (Number(corpo?.versao) !== r.versao) throw new ErroApi(409, 'conflito', { registro: respostaParaEquipe(r) });
+        return corpo?.arquivo_id ? registrarPdf(env, ferramenta, r, corpo) : moverPdf(env, ferramenta, r, String(corpo?.cartao_id || ''));
+      }
+    }
+    throw new ErroApi(405, 'método não aceito');
   }
   if (rota === 'respostas' && a && ['lida', 'reabrir', 'concluir'].includes(b) && m === 'POST') {
     aux.exigir('respostas', ferramenta, 'E');

@@ -411,4 +411,64 @@ ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casc
   fm = (await chamar('PATCH', `formularios/${fm.id}`, { versao: fm.versao, medicao_ga4: '', medicao_ads: null })).registro;
   ok(!(await pub('formularios/publico/med', null, 'GET')).j.formulario.medicao, 'vazio: nada vai para a página');
 }
+// ---- funil e PDF no cartão (0038)
+{
+  let ff = (await chamar('POST', 'formularios', { nome: 'Pedido residencial', slug: 'pedido-res', nucleo: 'arquitetos', campos: [
+    { id: 'nome', tipo: 'texto', rotulo: 'Qual o seu nome?', obrig: true },
+    { id: 'email', tipo: 'email', rotulo: 'E-mail' },
+    { id: 'zap', tipo: 'telefone', rotulo: 'WhatsApp' },
+    { id: 'onde', tipo: 'texto', rotulo: 'Onde fica?' },
+  ] })).registro;
+  ok((await pedir('PATCH', `formularios/${ff.id}`, { versao: ff.versao, funil_campos: { nome: 'Nome Ruim' } })).status === 422, 'perguntas do contato conferidas');
+  ff = (await chamar('PATCH', `formularios/${ff.id}`, { versao: ff.versao, funil_cria: 'oportunidade', funil_servico: ' Projeto  residencial ' })).registro;
+  ok(ff.funil_servico === 'Projeto residencial' && ff.funil_quando === 'ficha', 'serviço limpo; padrão pela ficha');
+  ff = (await chamar('POST', `formularios/${ff.id}/publicar`, { versao: ff.versao })).registro;
+  ff = (await chamar('PATCH', `formularios/${ff.id}`, { versao: ff.versao, aberto: 1 })).registro;
+  const r1 = (await pub('formularios/publico/pedido-res/respostas', { dados: { nome: 'maria silva', email: 'maria@x.com', zap: '83 99999 0000', onde: 'Cabedelo' }, origem: 'lp-residencial' })).j;
+  const prev = await chamar('GET', `respostas/${r1.id}/funil`);
+  ok(!prev.pessoa && prev.contato.nome === 'Maria Silva' && prev.oportunidade.origem === 'landing_page' && prev.oportunidade.origem_detalhe === 'residencial'
+    && prev.oportunidade.titulo === 'Maria Silva · Projeto residencial' && prev.oportunidade.nucleo_id === 'arquitetos', 'prévia do funil: contato novo, origem da LP, título com o serviço');
+  let rr = (await chamar('GET', `formularios/${ff.id}/respostas`)).itens.find((x) => x.id === r1.id);
+  const lev = await chamar('POST', `respostas/${r1.id}/funil`, { versao: rr.versao });
+  const opo = await env.DB.prepare('SELECT * FROM oportunidades WHERE id = ?').bind(lev.oportunidade_id).first();
+  const pes = await env.DB.prepare('SELECT * FROM pessoas WHERE id = ?').bind(lev.pessoa_id).first();
+  const it = await env.DB.prepare('SELECT * FROM interacoes WHERE sobre_id = ?').bind(opo.id).first();
+  ok(pes.email === 'maria@x.com' && pes.telefone === '5583999990000' && opo.cliente_id === pes.id && opo.etapa_funil === 'lead' && opo.origem === 'landing_page',
+    'cria a pessoa e a oportunidade na etapa Lead');
+  ok(it && /Onde fica\?: Cabedelo/.test(it.resumo) && it.resumo.includes(`/r/${r1.id}`), 'as respostas entram numa interação, com o link da ficha');
+  rr = (await chamar('GET', `formularios/${ff.id}/respostas`)).itens.find((x) => x.id === r1.id);
+  ok(rr.etapa_funil === 'lead' && (await pedir('POST', `respostas/${r1.id}/funil`, { versao: rr.versao })).status === 409, 'a lista mostra a etapa; não leva duas vezes');
+  // mesma pessoa pelo telefone, em outro formato; modo sozinho
+  ff = (await chamar('PATCH', `formularios/${ff.id}`, { versao: ff.versao, funil_quando: 'sozinho' })).registro;
+  const r2 = (await pub('formularios/publico/pedido-res/respostas', { dados: { nome: 'Maria S.', zap: '(83) 99999-0000' }, origem: 'instagram' })).j;
+  const d2 = await env.DB.prepare('SELECT pessoa_id, oportunidade_id FROM respostas WHERE id = ?').bind(r2.id).first();
+  const o2 = await env.DB.prepare('SELECT origem FROM oportunidades WHERE id = ?').bind(d2.oportunidade_id).first();
+  ok(d2.pessoa_id === lev.pessoa_id && d2.oportunidade_id && d2.oportunidade_id !== lev.oportunidade_id && o2.origem === 'instagram',
+    'sozinho: ao chegar, liga ao contato que já existe (mesmo telefone) e abre a oportunidade');
+
+  // PDF: link de cliente de um cartão do escopo
+  const prj = (await chamar('POST', 'projetos', { nome: 'Casa Aurora PDF', codigo: 'OA-2026-901' }, 'projetos')).registro;
+  const agora = new Date().toISOString();
+  for (const [id, ord, cod] of [['esc_TESTE1', 1, 'CE-03'], ['esc_TESTE2', 2, 'CE-04']]) {
+    await env.DB.prepare(`INSERT INTO escopo_cartoes (id, criado_em, atualizado_em, projeto_id, tipo, ordem, codigo, texto, fase_nome)
+      VALUES (?, ?, ?, ?, 'entrega', ?, ?, 'Levantamento', 'Estudo preliminar')`).bind(id, agora, agora, prj.id, ord, cod).run();
+  }
+  let fc = (await chamar('POST', 'formularios', { nome: 'Levantamento', slug: 'levantamento-pdf', acesso: 'cliente', campos: [{ id: 'area', tipo: 'texto', rotulo: 'Área' }] })).registro;
+  fc = (await chamar('POST', `formularios/${fc.id}/publicar`, { versao: fc.versao })).registro;
+  const lk = await chamar('POST', `formularios/${fc.id}/links`, { alvo_id: 'esc_TESTE1', destinatario_nome: 'Lia Moura' });
+  const tkc = lk.url.split('/r/#')[1];
+  await pub(`formularios/link/${tkc}`, { enviar: true, dados: { area: '360 m²' } });
+  let rc = (await chamar('GET', `formularios/${fc.id}/respostas`)).itens[0];
+  const ctx0 = await chamar('GET', `respostas/${rc.id}/pdf`);
+  ok(ctx0.cartao.codigo === 'CE-03' && ctx0.projeto.nome === 'Casa Aurora PDF' && ctx0.cartoes.length === 2 && ctx0.cliente === 'Lia Moura', 'contexto do PDF: cartão do link, projeto e cartões');
+  const arq = (await chamar('POST', 'arquivos', { nome_original: 'CE-03.pdf', tipo_mime: 'application/pdf', categoria: 'outro', tamanho: 10 })).registro;
+  ok((await pedir('POST', `respostas/${rc.id}/pdf`, { versao: rc.versao, arquivo_id: arq.id })).status === 409, 'PDF só depois de concluir');
+  rc = (await chamar('POST', `respostas/${rc.id}/concluir`, { versao: rc.versao })).registro;
+  const reg = await chamar('POST', `respostas/${rc.id}/pdf`, { versao: rc.versao, arquivo_id: arq.id });
+  ok(reg.registro.pdf_versao === 1 && reg.pdf.id === arq.id && (await env.DB.prepare('SELECT dono_id FROM arquivos WHERE id = ?').bind(arq.id).first()).dono_id === 'esc_TESTE1',
+    'o PDF fica no cartão, versão 1');
+  const mv = await chamar('POST', `respostas/${rc.id}/pdf`, { versao: reg.registro.versao, cartao_id: 'esc_TESTE2' });
+  ok(mv.cartao.codigo === 'CE-04' && (await env.DB.prepare('SELECT dono_id FROM arquivos WHERE id = ?').bind(arq.id).first()).dono_id === 'esc_TESTE2', 'outro cartão leva o PDF junto');
+  ok((await pedir('POST', `respostas/${rc.id}/pdf`, { versao: mv.registro.versao, cartao_id: 'esc_NAOEXISTE' })).status === 422, 'cartão de fora do projeto recusado');
+}
 console.log('todos os testes dos formulários passaram');
