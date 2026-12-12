@@ -178,6 +178,11 @@
 .fx-texto:hover { background: var(--ui-bandeja); color: var(--ui-texto); }
 .fx-texto.is-perigo:hover { color: var(--ui-perigo); }
 
+/* condição: as opções que mostram a pergunta */
+.fx-se-ops { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--ui-linha); border-radius: var(--ui-raio-p); padding: 6px 8px; }
+.fx-se-op { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.fx-se-op input { margin: 0; accent-color: var(--ui-texto); }
+
 /* colunas da tabela, no painel */
 .fx-col { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto 28px; gap: 6px; align-items: center; font-size: 12.5px; }
 .fx-col__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-texto); }
