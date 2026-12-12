@@ -1,0 +1,795 @@
+// Formulários (0033): o substituto do Zite. Ver o cabeçalho de dados/migracoes/0033_formularios.sql.
+//
+// Equipe (hub, senha da equipe) — além das rotas comuns (formularios, formularios-links, respostas):
+//   GET  formularios/novidades                  -> { itens: [{ formulario_id, nome, novas }] } respostas não lidas (Início)
+//   GET  formularios/:id/painel                 -> { formulario, pendente, publicacao, contagem, links }
+//   POST formularios/:id/publicar               -> retrato numerado; 409 sem_mudanca
+//   GET  formularios/:id/respostas?estado=&de=&limite=   -> respostas com os dados (lista da tela)
+//   POST formularios/:id/links { alvo_id?, destinatario_nome?, destinatario_email?, expira_em?, enviar_convite? }
+//                                               -> { registro, url } link privado (só formulários de cliente)
+//   GET  formularios-links/:id/url              -> { url } (para copiar de novo)
+//   POST respostas/:id/lida
+//   POST respostas/:id/reabrir { versao, pedido }   -> pede ajuste ao cliente (e-mail com o link)
+//   POST respostas/:id/concluir { versao }
+//
+// Página pública (ferramenta 'formularios', Worker formularios-odisse; o hub também pode, para a prévia):
+//   GET  formularios/publico/:slug                          -> o retrato publicado, se estiver aberto
+//   POST formularios/publico/:slug/respostas { dados, origem?, enviar? }
+//        enviar (padrão): valida e grava enviada · enviar: false: abre um rascunho para receber arquivos -> { id, chave }
+//   PUT  formularios/publico/:slug/respostas/:rsp/arquivos/:campo?chave=…&nome=…   (corpo binário)
+//   POST formularios/publico/:slug/respostas/:rsp/enviar { chave, dados, origem? }
+//   GET  formularios/link/:token                            -> retrato + a resposta do cliente (rascunho ou enviada)
+//   POST formularios/link/:token { dados, enviar? }         -> salva (rascunho) ou envia
+//   PUT  formularios/link/:token/arquivos/:campo?nome=…     (corpo binário)
+//
+// Avisos (correio): a cada resposta (ou no resumo diário, rotina()), à equipe em avisar_emails; confirmação a quem
+// respondeu (confirmar_campo); convite e pedido de ajuste ao cliente. Quem envia é ../correio.js (injetável nos
+// testes por env.correio). Falha de e-mail nunca derruba a resposta: o aviso fica pendente e a rotina tenta de novo.
+
+import { ErroApi } from './regras.js';
+import { agoraISO, novoId, normalizar, limpar } from './util.js';
+
+export const URL_PUBLICA = 'https://f.odisse.com.br';
+export const URL_HUB = 'https://universo.odisse.com.br/formularios/';
+
+const TIPOS_CAMPO = ['secao', 'paragrafo', 'texto', 'texto_longo', 'email', 'telefone', 'data', 'numero', 'escolha',
+  'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico'];
+const SO_EXIBICAO = ['secao', 'paragrafo', 'automatico'];
+const MAX_CAMPOS = 150;
+const MAX_MB_PADRAO = 20;
+const MAX_MB = 50;
+const RASCUNHO_PUBLICO_HORAS = 48;
+
+// ---------------------------------------------------------------- utilidades
+
+async function sha256(texto) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+function aleatorio(n = 32) {
+  const A = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const r = crypto.getRandomValues(new Uint8Array(n));
+  return [...r].map((x) => A[x % A.length]).join('');
+}
+const lerJson = (s, padrao) => { try { return s ? JSON.parse(s) : padrao; } catch { return padrao; } };
+const emailsDe = (s) => String(s || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+const extensao = (nome) => (String(nome).toLowerCase().match(/\.([a-z0-9]{1,8})$/) || [])[1] || '';
+const urlLink = (env, token) => `${env.FORMULARIOS_URL || URL_PUBLICA}/r/${token}`;
+const urlPublica = (env, slug) => `${env.FORMULARIOS_URL || URL_PUBLICA}/${slug}`;
+const urlResposta = (id) => `${URL_HUB}#/respostas/${id}`;
+
+// ---------------------------------------------------------------- definição dos campos
+
+// Confere e normaliza a lista de campos do formulário. Devolve o texto JSON pronto para gravar.
+export function validarCampos(valor) {
+  const lista = typeof valor === 'string' ? lerJson(valor, null) : valor;
+  if (!Array.isArray(lista)) throw new ErroApi(422, 'Campos: precisa ser uma lista');
+  if (lista.length > MAX_CAMPOS) throw new ErroApi(422, `Campos: no máximo ${MAX_CAMPOS}`);
+  const vistos = new Set();
+  const erros = [];
+  const out = lista.map((c, i) => {
+    const onde = `campo ${i + 1}${c?.rotulo ? ` (${c.rotulo})` : ''}`;
+    if (!c || typeof c !== 'object') { erros.push(`${onde}: inválido`); return null; }
+    const id = String(c.id || '').trim();
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(id)) erros.push(`${onde}: id com letras minúsculas, números e _`);
+    else if (vistos.has(id)) erros.push(`${onde}: id "${id}" repetido`);
+    if (!TIPOS_CAMPO.includes(c.tipo)) erros.push(`${onde}: tipo desconhecido (${c.tipo})`);
+    const n = { id, tipo: c.tipo };
+    if (c.tipo === 'paragrafo') {
+      if (!String(c.texto || '').trim()) erros.push(`${onde}: parágrafo sem texto`);
+      n.texto = String(c.texto || '').slice(0, 4000);
+    } else {
+      if (!String(c.rotulo || '').trim()) erros.push(`${onde}: falta o rótulo`);
+    }
+    if (c.rotulo) n.rotulo = String(c.rotulo).trim().slice(0, 300);
+    if (c.ajuda) n.ajuda = String(c.ajuda).trim().slice(0, 1000);
+    if (c.obrig && !SO_EXIBICAO.includes(c.tipo)) n.obrig = true;
+    if (c.max !== undefined && c.max !== null && c.max !== '') {
+      const m = Number(c.max);
+      if (!Number.isInteger(m) || m < 1) erros.push(`${onde}: máximo inválido`);
+      else n.max = m;
+    }
+    if (['escolha', 'marcar'].includes(c.tipo) && c.opcoes !== undefined) {
+      const ops = Array.isArray(c.opcoes) ? c.opcoes.map((o) => String(o).trim()).filter(Boolean) : [];
+      if (new Set(ops).size !== ops.length) erros.push(`${onde}: opções repetidas`);
+      n.opcoes = ops.map((o) => o.slice(0, 200));
+    }
+    if (c.tipo === 'escolha') {
+      if (!n.opcoes?.length) erros.push(`${onde}: escolha precisa de opções`);
+      if (c.multipla) n.multipla = true;
+    }
+    if (['numero'].includes(c.tipo)) {
+      if (c.min !== undefined && c.min !== '') n.min = Number(c.min);
+      if (c.max_valor !== undefined && c.max_valor !== '') n.max_valor = Number(c.max_valor);
+    }
+    if (c.tipo === 'arquivo') {
+      if (c.tipos_arquivo) {
+        const t = (Array.isArray(c.tipos_arquivo) ? c.tipos_arquivo : String(c.tipos_arquivo).split(','))
+          .map((x) => String(x).trim().toLowerCase().replace(/^\./, '')).filter((x) => /^[a-z0-9]{1,8}$/.test(x));
+        if (t.length) n.tipos_arquivo = t;
+      }
+      const mb = c.max_mb === undefined || c.max_mb === '' ? MAX_MB_PADRAO : Number(c.max_mb);
+      if (!(mb > 0 && mb <= MAX_MB)) erros.push(`${onde}: tamanho máximo entre 1 e ${MAX_MB} MB`);
+      n.max_mb = mb;
+      n.max = Math.min(n.max || 1, 10);
+    }
+    if (c.tipo === 'consentimento' && c.texto) n.texto = String(c.texto).slice(0, 4000);
+    if (c.tipo === 'automatico' && c.fonte) n.fonte = String(c.fonte).slice(0, 40);
+    if (c.se) {
+      const alvo = String(c.se.campo || '');
+      if (!vistos.has(alvo)) erros.push(`${onde}: a condição precisa apontar para um campo anterior`);
+      const v = c.se.valor;
+      if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) erros.push(`${onde}: a condição precisa de um valor`);
+      n.se = { campo: alvo, valor: Array.isArray(v) ? v.map(String) : (typeof v === 'boolean' ? v : String(v)) };
+    }
+    vistos.add(id);
+    return n;
+  });
+  if (erros.length) throw new ErroApi(422, erros.join(' · '), { erros });
+  return JSON.stringify(out);
+}
+
+function validarSlug(s) {
+  const slug = normalizar(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (slug.length < 2 || slug.length > 60) throw new ErroApi(422, 'Endereço: de 2 a 60 letras, números e hífens');
+  if (['r', 'api', 'arq', 'admin', 'publico', 'link'].includes(slug)) throw new ErroApi(422, 'Endereço: este nome é reservado');
+  return slug;
+}
+
+function validarEmails(s) {
+  const lista = emailsDe(s);
+  const ruins = lista.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  if (ruins.length) throw new ErroApi(422, `Avisar: e-mail inválido (${ruins.join(', ')})`);
+  if (lista.length > 10) throw new ErroApi(422, 'Avisar: no máximo 10 e-mails');
+  return lista.join(', ') || null;
+}
+
+// regras da tabela formularios (registradas em api.js)
+export const regraFormularios = {
+  async criar(env, ferramenta, valores) {
+    valores.slug = validarSlug(valores.slug);
+    if (valores.campos) valores.campos = validarCampos(valores.campos);
+    if ('avisar_emails' in valores) valores.avisar_emails = validarEmails(valores.avisar_emails);
+    if (valores.aberto) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
+    return [];
+  },
+  async alterar(env, ferramenta, atual, mudancas) {
+    if ('slug' in mudancas) {
+      mudancas.slug = validarSlug(mudancas.slug);
+      if (mudancas.slug === atual.slug) delete mudancas.slug;
+    }
+    if ('campos' in mudancas && mudancas.campos !== null) {
+      mudancas.campos = validarCampos(mudancas.campos);
+      if (mudancas.campos === atual.campos) delete mudancas.campos;
+    }
+    if ('avisar_emails' in mudancas) {
+      mudancas.avisar_emails = validarEmails(mudancas.avisar_emails);
+      if (mudancas.avisar_emails === atual.avisar_emails) delete mudancas.avisar_emails;
+    }
+    if (mudancas.aberto === 1 && !atual.publicado_numero) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
+    const abre = 'abre_em' in mudancas ? mudancas.abre_em : atual.abre_em;
+    const fecha = 'fecha_em' in mudancas ? mudancas.fecha_em : atual.fecha_em;
+    if (abre && fecha && fecha <= abre) throw new ErroApi(422, 'Fecha em: precisa ser depois de quando abre');
+    return [];
+  },
+};
+
+// ---------------------------------------------------------------- publicação
+
+const retratoDe = (f) => ({
+  titulo: f.titulo || f.nome,
+  descricao: f.descricao || null,
+  texto_final: f.texto_final || null,
+  confirmar_campo: f.confirmar_campo || null,
+  campos: lerJson(f.campos, []),
+});
+
+async function ultimaPublicacao(env, formularioId, comDados = true) {
+  const p = await env.DB.prepare(`SELECT numero, publicado_em, por, assinatura${comDados ? ', dados' : ''}
+    FROM formularios_publicacoes WHERE formulario_id = ? ORDER BY numero DESC LIMIT 1`).bind(formularioId).first();
+  if (p && comDados) p.dados = lerJson(p.dados, null);
+  return p;
+}
+
+async function publicar(env, ferramenta, f, aux) {
+  const retrato = retratoDe(f);
+  if (!retrato.campos.some((c) => !SO_EXIBICAO.includes(c.tipo))) throw new ErroApi(422, 'O formulário ainda não tem nenhuma pergunta');
+  if (retrato.confirmar_campo) {
+    const c = retrato.campos.find((x) => x.id === retrato.confirmar_campo);
+    if (!c || c.tipo !== 'email') throw new ErroApi(422, 'Confirmação: escolha um campo de e-mail do formulário');
+  }
+  const assinatura = await sha256(JSON.stringify(retrato));
+  const u = await ultimaPublicacao(env, f.id, false);
+  if (u && u.assinatura === assinatura) throw new ErroApi(409, 'sem_mudanca', { detalhe: 'nada mudou desde a última publicação' });
+  const numero = (u?.numero || 0) + 1;
+  const agora = agoraISO();
+  const extra = env.DB.prepare(`INSERT INTO formularios_publicacoes (formulario_id, numero, publicado_em, por, assinatura, dados)
+    SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM formularios WHERE id = ? AND versao = ?)`)
+    .bind(f.id, numero, agora, ferramenta, assinatura, JSON.stringify(retrato), f.id, f.versao + 1);
+  const nova = await aux.gravar(env, ferramenta, 'formularios', f, { publicado_numero: numero }, 'alterar', { extras: [extra] });
+  return { registro: nova, publicacao: { numero, publicado_em: agora, assinatura } };
+}
+
+// ---------------------------------------------------------------- respostas: validação
+
+function condicaoBate(c, dados) {
+  if (!c.se) return true;
+  const atual = dados[c.se.campo];
+  const quer = Array.isArray(c.se.valor) ? c.se.valor : [c.se.valor];
+  if (typeof c.se.valor === 'boolean') return !!atual === c.se.valor;
+  const tem = Array.isArray(atual) ? atual.map(String) : (atual === undefined || atual === null ? [] : [String(atual)]);
+  return quer.some((v) => tem.includes(String(v)));
+}
+
+const vazio = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || v === false;
+
+// Limpa os dados contra os campos do retrato. `final`: exige os obrigatórios. Campos que não aparecem (condição)
+// são descartados. `arquivosDa`: ids de arquivo que pertencem à resposta (para os campos de arquivo).
+export function validarDados(campos, dados, { final = false, arquivosDa = null } = {}) {
+  const entrada = dados && typeof dados === 'object' && !Array.isArray(dados) ? dados : {};
+  const out = {};
+  const erros = [];
+  for (const c of campos) {
+    if (SO_EXIBICAO.includes(c.tipo)) continue;
+    if (!condicaoBate(c, out)) continue;
+    const v = entrada[c.id];
+    const rot = c.rotulo || c.id;
+    if (vazio(v)) {
+      if (final && c.obrig) erros.push(c.tipo === 'consentimento' ? `${rot}: é preciso aceitar` : `${rot}: obrigatório`);
+      continue;
+    }
+    try {
+      let x;
+      switch (c.tipo) {
+        case 'texto': x = limpar(c.id, v, { tipo: 'texto', max: c.max || 300, rotulo: rot }); break;
+        case 'texto_longo': x = limpar(c.id, v, { tipo: 'textoLongo', max: c.max || 6000, rotulo: rot }); break;
+        case 'email': x = limpar(c.id, v, { tipo: 'email', rotulo: rot }); break;
+        case 'telefone': x = limpar(c.id, v, { tipo: 'telefone', rotulo: rot }); break;
+        case 'data': x = limpar(c.id, v, { tipo: 'data', rotulo: rot }); break;
+        case 'numero': x = limpar(c.id, v, { tipo: 'real', min: c.min, max: c.max_valor, rotulo: rot }); break;
+        case 'assinatura': x = limpar(c.id, v, { tipo: 'texto', max: 160, rotulo: rot }); break;
+        case 'link': {
+          const s = String(v).trim();
+          const u = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+          if (!/^https?:\/\/[^\s/$.?#][^\s]*$/i.test(u) || u.length > 500) throw new Error(`${rot}: endereço inválido`);
+          x = u; break;
+        }
+        case 'consentimento': x = v === true || v === 1 || v === '1' || v === 'sim'; break;
+        case 'escolha': case 'marcar': {
+          if (c.tipo === 'marcar' && !c.opcoes?.length) { x = !!(v === true || v === 1 || v === '1' || v === 'sim'); break; }
+          const lista = Array.isArray(v) ? v.map(String) : [String(v)];
+          const fora = lista.filter((o) => !c.opcoes.includes(o));
+          if (fora.length) throw new Error(`${rot}: opção inválida`);
+          if (c.tipo === 'escolha' && !c.multipla) {
+            if (lista.length > 1) throw new Error(`${rot}: escolha uma opção só`);
+            x = lista[0];
+          } else {
+            x = c.opcoes.filter((o) => lista.includes(o));
+          }
+          break;
+        }
+        case 'arquivo': {
+          const ids = (Array.isArray(v) ? v : [v]).map(String);
+          if (ids.length > (c.max || 1)) throw new Error(`${rot}: no máximo ${c.max || 1} arquivo(s)`);
+          if (arquivosDa && ids.some((i) => !arquivosDa.has(i))) throw new Error(`${rot}: arquivo não encontrado (envie de novo)`);
+          x = ids; break;
+        }
+        case 'tabela': case 'pessoas': {
+          const s = JSON.stringify(v);
+          if (s.length > 20000) throw new Error(`${rot}: grande demais`);
+          x = v; break;
+        }
+        default: x = null;
+      }
+      if (!vazio(x)) out[c.id] = x;
+      else if (final && c.obrig) erros.push(c.tipo === 'consentimento' ? `${rot}: é preciso aceitar` : `${rot}: obrigatório`);
+    } catch (e) {
+      erros.push(e.message);
+    }
+  }
+  if (erros.length) throw new ErroApi(422, erros.join(' · '), { erros });
+  return out;
+}
+
+// nome e e-mail de quem respondeu, para as listas e a confirmação
+function quemRespondeu(retrato, dados) {
+  const campos = retrato.campos;
+  const nomeC = campos.find((c) => c.tipo === 'texto' && /^nome/.test(c.id))
+    || campos.find((c) => c.tipo === 'texto' && /nome/i.test(c.rotulo || ''));
+  const emailC = campos.find((c) => c.id === retrato.confirmar_campo) || campos.find((c) => c.tipo === 'email');
+  const email = emailC ? dados[emailC.id] || null : null;
+  return { titulo: (nomeC && dados[nomeC.id]) || email || null, email };
+}
+
+// ---------------------------------------------------------------- respostas: leitura e gravação
+
+async function formularioPorSlug(env, slug) {
+  return env.DB.prepare('SELECT * FROM formularios WHERE slug = ? AND arquivado_em IS NULL').bind(String(slug || '')).first();
+}
+
+async function contarEnviadas(env, formularioId) {
+  const r = await env.DB.prepare(`SELECT count(*) AS n FROM respostas WHERE formulario_id = ? AND arquivado_em IS NULL
+    AND estado <> 'rascunho'`).bind(formularioId).first();
+  return r?.n || 0;
+}
+
+// Situação de um formulário público para quem chega pelo link: aberto, ou o porquê de não estar.
+async function situacaoPublica(env, f, agora = new Date().toISOString()) {
+  if (!f || f.acesso !== 'publico' || !f.publicado_numero) return { aberto: false, motivo: 'nao_encontrado' };
+  if (!f.aberto) return { aberto: false, motivo: 'fechado' };
+  if (f.abre_em && agora < f.abre_em) return { aberto: false, motivo: 'ainda_nao_abriu', abre_em: f.abre_em };
+  if (f.fecha_em && agora >= f.fecha_em) return { aberto: false, motivo: 'encerrado' };
+  if (f.limite_respostas && (await contarEnviadas(env, f.id)) >= f.limite_respostas) return { aberto: false, motivo: 'encerrado' };
+  return { aberto: true };
+}
+
+async function exigirAberto(env, f) {
+  const s = await situacaoPublica(env, f);
+  if (!s.aberto) throw new ErroApi(s.motivo === 'nao_encontrado' ? 404 : 410, s.motivo, s);
+}
+
+// Para a página: o retrato publicado, sem nada interno.
+const paraPagina = (f, pub) => ({
+  slug: f.slug, acesso: f.acesso, nucleo: f.nucleo, publicacao: pub.numero,
+  titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos,
+  fecha_em: f.fecha_em,
+});
+
+async function arquivosDaResposta(env, rspId) {
+  const { results } = await env.DB.prepare(`SELECT id, nome_original, tipo_mime, tamanho FROM arquivos
+    WHERE dono_id = ? AND arquivado_em IS NULL AND variantes IS NOT NULL`).bind(rspId).all();
+  return results;
+}
+
+async function inserirResposta(env, ferramenta, valores) {
+  const id = novoId('rsp');
+  const agora = agoraISO();
+  const linha = {
+    id, criado_em: agora, atualizado_em: agora, criado_por: ferramenta, atualizado_por: ferramenta, versao: 1, arquivado_em: null,
+    estado: 'rascunho', dados: '{}', ...valores,
+  };
+  const cols = Object.keys(linha);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO respostas (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => linha[k])),
+    env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas) VALUES (?, 'respostas', 'criar', ?, ?, ?)`)
+      .bind(id, ferramenta, agora, JSON.stringify({ campos: ['estado', 'dados'] })),
+  ]);
+  return linha;
+}
+
+// Atualiza a resposta com trava de versão (o histórico guarda só os nomes dos campos).
+// `acao` (enviar, salvar, ler, reabrir, concluir) vai dentro do registro: o histórico só aceita as ações comuns.
+async function atualizarResposta(env, ferramenta, r, mudancas, acao = 'alterar') {
+  const agora = agoraISO();
+  const sets = Object.keys(mudancas);
+  const res = await env.DB.batch([
+    env.DB.prepare(`UPDATE respostas SET ${sets.map((k) => `${k} = ?`).join(', ')}, versao = versao + 1, atualizado_em = ?,
+      atualizado_por = ? WHERE id = ? AND versao = ?`).bind(...sets.map((k) => mudancas[k]), agora, ferramenta, r.id, r.versao),
+    env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas)
+      SELECT ?, 'respostas', 'alterar', ?, ?, ? WHERE changes() = 1`).bind(r.id, ferramenta, agora, JSON.stringify({ acao, campos: sets })),
+  ]);
+  if (res[0].meta.changes !== 1) throw new ErroApi(409, 'conflito', { detalhe: 'a resposta mudou enquanto você salvava; recarregue' });
+  return { ...r, ...mudancas, versao: r.versao + 1, atualizado_em: agora, atualizado_por: ferramenta };
+}
+
+// Envia (público ou link): valida contra o retrato da resposta, grava enviada e avisa.
+async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem) {
+  const ids = new Set((await arquivosDaResposta(env, r.id)).map((a) => a.id));
+  const dados = validarDados(pub.dados.campos, dadosBrutos, { final: true, arquivosDa: ids });
+  const { titulo, email } = quemRespondeu(pub.dados, dados);
+  const reenvio = r.estado === 'reaberta' || (r.link_id && r.estado === 'enviada');
+  const nova = await atualizarResposta(env, ferramenta, r, {
+    dados: JSON.stringify(dados), estado: 'enviada', titulo, email,
+    origem: origem ? String(origem).slice(0, 120) : (r.origem ?? null),
+    enviada_em: agoraISO(), lida_em: null, avisado_em: null, pedido_ajuste: null,
+  }, 'enviar');
+  // arquivos enviados mas não usados em nenhum campo ficam arquivados
+  const usados = new Set(Object.values(dados).flat().filter((v) => typeof v === 'string' && v.startsWith('arq_')));
+  const soltos = [...ids].filter((i) => !usados.has(i));
+  if (soltos.length) {
+    await env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE id IN (${soltos.map(() => '?').join(',')})`).bind(agoraISO(), ...soltos).run();
+  }
+  const avisos = await avisarResposta(env, f, pub, nova, { reenvio });
+  return { id: nova.id, estado: nova.estado, texto_final: pub.dados.texto_final, avisos };
+}
+
+// Arquivo de um campo: cria o registro (dono = a resposta) e guarda no R2. Só a equipe lê depois.
+async function receberArquivo(env, ferramenta, pub, r, campoId, url, request, aux) {
+  if (!env.ARQUIVOS) throw new ErroApi(503, 'armazenamento de arquivos (R2) ainda não ligado');
+  const c = pub.dados.campos.find((x) => x.id === campoId && x.tipo === 'arquivo');
+  if (!c) throw new ErroApi(404, 'campo de arquivo não encontrado');
+  const nome = String(url.searchParams.get('nome') || 'arquivo').replace(/[\\/\u0000-\u001f]/g, '').slice(0, 200) || 'arquivo';
+  const ext = extensao(nome);
+  if (c.tipos_arquivo?.length && !c.tipos_arquivo.includes(ext)) {
+    throw new ErroApi(415, `${c.rotulo}: só ${c.tipos_arquivo.map((t) => t.toUpperCase()).join(', ')}`);
+  }
+  const max = (c.max_mb || MAX_MB_PADRAO) * 1048576;
+  const declarado = Number(request.headers.get('Content-Length') || 0);
+  if (declarado > max) throw new ErroApi(413, `${c.rotulo}: no máximo ${c.max_mb || MAX_MB_PADRAO} MB`);
+  const ja = await env.DB.prepare(`SELECT count(*) AS n FROM arquivos WHERE dono_id = ? AND arquivado_em IS NULL`).bind(r.id).first();
+  const maxTotal = pub.dados.campos.filter((x) => x.tipo === 'arquivo').reduce((s, x) => s + (x.max || 1), 0) * 2;
+  if ((ja?.n || 0) >= maxTotal) throw new ErroApi(429, 'arquivos demais nesta resposta');
+  const corpo = await request.arrayBuffer();
+  if (!corpo.byteLength) throw new ErroApi(422, 'arquivo vazio');
+  if (corpo.byteLength > max) throw new ErroApi(413, `${c.rotulo}: no máximo ${c.max_mb || MAX_MB_PADRAO} MB`);
+  const tipo = (request.headers.get('Content-Type') || 'application/octet-stream').slice(0, 100);
+  const { registro } = await aux.criar(env, ferramenta, 'arquivos', {
+    dono_id: r.id, nome_original: nome, tipo_mime: tipo, categoria: 'outro', tamanho: corpo.byteLength, legenda: campoId,
+  }, { semPermissao: true });
+  await env.ARQUIVOS.put(`arq/${registro.id}`, corpo, { httpMetadata: { contentType: tipo } });
+  await env.DB.prepare('UPDATE arquivos SET variantes = ? WHERE id = ?').bind('g', registro.id).run();
+  return { arquivo: { id: registro.id, nome: nome, tamanho: corpo.byteLength, campo: campoId } };
+}
+
+// ---------------------------------------------------------------- links de cliente
+
+async function linkPorToken(env, token) {
+  if (!/^[a-z0-9]{20,64}$/.test(String(token || ''))) throw new ErroApi(404, 'nao_encontrado');
+  const l = await env.DB.prepare('SELECT * FROM formularios_links WHERE token = ?').bind(token).first();
+  if (!l || l.arquivado_em) throw new ErroApi(404, 'nao_encontrado');
+  if (l.expira_em && new Date().toISOString() >= l.expira_em) throw new ErroApi(410, 'expirado');
+  const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(l.formulario_id).first();
+  if (!f || f.arquivado_em || !f.publicado_numero) throw new ErroApi(404, 'nao_encontrado');
+  const r = await env.DB.prepare('SELECT * FROM respostas WHERE link_id = ? AND arquivado_em IS NULL').bind(l.id).first();
+  return { l, f, r };
+}
+
+// O cliente responde sempre o retrato com que começou; se ainda não começou, o último publicado.
+async function publicacaoDe(env, f, numero) {
+  const p = await env.DB.prepare(`SELECT numero, dados FROM formularios_publicacoes WHERE formulario_id = ? AND numero = ?`)
+    .bind(f.id, numero ?? f.publicado_numero).first();
+  if (!p) throw new ErroApi(404, 'nao_encontrado');
+  return { numero: p.numero, dados: lerJson(p.dados, null) };
+}
+
+async function criarLink(env, ferramenta, f, corpo, aux) {
+  if (f.acesso !== 'cliente') throw new ErroApi(422, 'links privados são só dos formulários de cliente');
+  if (!f.publicado_numero) throw new ErroApi(422, 'publique o formulário antes de gerar links');
+  const valores = aux.validar('formularios_links', { ...corpo, formulario_id: f.id });
+  if (valores.alvo_id) await aux.conferirReferencias(env, 'formularios_links', valores);
+  const id = novoId('flk');
+  const token = aleatorio(32);
+  const agora = agoraISO();
+  const linha = { id, criado_em: agora, atualizado_em: agora, criado_por: ferramenta, atualizado_por: ferramenta, versao: 1,
+    arquivado_em: null, ...valores, token };
+  const cols = Object.keys(linha);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO formularios_links (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((k) => linha[k])),
+    env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas) VALUES (?, 'formularios_links', 'criar', ?, ?, ?)`)
+      .bind(id, ferramenta, agora, JSON.stringify(valores)),
+  ]);
+  const url = urlLink(env, token);
+  let convite = null;
+  if (corpo.enviar_convite) {
+    if (!valores.destinatario_email) throw new ErroApi(422, 'para enviar o convite, informe o e-mail');
+    convite = await despachar(env, [mensagemConvite(f, linha, url)]);
+  }
+  const { token: _t, ...semToken } = linha;
+  return { registro: semToken, url, convite };
+}
+
+// ---------------------------------------------------------------- e-mails
+
+const valorLegivel = (c, v, arquivos) => {
+  if (c.tipo === 'arquivo') return (v || []).map((id) => arquivos.find((a) => a.id === id)?.nome_original || id).join(', ');
+  if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(', ');
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (v && typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+};
+
+function textoDasRespostas(campos, dados, arquivos) {
+  const linhas = [];
+  for (const c of campos) {
+    if (c.tipo === 'secao') { linhas.push('', `— ${c.rotulo} —`); continue; }
+    if (SO_EXIBICAO.includes(c.tipo) || !(c.id in dados)) continue;
+    linhas.push(`${c.rotulo}: ${valorLegivel(c, dados[c.id], arquivos)}`);
+  }
+  return linhas.join('\n').trim();
+}
+
+function mensagemConvite(f, l, url) {
+  const nome = l.destinatario_nome ? `Olá, ${l.destinatario_nome.split(' ')[0]}.` : 'Olá.';
+  return {
+    tipo: 'externo', para: [l.destinatario_email],
+    assunto: `${f.titulo || f.nome} · Odisse`,
+    texto: [nome, '', `O Odisse preparou um formulário para você: ${f.titulo || f.nome}.`,
+      'Você pode responder aos poucos; o que for preenchido fica salvo.', '', url, '',
+      'Odisse, Estúdio de Arquitetura e Design'].join('\n'),
+  };
+}
+
+async function avisarResposta(env, f, pub, r, { reenvio = false } = {}) {
+  const msgs = [];
+  const dados = lerJson(r.dados, {});
+  const arquivos = await arquivosDaResposta(env, r.id);
+  const equipe = emailsDe(f.avisar_emails);
+  const imediato = f.avisar_quando === 'cada' && equipe.length;
+  if (imediato) {
+    let quem = r.titulo || 'alguém';
+    if (r.link_id) {
+      const l = await env.DB.prepare('SELECT destinatario_nome FROM formularios_links WHERE id = ?').bind(r.link_id).first();
+      quem = l?.destinatario_nome || quem;
+    }
+    msgs.push({
+      tipo: 'equipe', para: equipe, chave: 'equipe',
+      assunto: `${reenvio ? 'Resposta alterada' : 'Nova resposta'} · ${f.nome} · ${quem}`,
+      texto: [`${quem} ${reenvio ? 'alterou a resposta de' : 'respondeu'} "${f.nome}".`, r.origem ? `Origem: ${r.origem}` : null, '',
+        textoDasRespostas(pub.dados.campos, dados, arquivos), '', `Abrir no Universo: ${urlResposta(r.id)}`]
+        .filter((x) => x !== null).join('\n'),
+      responder_para: r.email || undefined,
+    });
+  }
+  if (pub.dados.confirmar_campo && dados[pub.dados.confirmar_campo] && !reenvio) {
+    msgs.push({
+      tipo: 'externo', para: [dados[pub.dados.confirmar_campo]], chave: 'confirmacao',
+      assunto: `Recebemos sua resposta · ${pub.dados.titulo}`,
+      texto: [pub.dados.texto_final || 'Recebemos sua resposta. Obrigado.', '', 'Odisse, Estúdio de Arquitetura e Design'].join('\n'),
+    });
+  }
+  const res = msgs.length ? await despachar(env, msgs) : { enviados: [], falhas: [] };
+  // aviso à equipe resolvido: saiu agora, ou não há o que avisar já (sem e-mails ou "nunca");
+  // no resumo diário, fica pendente para a rotina
+  const equipeOk = imediato ? res.enviados.includes('equipe') : f.avisar_quando !== 'diario' || !equipe.length;
+  if (equipeOk) await env.DB.prepare('UPDATE respostas SET avisado_em = ? WHERE id = ?').bind(agoraISO(), r.id).run();
+  return res;
+}
+
+// Envia pelo correio (../correio.js) ou pelo injetado nos testes. Nunca lança: devolve o que saiu e o que falhou.
+async function despachar(env, msgs) {
+  let enviar = env.correio;
+  if (!enviar) {
+    try { enviar = (await import('../correio.js')).enviar; } catch (e) {
+      return { enviados: [], falhas: msgs.map((m) => ({ chave: m.chave, erro: 'correio indisponível' })) };
+    }
+  }
+  const enviados = [];
+  const falhas = [];
+  for (const m of msgs) {
+    try { await enviar(env, m); enviados.push(m.chave || m.tipo); } catch (e) {
+      console.warn('formularios: e-mail não saiu', m.tipo, e?.message);
+      falhas.push({ chave: m.chave || m.tipo, erro: String(e?.message || e) });
+    }
+  }
+  return { enviados, falhas };
+}
+
+// ---------------------------------------------------------------- rotina diária (cron do hub)
+// 1. resumo diário (e o que não saiu na hora); 2. rascunhos públicos abandonados; 3. prazo de guarda.
+export async function rotina(env, agora = new Date()) {
+  const out = { resumos: 0, avisos: 0, rascunhos: 0, guardados: 0 };
+  const iso = agora.toISOString();
+  // 1. pendentes: tudo do resumo diário + o 'cada' que falhou há mais de 10 min
+  const { results: pend } = await env.DB.prepare(`SELECT r.*, f.nome AS f_nome, f.avisar_emails, f.avisar_quando
+    FROM respostas r JOIN formularios f ON f.id = r.formulario_id
+    WHERE r.avisado_em IS NULL AND r.estado <> 'rascunho' AND r.arquivado_em IS NULL
+      AND (f.avisar_quando = 'diario' OR (f.avisar_quando = 'cada' AND r.enviada_em < ?))
+    ORDER BY r.enviada_em`).bind(new Date(agora.getTime() - 10 * 60e3).toISOString()).all();
+  const porForm = new Map();
+  for (const r of pend) {
+    if (!porForm.has(r.formulario_id)) porForm.set(r.formulario_id, []);
+    porForm.get(r.formulario_id).push(r);
+  }
+  for (const [fid, rs] of porForm) {
+    const para = emailsDe(rs[0].avisar_emails);
+    const marcar = () => env.DB.prepare(`UPDATE respostas SET avisado_em = ? WHERE id IN (${rs.map(() => '?').join(',')})`)
+      .bind(iso, ...rs.map((r) => r.id)).run();
+    if (!para.length) { await marcar(); continue; }
+    const n = rs.length;
+    const res = await despachar(env, [{
+      tipo: 'equipe', para, chave: 'resumo',
+      assunto: `${n} ${n === 1 ? 'resposta' : 'respostas'} · ${rs[0].f_nome}`,
+      texto: [`Respostas de "${rs[0].f_nome}" que ainda não tinham sido avisadas:`, '',
+        ...rs.map((r) => `· ${r.titulo || 'sem nome'} (${(r.enviada_em || '').slice(0, 10)}) — ${urlResposta(r.id)}`)].join('\n'),
+    }]);
+    if (res.enviados.length) { await marcar(); out.resumos++; out.avisos += n; }
+  }
+  // 2. rascunhos públicos (envio de arquivos que não terminou): arquivados com os arquivos depois de 48 h
+  const corte = new Date(agora.getTime() - RASCUNHO_PUBLICO_HORAS * 3600e3).toISOString();
+  const { results: velhos } = await env.DB.prepare(`SELECT id FROM respostas WHERE link_id IS NULL AND estado = 'rascunho'
+    AND arquivado_em IS NULL AND criado_em < ?`).bind(corte).all();
+  if (velhos.length) {
+    const ids = velhos.map((v) => v.id);
+    const q = ids.map(() => '?').join(',');
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE respostas SET arquivado_em = ? WHERE id IN (${q})`).bind(iso, ...ids),
+      env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE dono_id IN (${q}) AND arquivado_em IS NULL`).bind(iso, ...ids),
+    ]);
+    out.rascunhos = ids.length;
+  }
+  // 3. prazo de guarda por formulário (guardar_meses): resposta e arquivos arquivados
+  const { results: comPrazo } = await env.DB.prepare(`SELECT id, guardar_meses FROM formularios WHERE guardar_meses IS NOT NULL`).all();
+  for (const f of comPrazo) {
+    const lim = new Date(agora);
+    lim.setUTCMonth(lim.getUTCMonth() - f.guardar_meses);
+    const { results: vencidas } = await env.DB.prepare(`SELECT id FROM respostas WHERE formulario_id = ? AND arquivado_em IS NULL
+      AND COALESCE(enviada_em, criado_em) < ?`).bind(f.id, lim.toISOString()).all();
+    if (!vencidas.length) continue;
+    const ids = vencidas.map((v) => v.id);
+    const q = ids.map(() => '?').join(',');
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE respostas SET arquivado_em = ? WHERE id IN (${q})`).bind(iso, ...ids),
+      env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE dono_id IN (${q}) AND arquivado_em IS NULL`).bind(iso, ...ids),
+      ...ids.map((id) => env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas)
+        VALUES (?, 'respostas', 'arquivar', 'maquina', ?, '{"motivo":"prazo de guarda"}')`).bind(id, iso)),
+    ]);
+    out.guardados += ids.length;
+  }
+  return out;
+}
+
+// Para a Início: respostas enviadas e ainda não lidas, por formulário.
+export async function novidades(env) {
+  const { results } = await env.DB.prepare(`SELECT f.id AS formulario_id, f.nome, count(*) AS novas
+    FROM respostas r JOIN formularios f ON f.id = r.formulario_id
+    WHERE r.arquivado_em IS NULL AND r.estado = 'enviada' AND r.lida_em IS NULL
+    GROUP BY f.id ORDER BY max(r.enviada_em) DESC`).all();
+  return results;
+}
+
+// ---------------------------------------------------------------- rotas
+
+const respostaParaEquipe = (r) => ({ ...r, chave_hash: undefined, dados: lerJson(r.dados, {}) });
+
+export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, request, aux) {
+  const [rota, a, b, c, d] = partes;
+
+  // ---- página pública (e prévia do hub)
+  if (rota === 'formularios' && (a === 'publico' || a === 'link')) {
+    if (!['formularios', 'hub'].includes(ferramenta)) throw new ErroApi(403, 'esta ferramenta não pode ver isto');
+
+    if (a === 'publico') {
+      const f = await formularioPorSlug(env, b);
+      if (!f || f.acesso !== 'publico' || !f.publicado_numero) throw new ErroApi(404, 'nao_encontrado');
+      const pub = await publicacaoDe(env, f);
+      if (!c && m === 'GET') {
+        const s = await situacaoPublica(env, f);
+        return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug) };
+      }
+      if (c !== 'respostas') throw new ErroApi(404, 'rota não encontrada');
+      await exigirAberto(env, f);
+      // novo: envio direto, ou rascunho para receber arquivos
+      if (!d && m === 'POST') {
+        if (corpo?.enviar === false) {
+          const chave = aleatorio(32);
+          const r = await inserirResposta(env, ferramenta, { formulario_id: f.id, publicacao: pub.numero, chave_hash: await sha256(chave),
+            origem: corpo?.origem ? String(corpo.origem).slice(0, 120) : null });
+          return { id: r.id, chave, criado: true };
+        }
+        // valida antes de criar: nada de resposta em branco no banco
+        validarDados(pub.dados.campos, corpo?.dados, { final: true, arquivosDa: new Set() });
+        const r = await inserirResposta(env, ferramenta, { formulario_id: f.id, publicacao: pub.numero });
+        return { ...(await enviarResposta(env, ferramenta, f, pub, r, corpo?.dados, corpo?.origem)), criado: true };
+      }
+      // rascunho público: só com a chave
+      const r = await env.DB.prepare('SELECT * FROM respostas WHERE id = ? AND formulario_id = ? AND link_id IS NULL').bind(d, f.id).first();
+      const chave = m === 'PUT' ? url.searchParams.get('chave') : corpo?.chave;
+      if (!r || r.arquivado_em || !r.chave_hash || r.chave_hash !== (await sha256(String(chave || '')))) throw new ErroApi(404, 'nao_encontrado');
+      if (r.estado !== 'rascunho') throw new ErroApi(409, 'esta resposta já foi enviada');
+      const pubR = await publicacaoDe(env, f, r.publicacao);
+      if (partes[5] === 'arquivos' && partes[6] && m === 'PUT') return receberArquivo(env, ferramenta, pubR, r, partes[6], url, request, aux);
+      if (partes[5] === 'enviar' && m === 'POST') return enviarResposta(env, ferramenta, f, pubR, r, corpo?.dados, corpo?.origem);
+      throw new ErroApi(404, 'rota não encontrada');
+    }
+
+    // link privado do cliente
+    const { l, f, r } = await linkPorToken(env, b);
+    const pub = await publicacaoDe(env, f, r?.publicacao);
+    if (!c && m === 'GET') {
+      return {
+        formulario: paraPagina(f, pub),
+        destinatario_nome: l.destinatario_nome,
+        resposta: r ? { estado: r.estado, dados: lerJson(r.dados, {}), enviada_em: r.enviada_em, pedido_ajuste: r.pedido_ajuste,
+          arquivos: (await arquivosDaResposta(env, r.id)).map((x) => ({ id: x.id, nome: x.nome_original, tamanho: x.tamanho })) } : null,
+      };
+    }
+    if (r?.estado === 'concluida') throw new ErroApi(409, 'concluida', { detalhe: 'o estúdio já concluiu esta resposta' });
+    const garantir = async () => r || inserirResposta(env, ferramenta, { formulario_id: f.id, publicacao: pub.numero, link_id: l.id });
+    if (!c && m === 'POST') {
+      const atual = await garantir();
+      if (corpo?.enviar) return enviarResposta(env, ferramenta, f, pub, atual, corpo?.dados, null);
+      const dados = validarDados(pub.dados.campos, corpo?.dados, { final: false });
+      const nova = await atualizarResposta(env, ferramenta, atual, { dados: JSON.stringify(dados) }, 'salvar');
+      return { id: nova.id, estado: nova.estado, salvo_em: nova.atualizado_em };
+    }
+    if (c === 'arquivos' && d && m === 'PUT') return receberArquivo(env, ferramenta, pub, await garantir(), d, url, request, aux);
+    throw new ErroApi(404, 'rota não encontrada');
+  }
+
+  if (ferramenta === 'formularios') throw new ErroApi(403, 'esta ferramenta não pode ver isto');
+
+  // ---- equipe
+  if (rota === 'formularios' && a === 'novidades' && m === 'GET') {
+    aux.exigir('respostas', ferramenta, 'L');
+    return { itens: await novidades(env) };
+  }
+  if (rota === 'formularios' && a && b) {
+    if (!a.startsWith('frm_')) return undefined;
+    aux.exigir('formularios', ferramenta, b === 'painel' || b === 'respostas' ? 'L' : 'E');
+    const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(a).first();
+    if (!f) throw new ErroApi(404, 'não encontrado');
+    if (b === 'publicar' && m === 'POST') {
+      if (f.arquivado_em) throw new ErroApi(409, 'formulário arquivado: restaure antes de publicar');
+      if (Number(corpo?.versao) !== f.versao) throw new ErroApi(409, 'conflito', { registro: f });
+      return publicar(env, ferramenta, f, aux);
+    }
+    if (b === 'painel' && m === 'GET') {
+      const u = await ultimaPublicacao(env, f.id);
+      const pendente = !u || u.assinatura !== (await sha256(JSON.stringify(retratoDe(f))));
+      const { results: cont } = await env.DB.prepare(`SELECT estado, count(*) AS n, sum(lida_em IS NULL) AS nao_lidas FROM respostas
+        WHERE formulario_id = ? AND arquivado_em IS NULL GROUP BY estado`).bind(f.id).all();
+      const { results: links } = await env.DB.prepare(`SELECT l.id, l.alvo_id, l.destinatario_nome, l.destinatario_email, l.expira_em,
+        l.criado_em, l.arquivado_em, r.id AS resposta_id, r.estado AS resposta_estado, r.enviada_em
+        FROM formularios_links l LEFT JOIN respostas r ON r.link_id = l.id AND r.arquivado_em IS NULL
+        WHERE l.formulario_id = ? ORDER BY l.criado_em DESC LIMIT 200`).bind(f.id).all();
+      return {
+        formulario: f, pendente, publicacao: u ? { numero: u.numero, publicado_em: u.publicado_em } : null,
+        situacao: f.acesso === 'publico' ? await situacaoPublica(env, f) : null,
+        url: f.acesso === 'publico' ? urlPublica(env, f.slug) : null,
+        contagem: Object.fromEntries(cont.map((x) => [x.estado, { total: x.n, nao_lidas: x.nao_lidas }])),
+        links,
+      };
+    }
+    if (b === 'respostas' && m === 'GET') {
+      const p = url.searchParams;
+      const conds = ['formulario_id = ?', 'arquivado_em IS NULL'];
+      const args = [f.id];
+      if (p.get('estado')) { conds.push('estado = ?'); args.push(p.get('estado')); } else conds.push("estado <> 'rascunho'");
+      const limite = Math.min(Math.max(parseInt(p.get('limite') || '100', 10) || 100, 1), 500);
+      const de = Math.max(parseInt(p.get('de') || '0', 10) || 0, 0);
+      const { results } = await env.DB.prepare(`SELECT * FROM respostas WHERE ${conds.join(' AND ')}
+        ORDER BY COALESCE(enviada_em, criado_em) DESC LIMIT ? OFFSET ?`).bind(...args, limite, de).all();
+      const { results: arqs } = results.length ? await env.DB.prepare(`SELECT id, dono_id, nome_original, tipo_mime, tamanho FROM arquivos
+        WHERE dono_id IN (${results.map(() => '?').join(',')}) AND arquivado_em IS NULL`).bind(...results.map((r) => r.id)).all() : { results: [] };
+      const pubs = {};
+      for (const n of new Set(results.map((r) => r.publicacao))) pubs[n] = (await publicacaoDe(env, f, n)).dados.campos;
+      return {
+        itens: results.map((r) => ({ ...respostaParaEquipe(r), arquivos: arqs.filter((x) => x.dono_id === r.id) })),
+        campos: pubs, proximo: results.length === limite ? de + limite : null,
+      };
+    }
+    if (b === 'links' && m === 'POST') {
+      if (f.arquivado_em) throw new ErroApi(409, 'formulário arquivado');
+      return { ...(await criarLink(env, ferramenta, f, corpo || {}, aux)), criado: true };
+    }
+    throw new ErroApi(404, 'rota não encontrada');
+  }
+  if (rota === 'formularios-links' && a && b === 'url' && m === 'GET') {
+    aux.exigir('formularios_links', ferramenta, 'L');
+    const l = await env.DB.prepare('SELECT token FROM formularios_links WHERE id = ?').bind(a).first();
+    if (!l) throw new ErroApi(404, 'não encontrado');
+    return { url: urlLink(env, l.token) };
+  }
+  if (rota === 'respostas' && a && ['lida', 'reabrir', 'concluir'].includes(b) && m === 'POST') {
+    aux.exigir('respostas', ferramenta, 'E');
+    const r = await env.DB.prepare('SELECT * FROM respostas WHERE id = ?').bind(a).first();
+    if (!r || r.arquivado_em) throw new ErroApi(404, 'não encontrado');
+    if (b === 'lida') {
+      if (r.lida_em) return { registro: respostaParaEquipe(r), semMudanca: true };
+      return { registro: respostaParaEquipe(await atualizarResposta(env, ferramenta, r, { lida_em: agoraISO() }, 'ler')) };
+    }
+    if (Number(corpo?.versao) !== r.versao) throw new ErroApi(409, 'conflito', { registro: respostaParaEquipe(r) });
+    if (!r.link_id) throw new ErroApi(422, 'só as respostas de link de cliente se reabrem ou concluem');
+    if (r.estado !== 'enviada') throw new ErroApi(409, `a resposta está "${r.estado}"`);
+    if (b === 'concluir') {
+      return { registro: respostaParaEquipe(await atualizarResposta(env, ferramenta, r, { estado: 'concluida', lida_em: r.lida_em || agoraISO() }, 'concluir')) };
+    }
+    const pedido = String(corpo?.pedido || '').trim().slice(0, 3000);
+    if (!pedido) throw new ErroApi(422, 'Pedido: diga ao cliente o que ajustar');
+    const nova = await atualizarResposta(env, ferramenta, r, { estado: 'reaberta', pedido_ajuste: pedido }, 'reabrir');
+    const l = await env.DB.prepare('SELECT * FROM formularios_links WHERE id = ?').bind(r.link_id).first();
+    const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(r.formulario_id).first();
+    let aviso = { enviados: [], falhas: [{ chave: 'ajuste', erro: 'link sem e-mail do cliente' }] };
+    if (l?.destinatario_email && !l.arquivado_em) {
+      aviso = await despachar(env, [{
+        tipo: 'externo', para: [l.destinatario_email], chave: 'ajuste',
+        assunto: `Ajuste pedido · ${f.titulo || f.nome}`,
+        texto: [l.destinatario_nome ? `Olá, ${l.destinatario_nome.split(' ')[0]}.` : 'Olá.', '',
+          `O Odisse pediu um ajuste na sua resposta a "${f.titulo || f.nome}":`, '', pedido, '', urlLink(env, l.token), '',
+          'Odisse, Estúdio de Arquitetura e Design'].join('\n'),
+      }]);
+    }
+    return { registro: respostaParaEquipe(nova), aviso };
+  }
+  return undefined;
+}

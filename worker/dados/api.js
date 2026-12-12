@@ -42,6 +42,7 @@
 // propostas: POST normal numera sozinho; { revisao_de } cria a revisão seguinte; { importada_de, numero,
 //   codigo, revisao } traz uma proposta antiga. Com o PDF congelado (arquivo_pdf_id), cálculo e valores travam.
 // documentos: POST numera CA-/DE-/MI-AAAA-NNNN pela data (regras.js); a data não pode mudar de ano.
+//   formularios/…, formularios-links/…, respostas/…  -> formulários e respostas (ver formularios.js)
 // pessoas-sensiveis: só por id (o mesmo da pessoa); só o vendas; cada leitura vai para o histórico.
 
 import { TABELAS, ROTAS, PREFIXOS, COMUNS } from './esquema.js';
@@ -53,6 +54,7 @@ import { rotasAcervo } from './acervo.js';
 import { rotasCredenciais, regraCredenciais } from './credenciais.js';
 import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
+import { rotasFormularios, regraFormularios } from './formularios.js';
 import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas, listaContratos } from './regras.js';
 
 export { proximoNumero };
@@ -134,6 +136,7 @@ const AUX = { validar: (...a) => validar(...a), novoId, sqlBusca, sqlHistorico: 
 // regras que moram fora de regras.js (evita importação circular)
 REGRAS.credenciais = regraCredenciais;
 REGRAS.despesas_fixas = regraDespesas;
+REGRAS.formularios = regraFormularios;
 
 async function buscarLinha(env, tabela, id) {
   return env.DB.prepare(`SELECT * FROM ${tabela} WHERE id = ?`).bind(id).first();
@@ -758,6 +761,13 @@ export async function api(env, ferramenta, request, url, cors) {
 
     if (!rota || rota === 'estado') return json(await estado(env, ferramenta));
     if (!env.DB) throw new ErroApi(503, 'banco de dados (D1) ainda não ligado');
+
+    // Formulários (0033): página pública (ferramenta 'formularios', só estas rotas) e ações da equipe (formularios.js)
+    if (['formularios', 'formularios-links', 'respostas'].includes(rota) || ferramenta === 'formularios') {
+      const rfo = await rotasFormularios(env, ferramenta, m, partes, corpo, url, request,
+        { exigir, criar, gravar, validar, conferirReferencias });
+      if (rfo !== undefined) return json(rfo, rfo?.criado ? 201 : 200);
+    }
 
     if (rota === 'busca' && m === 'GET') return json(await buscar(env, ferramenta, url));
     if (rota === 'registros' && id && m === 'GET') return json(await resolver(env, ferramenta, id));

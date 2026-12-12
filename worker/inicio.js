@@ -18,12 +18,14 @@
 //                      o envio; contratos enviados aguardando assinatura
 //   projetos    (D1)   projetos ativos com escopo: etapa de hoje, próximo marco, entregas feitas/total, as da semana e os
 //                      eventos com o cliente hoje (calendário em dados/calendario.js, a mesma conta da tela do escopo)
+//   formularios (D1)   respostas enviadas e ainda não lidas, por formulário (0033)
 //   metas       (D1+R2) indicadores do mês abaixo do mínimo (somas lidas pela projeção do mês, como no Painel dos KPIs)
 // Dias sempre de Brasília: "do dia" = hoje, 00:00 até agora; "último dia" = ontem, 00:00–23:59.
 
 import { avisoBalanco, INDICADORES, faixaDe, montarMes, mesDe } from './kpis.js';
 import { resumoProjeto } from './dados/calendario.js';
 import { vencidas } from './dados/credenciais.js';
+import { novidades as respostasNovas } from './dados/formularios.js';
 
 const TZ = 'America/Sao_Paulo';
 export const diaBR = (d = new Date()) =>
@@ -48,7 +50,7 @@ async function parte(nome, ligacao, chamar) {
 export async function inicio(env, agora = new Date()) {
   const hoje = diaBR(agora);
   const ontem = somarDias(hoje, -1);
-  const [credenciais, radar, marketing, balanco, propostas, projetos, metas] = await Promise.all([
+  const [credenciais, radar, marketing, balanco, propostas, projetos, metas, formularios] = await Promise.all([
     env.DB ? vencidas(env, hoje).then((itens) => ({ itens })).catch((e) => ({ erro: `credenciais: ${e?.message || 'falhou'}` })) : null,
     parte('Radar', env.RADAR, (r) => r.novidades(hoje)),
     parte('marketing', env.MARKETING, (m) => m.resumo(hoje)),
@@ -56,6 +58,7 @@ export async function inicio(env, agora = new Date()) {
     env.DB ? propostasEmAberto(env, hoje).catch((e) => ({ erro: `propostas: ${e?.message || 'falhou'}` })) : null,
     env.DB ? projetosAtivos(env, hoje).catch((e) => ({ erro: `projetos: ${e?.message || 'falhou'}` })) : null,
     env.DB && env.ARQUIVOS ? foraDaMeta(env, hoje).catch((e) => ({ erro: `metas: ${e?.message || 'falhou'}` })) : null,
+    env.DB ? respostasNovas(env).then((itens) => ({ itens })).catch((e) => ({ erro: `formulários: ${e?.message || 'falhou'}` })) : null,
   ]);
   const mErro = marketing?.erro ? { erro: marketing.erro } : null;
   return {
@@ -69,6 +72,7 @@ export async function inicio(env, agora = new Date()) {
     propostas,
     projetos,
     metas,
+    formularios,
   };
 }
 

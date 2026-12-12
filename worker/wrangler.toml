@@ -7,7 +7,13 @@ compatibility_date = "2026-07-01"
 [triggers]
 crons = ["47 9 * * *"]
 
-# Os secrets (UNIVERSO_SENHA, MAQUINA_TOKEN, MARCA_GITHUB_TOKEN) são enviados pelo GitHub Actions
+# Formulários (0033): avisos por e-mail (worker/correio.js). Para a equipe, pelo Email Routing de odisse.com.br
+# (destinatários verificados em Email Routing › Destination addresses). Para quem respondeu, pelo Resend
+# (secret RESEND_API_KEY, opcional: sem ele, só não sai a confirmação).
+[[send_email]]
+name = "CORREIO"
+
+# Os secrets (UNIVERSO_SENHA, MAQUINA_TOKEN, MARCA_GITHUB_TOKEN, RESEND_API_KEY) são enviados pelo GitHub Actions
 # a partir dos secrets do repositório — nunca coloque os valores aqui.
 
 # --- dados (ligados pelo workflow; ver .github/workflows/worker.yml) ---

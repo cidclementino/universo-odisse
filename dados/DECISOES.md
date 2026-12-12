@@ -179,6 +179,33 @@ repositório; rotas versionadas.
 - **Simulação**: fica fora das contas reais até ser efetivada; uma conta real não volta a ser simulação.
 - Encerrar = `fim`; arquivar = cadastrada por engano.
 
+## Formulários (casa: hub, /formularios/; página pública em f.odisse.com.br)
+
+- **Substitui o Zite.** Um construtor só para dois acessos: **público** (link aberto `f.odisse.com.br/<slug>`:
+  candidatura, contato, LP; a origem vem no link) e **cliente** (link privado por pessoa e assunto,
+  `f.odisse.com.br/r/<token>`, ligado a projeto, cartão do escopo, oportunidade ou contato). Os sites só apontam
+  para o link: nada de formulário embutido no código deles.
+- **Vocabulário de campos dos padrões do PGT** (0024) mais os tipos de formulário público (e-mail, telefone, link,
+  arquivo, consentimento, parágrafo). Condição simples por campo (`se: { campo, valor }`): fora da condição, o campo
+  some e deixa de ser exigido.
+- **Rascunho × publicado**, como no PGT: `formularios.campos` é o rascunho vivo; publicar grava um retrato numerado
+  (`formularios_publicacoes`, assinatura SHA-256; sem mudança = 409). A página só lê o retrato, e cada resposta guarda
+  o número do retrato que respondeu. Só abre (`aberto`) depois de publicado; datas e limite de respostas encerram
+  sozinhos.
+- **Respostas** só nascem pela página (ponto de entrada `Formularios`, ferramenta `formularios`, que não vê mais nada
+  da API). Dados pessoais: fora da busca, histórico só com o nome dos campos. Arquivos no R2 privado com
+  `dono_id = rsp_…`; tipo e tamanho conferidos por campo (padrão 20 MB, máximo 50).
+- **Envio com arquivo no público**: rascunho com chave (só quem começou continua) → arquivos → enviar. Rascunho
+  abandonado é arquivado com os arquivos depois de 48 h. **Prazo de guarda** por formulário (`guardar_meses`).
+- **Link do cliente**: uma resposta por link; salva aos poucos sem exigir obrigatórios; a equipe **reabre** com um
+  pedido de ajuste (vai por e-mail ao cliente) ou **conclui** (trava). Revogar = arquivar o link; `expira_em` encerra.
+- **Avisos por e-mail** (`worker/correio.js`): à equipe (`avisar_emails`) a cada resposta ou num resumo diário (cron
+  do hub); confirmação a quem respondeu (`confirmar_campo`); convite e pedido de ajuste ao cliente. Equipe pelo Email
+  Routing da Cloudflare (destinatários verificados; ligado pela variável `CORREIO_ATIVO`); externos pelo Resend
+  (`RESEND_API_KEY`). E-mail que falha não derruba a resposta: o aviso à equipe fica pendente e a rotina diária
+  tenta de novo. As respostas novas também aparecem na Início.
+- Ainda não: resposta que vira contato e oportunidade no funil; resposta do cliente que vira prova do cartão (PDF).
+
 ## Como mudar a estrutura
 
 1. Nova migração em `dados/migracoes/NNNN_nome.sql` (nunca editar uma já aplicada).

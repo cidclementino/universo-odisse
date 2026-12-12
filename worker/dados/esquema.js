@@ -54,6 +54,10 @@ export const PREFIXOS = {
   dfx: 'despesas_fixas',
   // Rascunhos de proposta (0031)
   rpp: 'propostas_rascunhos',
+  // Formulários (0033)
+  frm: 'formularios',
+  flk: 'formularios_links',
+  rsp: 'respostas',
 };
 
 // Ferramentas que podem chamar a API. 'hub' = o próprio Universo (senha da equipe);
@@ -61,7 +65,8 @@ export const PREFIXOS = {
 // da equipe, pelas rotas equipe/publica e equipe/:id/foto); 'radar' = radar.odisse (0014: cria contatos —
 // pessoa, imobiliária e atuação de corretor — e oportunidades de terreno; não vê dados sensíveis nem propostas).
 // 'servicos' = servicos.odisse (0022: só a lista dos serviços do PGT, pela rota bases/lista).
-export const FERRAMENTAS = ['hub', 'vendas', 'projetos', 'fornecedores', 'marketing', 'site', 'maquina', 'radar', 'servicos'];
+// 'formularios' = f.odisse.com.br (0033: só as rotas formularios/publico/… e formularios/link/…, ver formularios.js).
+export const FERRAMENTAS = ['hub', 'vendas', 'projetos', 'fornecedores', 'marketing', 'site', 'maquina', 'radar', 'servicos', 'formularios'];
 
 const NUCLEOS = ['estudio', 'arquitetos', 'objetos', 'elaia'];
 export const ETAPAS_FUNIL = ['lead', 'contato', 'briefing', 'proposta', 'negociacao', 'ganha', 'perdida'];
@@ -356,7 +361,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
@@ -969,6 +974,67 @@ export const TABELAS = {
     busca: (r) => ({ titulo: [r.codigo, r.assunto || r.titulo].filter(Boolean).join(' · '),
       partes: [r.codigo, r.assunto, r.titulo, r.destinatario, r.remetente, r.referencia] }),
   },
+
+  // ---------------------------------------------------------------- formulários (0033)
+  // Casa: hub (/formularios/). A página pública (ferramenta 'formularios') só usa as rotas de formularios.js.
+  // `campos` é o rascunho vivo; publicar grava o retrato (formularios_publicacoes) que a página lê.
+  formularios: {
+    prefixo: 'frm',
+    campos: {
+      nome: T('texto', { obrig: true, max: 160, rotulo: 'Nome' }),
+      slug: T('texto', { obrig: true, max: 60, rotulo: 'Endereço' }),
+      acesso: T('lista', { valores: ['publico', 'cliente'], rotulo: 'Acesso' }),
+      nucleo: T('lista', { valores: NUCLEOS, rotulo: 'Núcleo' }),
+      titulo: T('texto', { max: 200, rotulo: 'Título na página' }),
+      descricao: T('textoLongo', { max: 6000, rotulo: 'Abertura' }),
+      texto_final: T('textoLongo', { max: 3000, rotulo: 'Depois de enviar' }),
+      campos: T('json', { max: 60000, rotulo: 'Campos' }),
+      aberto: T('sn', { rotulo: 'Recebe respostas' }),
+      abre_em: T('instante', { rotulo: 'Abre em' }),
+      fecha_em: T('instante', { rotulo: 'Fecha em' }),
+      limite_respostas: T('inteiro', { min: 1, max: 100000, rotulo: 'Limite de respostas' }),
+      avisar_emails: T('texto', { max: 600, rotulo: 'Avisar (e-mails)' }),
+      avisar_quando: T('lista', { valores: ['cada', 'diario', 'nunca'], rotulo: 'Quando avisar' }),
+      confirmar_campo: T('texto', { max: 40, rotulo: 'Confirmação para o e-mail do campo' }),
+      guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
+    },
+    imutaveis: ['acesso'],
+    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada' },
+    versoes: true,
+    permissoes: { hub: 'E', maquina: 'E' },
+    filtros: ['acesso', 'slug', 'nucleo'],
+    ordem: 'nome',
+    busca: (r) => ({ titulo: r.nome, partes: [r.nome, r.titulo, r.slug] }),
+  },
+  // Links privados (acesso 'cliente'): criados por POST formularios/:id/links (gera o token). Revogar = arquivar.
+  formularios_links: {
+    prefixo: 'flk',
+    campos: {
+      formulario_id: T('ref', { obrig: true, prefixos: ['frm'], rotulo: 'Formulário' }),
+      alvo_id: T('ref', { prefixos: ['prj', 'esc', 'opo', 'pes', 'org'], rotulo: 'Sobre' }),
+      destinatario_nome: T('texto', { max: 160, rotulo: 'Para' }),
+      destinatario_email: T('email', { rotulo: 'E-mail' }),
+      expira_em: T('instante', { rotulo: 'Vale até' }),
+    },
+    imutaveis: ['formulario_id', 'alvo_id'],
+    so_leitura_na_criacao: true,
+    permissoes: { hub: 'E', maquina: 'E' },
+    filtros: ['formulario_id', 'alvo_id'],
+    ordem: 'criado_em DESC',
+  },
+  // Respostas: criadas só pela página pública; o estado muda pelas ações (formularios.js). Dados pessoais:
+  // fora da busca, histórico sem valores.
+  respostas: {
+    prefixo: 'rsp',
+    campos: {
+      titulo: T('texto', { max: 200, rotulo: 'Quem respondeu' }),
+    },
+    so_leitura_na_criacao: true,
+    historico_sem_valores: true,
+    permissoes: { hub: 'E', maquina: 'E' },
+    filtros: ['formulario_id', 'estado', 'link_id'],
+    ordem: 'criado_em DESC',
+  },
 };
 
 // Rotas da API → tabela. Pessoas sensíveis têm rota própria, pendurada na pessoa.
@@ -1011,6 +1077,9 @@ export const ROTAS = {
   credenciais: 'credenciais',
   'despesas-fixas': 'despesas_fixas',
   'propostas-rascunhos': 'propostas_rascunhos',
+  formularios: 'formularios',
+  'formularios-links': 'formularios_links',
+  respostas: 'respostas',
 };
 
 export const COMUNS = ['id', 'criado_em', 'atualizado_em', 'criado_por', 'atualizado_por', 'versao', 'arquivado_em'];
