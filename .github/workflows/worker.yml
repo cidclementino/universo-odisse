@@ -29,6 +29,7 @@ jobs:
       UNIVERSO_SENHA: ${{ secrets.UNIVERSO_SENHA }}
       MARCA_GITHUB_TOKEN: ${{ secrets.MARCA_GITHUB_TOKEN }}
       MAQUINA_TOKEN: ${{ secrets.MAQUINA_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -134,6 +135,7 @@ jobs:
           printf '%s' "$UNIVERSO_SENHA" | "$W" secret put UNIVERSO_SENHA
           [ -z "$MARCA_GITHUB_TOKEN" ] || printf '%s' "$MARCA_GITHUB_TOKEN" | "$W" secret put MARCA_GITHUB_TOKEN
           [ -z "$MAQUINA_TOKEN" ] || printf '%s' "$MAQUINA_TOKEN" | "$W" secret put MAQUINA_TOKEN
+          [ -z "$RESEND_API_KEY" ] || printf '%s' "$RESEND_API_KEY" | "$W" secret put RESEND_API_KEY
 
       - name: Conferir
         run: |

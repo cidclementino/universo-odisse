@@ -44,6 +44,7 @@ import { inicio, publicar } from './inicio.js';
 import { lerPastas, gravarPastas } from './pastas.js';
 import { lerKpis, lerBalanco, gravarMetas, fecharMes, rotina } from './kpis.js';
 import { cotacao } from './dados/financeiro.js';
+import { rotina as rotinaFormularios } from './dados/formularios.js';
 
 const REPO = 'cidclementino/marca-odisse';
 const ARQUIVO = 'odisse.json';
@@ -150,6 +151,8 @@ export default {
     ctx.waitUntil(rotina(env).then((r) => console.log('kpis', JSON.stringify(r)), (e) => console.error('kpis', e)));
     // Financeiro (0025): cotação do dólar do dia (PTAX), para as somas das despesas fixas em US$
     ctx.waitUntil(cotacao(env, { forcar: true }).then((c) => console.log('cotacao', JSON.stringify(c)), (e) => console.error('cotacao', e)));
+    // Formulários (0033): resumo diário à equipe, avisos que não saíram, rascunhos abandonados e prazo de guarda
+    if (env.DB) ctx.waitUntil(rotinaFormularios(env).then((r) => console.log('formularios', JSON.stringify(r)), (e) => console.error('formularios', e)));
   },
 
   async fetch(request, env, ctx) {
@@ -297,3 +300,5 @@ export const Site = entrada('site');
 export const Radar = entrada('radar');
 // servicos.odisse (0022): só a lista dos serviços do PGT (bases/lista), para ligar os produtos do catálogo
 export const Servicos = entrada('servicos');
+// f.odisse.com.br (0033): Worker formularios-odisse; só as rotas formularios/publico/… e formularios/link/…
+export const Formularios = entrada('formularios');

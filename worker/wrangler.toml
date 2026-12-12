@@ -7,7 +7,9 @@ compatibility_date = "2026-07-01"
 [triggers]
 crons = ["47 9 * * *"]
 
-# Os secrets (UNIVERSO_SENHA, MAQUINA_TOKEN, MARCA_GITHUB_TOKEN) são enviados pelo GitHub Actions
+# Formulários (0033): avisos por e-mail pelo Resend (secret RESEND_API_KEY; ver worker/correio.js).
+
+# Os secrets (UNIVERSO_SENHA, MAQUINA_TOKEN, MARCA_GITHUB_TOKEN, RESEND_API_KEY) são enviados pelo GitHub Actions
 # a partir dos secrets do repositório — nunca coloque os valores aqui.
 
 # --- dados (ligados pelo workflow; ver .github/workflows/worker.yml) ---
