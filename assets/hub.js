@@ -9,7 +9,7 @@
 import { criarFerramentas, aplicarTextos, textosGuardados, configCanais } from './ferramentas.js';
 import { criarInicio } from './inicio.js';
 import { contagensDe, arvoreDe } from './inicio.js';
-import { lerCopia } from './memoria.js';
+import { lerCopia, gravarCopia } from './memoria.js';
 import { montarCasca, abas } from '../base/v2/componentes.js';
 
 const MARCA = 'https://marca.odisse.com.br/';
@@ -28,6 +28,7 @@ async function carregar() {
   ]);
   MAPA = mapa; ODISSE = odisse;
   aplicarTextos(MAPA, textosGuardados()); // descrições editadas no lápis (última cópia; a página Ferramentas confere)
+  gravarCopia('hub:mapas', { mapa, odisse });
 }
 
 // ---- peças ---------------------------------------------------------------
@@ -190,9 +191,10 @@ async function depois(rota) {
   const l = LIGAR[rota];
   if (!l) return;
   const alvo = vista.querySelector(l[2]);
-  if (!prontos[l[0]] && alvo) alvo.innerHTML = '<p class="u-apoio ui-carregando">Carregando…</p>';
+  const aviso = !prontos[l[0]] && alvo ? setTimeout(() => { if (alvo.isConnected && !alvo.childElementCount) alvo.innerHTML = '<p class="u-apoio ui-carregando">Carregando…</p>'; }, 300) : null;
   let m;
-  try { m = await modulo(l[0]); } catch (e) {
+  try { m = await modulo(l[0]); clearTimeout(aviso); } catch (e) {
+    clearTimeout(aviso);
     console.warn('Universo: o arquivo da página não carregou', rota, e);
     if (alvo?.isConnected) alvo.innerHTML = '<p class="u-apoio">Não foi possível carregar esta página. Confira a conexão e recarregue.</p>';
     return;
@@ -241,8 +243,23 @@ function telaEntrada(msg = '') {
   });
 }
 
+// Entrada sem espera: com a senha lembrada e a cópia dos mapas, o Universo abre na hora e confere a senha por
+// baixo; se ela tiver mudado, volta para a tela de entrada. Sem cópia (primeira vez), espera a conferência.
 async function entrar() {
   if (!senha.ler()) return telaEntrada();
+  let volta = null;
+  try { volta = sessionStorage.getItem('universo:volta'); } catch { /* nada */ }
+  const copia = lerCopia('hub:mapas');
+  if (copia?.mapa && !volta && !document.body.classList.contains('u-trancado')) {
+    MAPA = copia.mapa; ODISSE = copia.odisse;
+    aplicarTextos(MAPA, textosGuardados());
+    await abrirHub();
+    carregar().catch(() => { /* fica a cópia */ });
+    let r;
+    try { r = await api('/api/estado'); } catch (e) { r = { status: 0 }; }
+    if (r.status === 401) { senha.gravar(''); location.reload(); }
+    return;
+  }
   vista.innerHTML = '<p class="u-apoio">Carregando…</p>';
   // a conferência da senha e os mapas (ferramentas.json, odisse.json) vêm juntos, em vez de um depois do outro
   const mapas = carregar().then(() => true, () => false);
@@ -260,6 +277,11 @@ async function entrar() {
     if (volta) { sessionStorage.removeItem('universo:volta'); if (volta.startsWith('/') && !volta.startsWith('//')) { location.replace(volta); return; } }
   } catch { /* segue no hub */ }
   if (!(await mapas)) { vista.innerHTML = '<p class="u-apoio">Não foi possível carregar o Universo.</p>'; return; }
+  await abrirHub();
+}
+
+async function abrirHub() {
+  document.body.classList.remove('u-trancado');
   if (!casca) {
     // padrão novo: menu lateral por função, topo com "Ir para" e o conteúdo num painel
     casca = await montarCasca({ conteudo: vista, hub: true, mapa: MAPA, aoSair: sair });
@@ -269,6 +291,9 @@ async function entrar() {
   }
   mostrar();
   if (!entrar.ligado) { window.addEventListener('hashchange', mostrar); entrar.ligado = true; }
+  // com a página aberta, as outras vão sendo baixadas em segundo plano: trocar de página fica instantâneo
+  const ocioso = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+  ocioso(() => Object.keys(MODULOS).forEach((n) => modulo(n).catch(() => {})), { timeout: 4000 });
 }
 
 function sair() {
