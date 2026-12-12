@@ -112,7 +112,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
           { html: etiqueta(f.acesso === 'publico' ? 'Público' : 'Cliente'), celular: false },
           { html: quando(sit, tom) },
           { html: `<span class="fx-lista-fim">${n ? quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao') : ''}${f.arquivado_em ? ''
-            : `<button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
+            : `${situacaoDe(f)[0] === 'No ar' ? `<button type="button" class="ui-acao fx-mini" data-fx="ver-pagina" data-url="${esc(urlForm(f))}" title="Abre a página pública">Ver página ↗</button>`
+              : `<button type="button" class="ui-acao fx-mini" data-fx="ver-previa" data-id="${esc(f.id)}" title="Abre o rascunho como a pessoa vai ver. Nada é gravado.">Ver prévia ↗</button>`}<button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
         ],
       };
     });
@@ -125,7 +126,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       + secao({ titulo: verArquivados ? 'Arquivados' : 'Formulários', n: mostrar.length,
         lado: arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '',
         corpo: bandeja(lista({
-        colunas: 'minmax(0,1fr) 90px 110px 130px', colunasCelular: 'minmax(0,1fr) 100px 110px',
+        colunas: 'minmax(0,1fr) 90px 110px 210px', colunasCelular: 'minmax(0,1fr) 90px 150px',
         regua: [{ texto: 'Formulário' }, { texto: 'Acesso', celular: false }, { texto: 'Situação' }, { texto: '', fim: true }],
         linhas, vazio: verArquivados ? 'Nenhum formulário arquivado.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
       })) });
@@ -683,9 +684,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
   async function abrirPrevia() {
     const janela = window.open('', '_blank');
     if (janela) janela.document.title = 'Prévia…';
+    if (!(await salvar())) { janela?.close(); return toque(erroGravacao || 'Não foi possível salvar antes da prévia'); }
+    return previaDe(form().id, janela);
+  }
+  // pela lista ou pelo editor: pede o link de 1 h e abre numa aba nova (aberta já no clique, para não ser bloqueada)
+  async function previaDe(id, janela = window.open('', '_blank')) {
+    if (janela && !janela.document.title) janela.document.title = 'Prévia…';
     const fechar = (msg) => { janela?.close(); toque(msg); };
-    if (!(await salvar())) return fechar(erroGravacao || 'Não foi possível salvar antes da prévia');
-    const r = await api(v1(`formularios/${form().id}/previa`), { method: 'POST', body: '{}' });
+    const r = await api(v1(`formularios/${id}/previa`), { method: 'POST', body: '{}' });
     if (r.status !== 200 || !r.url) return fechar(`Não foi possível abrir a prévia: ${erroDe(r)}`);
     if (janela) { janela.opener = null; janela.location.replace(r.url); } else window.open(r.url, '_blank', 'noopener');
   }
@@ -987,68 +993,162 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   // ---------------------------------------------------------------- configurações
 
+  // Configurações: uma linha por ajuste (nome e explicação à esquerda, controle à direita); cada mudança salva sozinha
+  let cfgOutro = false;      // guarda: mostrar o campo de meses
+  let cfgProgramado = null;  // situação escolhida "Programado" antes de ter datas
+  const GUARDA = [[6, '6 meses'], [12, '1 ano'], [24, '2 anos'], [null, 'Sempre']];
+  const quandoTexto = (iso) => new Date(iso).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  function situacaoCfg(f) {
+    if (!f.aberto) return 'fechado';
+    if (cfgProgramado === f.id || f.abre_em || f.fecha_em) return 'programado';
+    return 'aberto';
+  }
+  function resumoRecebimento(f) {
+    if (!f.publicado_numero) return 'Ainda não publicado: publique antes de abrir.';
+    const lim = f.limite_respostas ? `até ${f.limite_respostas} respostas` : 'sem limite';
+    if (!f.aberto) return 'Fechado: a página mostra que não recebe respostas.';
+    const agora = new Date();
+    if (f.fecha_em && new Date(f.fecha_em) < agora) return `Encerrado em ${quandoTexto(f.fecha_em)}.`;
+    if (f.abre_em && new Date(f.abre_em) > agora) return `Abre em ${quandoTexto(f.abre_em)}${f.fecha_em ? `, fecha em ${quandoTexto(f.fecha_em)}` : ''}, ${lim}.`;
+    return `Recebendo respostas${f.fecha_em ? ` até ${quandoTexto(f.fecha_em)}` : ', sem prazo'}, ${lim}.`;
+  }
+  const linhaCfg = (titulo, apoio, controle, extra = '') => `<div class="fx-cfg__linha"${extra}>
+      <div class="fx-cfg__nome"><p class="fx-cfg__t">${titulo}</p>${apoio ? `<p class="fx-cfg__d">${apoio}</p>` : ''}</div>
+      <div class="fx-cfg__ctrl">${controle}</div></div>`;
+
   function desenharConfig(corpo) {
     const f = form();
     const publico = f.acesso === 'publico';
-    corpo.innerHTML = `<form class="fx-config fx-campos" data-config novalidate>
-      <section class="fx-bloco"><h2 class="fx-h">Identificação</h2>
-        <label class="fx-p__linha"><span class="fx-p__rot">Nome interno</span><input name="nome" value="${esc(f.nome)}" maxlength="160" required></label>
-        ${publico ? `<label class="fx-p__linha"><span class="fx-p__rot">Endereço</span><input name="slug" value="${esc(f.slug)}" maxlength="60" required>
-          <small>f.odisse.com.br/${esc(f.slug)}/ · se mudar, o endereço antigo passa a levar para o novo depois de publicar.</small></label>` : ''}
-        <label class="fx-p__linha"><span class="fx-p__rot">Núcleo</span><select name="nucleo"><option value="">Estúdio (marca-mãe)</option>
-          ${NUCLEOS.filter(([v]) => v !== 'estudio').map(([v, r]) => `<option value="${v}"${f.nucleo === v ? ' selected' : ''}>${r}</option>`).join('')}</select>
-          <small>Organiza a lista do estúdio; não muda a página.</small></label>
-      </section>
-      ${publico ? `<section class="fx-bloco"><h2 class="fx-h">Recebimento</h2>
-        ${chaveLiga(`name="aberto"${f.publicado_numero ? '' : ' disabled'}`, f.aberto, f.publicado_numero ? 'Recebe respostas' : 'Recebe respostas (publique antes)')}
-        <div class="fx-duas">
-          <label class="fx-p__linha"><span class="fx-p__rot">Abre em</span><input type="datetime-local" name="abre_em" value="${esc(paraLocal(f.abre_em))}"></label>
-          <label class="fx-p__linha"><span class="fx-p__rot">Fecha em</span><input type="datetime-local" name="fecha_em" value="${esc(paraLocal(f.fecha_em))}"></label>
-        </div>
-        <label class="fx-p__linha"><span class="fx-p__rot">Limite de respostas</span><input type="number" name="limite_respostas" min="1" value="${esc(f.limite_respostas ?? '')}" class="fx-medio"><small>Vazio = sem limite.</small></label>
-      </section>` : ''}
-      <section class="fx-bloco"><h2 class="fx-h">Avisos por e-mail</h2>
-        <label class="fx-p__linha"><span class="fx-p__rot">Avisar</span><input name="avisar_emails" value="${esc(f.avisar_emails || '')}" placeholder="cid@odisse.com.br, nathalia@odisse.com.br"><small>E-mails da equipe, separados por vírgula.</small></label>
-        <label class="fx-p__linha"><span class="fx-p__rot">Quando</span><select name="avisar_quando">
-          ${[['cada', 'a cada resposta'], ['diario', 'num resumo por dia (de manhã)'], ['nunca', 'não avisar']].map(([v, r]) => `<option value="${v}"${f.avisar_quando === v ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
-      </section>
-      <section class="fx-bloco"><h2 class="fx-h">Respostas incompletas</h2>
-        ${chaveLiga('name="registrar_incompletas"', !!f.registrar_incompletas, 'Registrar respostas incompletas')}
-        <small class="fx-p__apoio">${publico
-          ? 'A página salva o que a pessoa preenche antes de enviar. Em Respostas, aparecem as incompletas e onde as pessoas param. As incompletas saem em 30 dias, com o que foi digitado. A política de privacidade do odisse.com.br avisa.'
-          : 'O link do cliente já salva enquanto a pessoa responde. Ligado, as respostas não enviadas aparecem em Respostas, com onde as pessoas param.'}</small>
-      </section>
-      <section class="fx-bloco"><h2 class="fx-h">Guarda dos dados</h2>
-        <label class="fx-p__linha"><span class="fx-p__rot">Guardar respostas por</span><span class="fx-linha"><input type="number" name="guardar_meses" min="1" max="120" value="${esc(f.guardar_meses ?? '')}" class="fx-medio"> meses</span>
-          <small>Depois disso, a resposta e os arquivos saem da lista. Vazio = guardar. Diga o mesmo prazo no termo de consentimento.</small></label>
-      </section>
-      <div class="fx-acoes-config">
-        <button type="submit" class="ui-acao is-principal">Salvar configurações</button>
-        <button type="button" class="fx-texto is-perigo" data-fx="arquivar">Arquivar formulário</button>
+    const sit = situacaoCfg(f);
+    const emails = String(f.avisar_emails || '').split(/[,;\s]+/).filter(Boolean);
+    const guarda = f.guardar_meses ?? null;
+    const guardaId = cfgOutro || (guarda !== null && ![6, 12, 24].includes(Number(guarda))) ? 'outro' : String(guarda ?? 'sempre');
+    corpo.innerHTML = `<div class="fx-cfg fx-campos" data-config>
+      ${publico ? `<h2 class="fx-cfg__sec">Recebimento</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('Situação', esc(resumoRecebimento(f)), `
+          ${f.publicado_numero ? segmentado([{ id: 'aberto', rotulo: 'Aberto' }, { id: 'programado', rotulo: 'Programado' }, { id: 'fechado', rotulo: 'Fechado' }], sit, 'cfg-situacao', 'Situação')
+            : '<p class="fx-cfg__d">Publique o formulário para abrir.</p>'}
+          ${f.publicado_numero && sit === 'programado' ? `<div class="fx-cfg__datas">
+            <label><span>Abre em</span><input type="datetime-local" data-cfg="abre_em" value="${esc(paraLocal(f.abre_em))}"></label>
+            <label><span>Fecha em</span><input type="datetime-local" data-cfg="fecha_em" value="${esc(paraLocal(f.fecha_em))}"></label>
+            <p class="fx-cfg__d">Deixe uma das datas vazia para abrir já ou para não ter prazo.</p></div>` : ''}`)}
+        ${linhaCfg('Limite de respostas', 'Fecha sozinho ao chegar no número.', `
+          ${chaveLiga('data-cfg-limite', !!f.limite_respostas, f.limite_respostas ? 'Até' : 'Sem limite')}
+          ${f.limite_respostas ? `<input type="number" min="1" data-cfg="limite_respostas" class="fx-cfg__num" value="${esc(f.limite_respostas)}" aria-label="Limite de respostas"> respostas` : ''}`)}
+      </div>` : ''}
+
+      <h2 class="fx-cfg__sec">Avisos</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('Quem recebe', 'E-mails da equipe.', `<div class="fx-cfg__emails" data-emails>
+          ${emails.map((e) => `<span class="fx-cfg__chip">${esc(e)}<button type="button" data-tira-email="${esc(e)}" aria-label="Tirar ${esc(e)}">×</button></span>`).join('')}
+          <input type="email" data-novo-email placeholder="${emails.length ? 'Adicionar e-mail' : 'cid@odisse.com.br'}" aria-label="Adicionar e-mail"></div>
+          <p class="fx-erro" data-erro-email hidden></p>`)}
+        ${linhaCfg('Quando', '', segmentado([{ id: 'cada', rotulo: 'A cada resposta' }, { id: 'diario', rotulo: 'Resumo diário' }, { id: 'nunca', rotulo: 'Não avisar' }], f.avisar_quando || 'cada', 'cfg-quando', 'Quando avisar'))}
+      </div>
+
+      <h2 class="fx-cfg__sec">Dados</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('Respostas incompletas', publico
+          ? 'Guarda o que a pessoa preenche antes de enviar, para ver onde param. Saem em 30 dias. A política de privacidade avisa.'
+          : 'O link do cliente já salva enquanto a pessoa responde. Ligado, as não enviadas aparecem em Respostas.',
+          chaveLiga('data-cfg-sn="registrar_incompletas"', !!f.registrar_incompletas, 'Registrar'))}
+        ${linhaCfg('Guardar respostas por', 'Depois disso, a resposta e os arquivos saem. Use o mesmo prazo no termo de consentimento.', `
+          ${segmentado([...GUARDA.map(([v, r]) => ({ id: String(v ?? 'sempre'), rotulo: r })), { id: 'outro', rotulo: 'Outro' }], guardaId, 'cfg-guarda', 'Guardar respostas por')}
+          ${guardaId === 'outro' ? `<div class="fx-cfg__datas"><label><span>Meses</span><input type="number" min="1" max="120" data-cfg="guardar_meses" class="fx-cfg__num" value="${esc(guarda ?? '')}"></label></div>` : ''}`)}
+      </div>
+
+      <h2 class="fx-cfg__sec">Identificação</h2>
+      <div class="fx-cfg__caixa">
+        ${linhaCfg('Nome interno', 'Só a equipe vê.', `<input data-cfg="nome" value="${esc(f.nome)}" maxlength="160" required>`)}
+        ${publico ? linhaCfg('Endereço', 'Se mudar, o antigo leva para o novo depois de publicar.',
+          `<span class="fx-cfg__url">f.odisse.com.br/<input data-cfg="slug" value="${esc(f.slug)}" maxlength="60" required aria-label="Endereço">/</span>`) : ''}
+        ${linhaCfg('Núcleo', 'Organiza a lista do estúdio.', `<select data-cfg="nucleo"><option value="">Estúdio (marca-mãe)</option>
+          ${NUCLEOS.filter(([v]) => v !== 'estudio').map(([v, r]) => `<option value="${v}"${f.nucleo === v ? ' selected' : ''}>${r}</option>`).join('')}</select>`)}
       </div>
       <p class="fx-erro" data-erro hidden></p>
-    </form>`;
+
+      ${f.arquivado_em ? '' : `<div class="fx-cfg__fim">
+        <p class="fx-cfg__d">Arquivar tira a página do ar e guarda as respostas. Dá para restaurar.</p>
+        <button type="button" class="fx-texto is-perigo" data-fx="arquivar">Arquivar formulário</button></div>`}
+    </div>`;
   }
 
-  async function salvarConfig(fm) {
+  // salva um ajuste; se o servidor recusar, mostra o erro e volta ao valor guardado
+  async function salvarAjuste(mudancas, { redesenhar = true } = {}) {
     const f = form();
-    const corpo = { versao: f.versao, nome: fm.nome.value.trim(), nucleo: fm.nucleo.value || null,
-      avisar_emails: fm.avisar_emails.value, avisar_quando: fm.avisar_quando.value, guardar_meses: fm.guardar_meses.value || null,
-      registrar_incompletas: fm.registrar_incompletas.checked ? 1 : 0 };
-    if (fm.slug) corpo.slug = fm.slug.value;
-    if (fm.aberto) {
-      corpo.aberto = fm.aberto.checked ? 1 : 0;
-      corpo.abre_em = deLocal(fm.abre_em.value);
-      corpo.fecha_em = deLocal(fm.fecha_em.value);
-      corpo.limite_respostas = fm.limite_respostas.value || null;
+    gravando = true; atualizarTopo();
+    const r = await api(v1(`formularios/${f.id}`), { method: 'PATCH', body: JSON.stringify({ versao: f.versao, ...mudancas }) });
+    gravando = null;
+    const corpo = pagina.querySelector('[data-corpo]');
+    if (r.status !== 200) {
+      atualizarTopo();
+      const msg = r.status === 409 ? 'Alguém mudou este formulário. Recarregue a página.' : erroDe(r);
+      if (redesenhar && corpo) desenharConfig(corpo);
+      const e = corpo?.querySelector('[data-erro]');
+      if (e) { e.textContent = msg; e.hidden = false; } else toque(msg);
+      return false;
     }
-    const r = await api(v1(`formularios/${f.id}`), { method: 'PATCH', body: JSON.stringify(corpo) });
-    const e = fm.querySelector('[data-erro]');
-    if (r.status !== 200) { e.textContent = r.status === 409 ? 'Alguém mudou este formulário. Recarregue a página.' : erroDe(r); e.hidden = false; return; }
     const slugMudou = r.registro.slug !== f.slug;
-    await lerFormulario(f.id);
-    toque(slugMudou ? 'Salvo. Publique para o endereço novo valer.' : 'Configurações salvas');
-    desenharForm();
+    trocarFormulario(r.registro);
+    gravarCopia(`formularios:${f.id}`, F);
+    atualizarTopo();
+    if (slugMudou) toque('Endereço salvo. Publique para o novo valer.');
+    if (redesenhar && corpo && aba === 'config') desenharConfig(corpo);
+    return true;
+  }
+
+  function ligarConfig() {
+    const cfg = () => pagina.querySelector('[data-config]');
+    pagina.addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (!t.closest?.('[data-config]')) return;
+      if (t.dataset.cfg === 'abre_em' || t.dataset.cfg === 'fecha_em') return salvarAjuste({ [t.dataset.cfg]: deLocal(t.value) });
+      if (t.dataset.cfg === 'limite_respostas' || t.dataset.cfg === 'guardar_meses') return salvarAjuste({ [t.dataset.cfg]: t.value ? Number(t.value) : null });
+      if (t.dataset.cfg === 'nome') { if (!t.value.trim()) { t.value = form().nome; return; } return salvarAjuste({ nome: t.value.trim() }, { redesenhar: false }); }
+      if (t.dataset.cfg === 'slug') return salvarAjuste({ slug: t.value.trim() });
+      if (t.dataset.cfg === 'nucleo') return salvarAjuste({ nucleo: t.value || null }, { redesenhar: false });
+      if (t.dataset.cfgSn) return salvarAjuste({ [t.dataset.cfgSn]: t.checked ? 1 : 0 });
+      if (t.matches('[data-cfg-limite]')) return salvarAjuste({ limite_respostas: t.checked ? (form().limite_respostas || 100) : null });
+    });
+    // e-mails: Enter, vírgula ou sair do campo adiciona; × tira
+    const emailsDe = () => String(form().avisar_emails || '').split(/[,;\s]+/).filter(Boolean);
+    const addEmail = (inp) => {
+      const novos = inp.value.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (!novos.length) return;
+      const ruim = novos.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+      const err = cfg()?.querySelector('[data-erro-email]');
+      if (ruim) { if (err) { err.textContent = `“${ruim}” não parece um e-mail.`; err.hidden = false; } return; }
+      inp.value = '';
+      salvarAjuste({ avisar_emails: [...new Set([...emailsDe(), ...novos])].join(', ') }).then(() => cfg()?.querySelector('[data-novo-email]')?.focus());
+    };
+    pagina.addEventListener('keydown', (ev) => {
+      if (!ev.target.matches?.('[data-config] [data-novo-email]')) return;
+      if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); addEmail(ev.target); }
+      if (ev.key === 'Backspace' && !ev.target.value) { const l = emailsDe(); if (l.length) salvarAjuste({ avisar_emails: l.slice(0, -1).join(', ') || null }); }
+    });
+    pagina.addEventListener('focusout', (ev) => { if (ev.target.matches?.('[data-config] [data-novo-email]')) addEmail(ev.target); });
+    pagina.addEventListener('input', (ev) => { if (ev.target.matches?.('[data-config] [data-novo-email]')) { const e = cfg()?.querySelector('[data-erro-email]'); if (e) e.hidden = true; } });
+    pagina.addEventListener('click', (ev) => {
+      const tira = ev.target.closest('[data-config] [data-tira-email]');
+      if (tira) return salvarAjuste({ avisar_emails: emailsDe().filter((e) => e !== tira.dataset.tiraEmail).join(', ') || null });
+      const seg = ev.target.closest('[data-config] [data-segmentado]');
+      if (!seg) return;
+      const v = seg.dataset.valor, nomeSeg = seg.dataset.segmentado, f = form();
+      if (nomeSeg === 'cfg-situacao') {
+        if (v === 'fechado') { cfgProgramado = null; return salvarAjuste({ aberto: 0 }); }
+        if (v === 'aberto') { cfgProgramado = null; return salvarAjuste({ aberto: 1, abre_em: null, fecha_em: null }); }
+        cfgProgramado = f.id;
+        return f.aberto ? desenharConfig(pagina.querySelector('[data-corpo]')) : salvarAjuste({ aberto: 1 });
+      }
+      if (nomeSeg === 'cfg-quando') return salvarAjuste({ avisar_quando: v });
+      if (nomeSeg === 'cfg-guarda') {
+        if (v === 'outro') { cfgOutro = true; return desenharConfig(pagina.querySelector('[data-corpo]')); }
+        cfgOutro = false;
+        return salvarAjuste({ guardar_meses: v === 'sempre' ? null : Number(v) });
+      }
+    });
   }
 
   async function arquivar() {
@@ -1073,6 +1173,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (b) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
+        if (q === 'ver-pagina' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); return window.open(b.dataset.url, '_blank', 'noopener'); }
+        if (q === 'ver-previa' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return previaDe(b.dataset.id); }
         if (q === 'duplicar' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return gavetaDuplicar(b.dataset.id); }
         if (q === 'publicar') return publicar();
         if (q === 'previa') return abrirPrevia();
@@ -1377,10 +1479,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       pagina.querySelectorAll('.is-arrastando, .is-antes, .is-depois').forEach((x) => x.classList.remove('is-arrastando', 'is-antes', 'is-depois'));
     });
 
-    pagina.addEventListener('submit', (ev) => {
-      const fm = ev.target.closest('[data-config]');
-      if (fm) { ev.preventDefault(); salvarConfig(fm); }
-    });
+    ligarConfig();
   }
 
   // ================================================================ entrada
