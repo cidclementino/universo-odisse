@@ -265,20 +265,7 @@ async function entrar() {
     casca.arvore('projetos', arvoreDe(copia));
   }
   mostrar();
-  if (!entrar.ligado) {
-    // Formulários: perguntas editadas e não salvas pedem confirmação antes de trocar de página
-    let ultimo = location.hash;
-    window.addEventListener('hashchange', () => {
-      if (formularios.temAlteracoes() && ultimo.startsWith('#/formularios/') && location.hash !== ultimo
-        && !confirm('As alterações do formulário não foram salvas. Sair mesmo assim?')) {
-        history.replaceState(null, '', ultimo);
-        return;
-      }
-      ultimo = location.hash;
-      mostrar();
-    });
-    entrar.ligado = true;
-  }
+  if (!entrar.ligado) { window.addEventListener('hashchange', mostrar); entrar.ligado = true; }
 }
 
 function sair() {

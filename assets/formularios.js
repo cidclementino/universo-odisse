@@ -8,23 +8,32 @@
 // é f.odisse.com.br (repo formularios-odisse). O que se edita aqui é o rascunho; "Publicar" grava o retrato que a
 // página mostra, e cada resposta fica com o retrato que respondeu.
 
+import { exibir } from '../worker/dados/formatos.js';
 import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone, acao } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://f.odisse.com.br';
 const TIPOS = [
   ['texto', 'Texto curto'], ['texto_longo', 'Texto longo'], ['email', 'E-mail'], ['telefone', 'Telefone'],
-  ['escolha', 'Escolha'], ['marcar', 'Caixas de marcar'], ['data', 'Data'], ['numero', 'Número'], ['link', 'Link'],
+  ['escolha', 'Escolha'], ['marcar', 'Caixas de marcar'], ['data', 'Data'], ['numero', 'Número'], ['moeda', 'Valor em reais'], ['link', 'Link'],
+  ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['cep', 'CEP'],
   ['arquivo', 'Arquivo'], ['consentimento', 'Consentimento (LGPD)'], ['secao', 'Seção (título)'], ['paragrafo', 'Parágrafo de texto'],
-  ['tabela', 'Lista de itens'], ['pessoas', 'Lista de pessoas'], ['assinatura', 'Assinatura (nome digitado)'],
+  ['tabela', 'Tabela'], ['pessoas', 'Lista de pessoas'], ['assinatura', 'Assinatura'], ['automatico', 'Dado do estúdio'],
 ];
+// colunas de tabela: os tipos de uma linha só
+const TIPOS_COLUNA = [['texto', 'Texto'], ['nome', 'Nome próprio'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['numero', 'Número'],
+  ['moeda', 'Valor em reais'], ['data', 'Data'], ['cpf', 'CPF']];
+const FORMATOS_TEXTO = [['livre', 'Como a pessoa escrever'], ['nome', 'Nome próprio (Maria da Silva)'], ['frase', 'Primeira letra maiúscula'],
+  ['maiusculas', 'TUDO MAIÚSCULO'], ['minusculas', 'tudo minúsculo']];
+const FONTES = [['projeto', 'Nome do projeto'], ['cliente', 'Nome do cliente'], ['data', 'Data do envio']];
 const NOME_TIPO = Object.fromEntries(TIPOS);
 // o menu de inserir e o seletor de tipo, agrupados pelo que a pessoa vai fazer
 const TIPOS_GRUPOS = [
-  ['Respostas curtas', ['texto', 'email', 'telefone', 'numero', 'data', 'link']],
+  ['Respostas curtas', ['texto', 'email', 'telefone', 'numero', 'moeda', 'data', 'link']],
+  ['Documentos', ['cpf', 'cnpj', 'cep']],
   ['Escolhas', ['escolha', 'marcar']],
   ['Respostas longas e arquivos', ['texto_longo', 'arquivo', 'tabela', 'pessoas']],
   ['Termos', ['consentimento', 'assinatura']],
-  ['Estrutura da página', ['secao', 'paragrafo']],
+  ['Estrutura da página', ['secao', 'paragrafo', 'automatico']],
 ];
 let contador = 0;
 const chave = () => `q${++contador}`;
@@ -57,6 +66,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   let aba = 'perguntas';
   let R = null;          // respostas: { itens, campos }
   let abrirResposta = null;
+  let verArquivados = false;
 
   const v1 = (c) => '/api/v1/' + c;
   const erroDe = (r) => r.erro || r.error || `erro ${r.status}`;
@@ -66,12 +76,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
   // ================================================================ lista
 
   async function lerLista() {
-    const [a, b] = await Promise.all([api(v1('formularios?limite=200')), api(v1('formularios/novidades'))]);
+    const [a, b] = await Promise.all([api(v1('formularios?limite=200&arquivados=1')), api(v1('formularios/novidades'))]);
     if (a.status !== 200) throw new Error(erroDe(a));
-    L = { itens: a.itens, novas: Object.fromEntries((b.itens || []).map((x) => [x.formulario_id, x.novas])) };
+    L = { todos: a.itens, itens: a.itens.filter((f) => !f.arquivado_em), novas: Object.fromEntries((b.itens || []).map((x) => [x.formulario_id, x.novas])) };
   }
 
   function situacaoDe(f) {
+    if (f.arquivado_em) return ['Arquivado', ''];
     if (!f.publicado_numero) return ['Não publicado', ''];
     if (f.acesso === 'cliente') return ['Por link', 'ok'];
     if (!f.aberto) return ['Fechado', ''];
@@ -85,7 +96,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (!L) { pagina.innerHTML = cabecalho('Formulários', '', lado) + `<p class="u-apoio ui-carregando">${erro ? 'Não foi possível carregar: ' + esc(erro) : 'Carregando…'}</p>`; return; }
     const noAr = L.itens.filter((f) => situacaoDe(f)[0] === 'No ar').length;
     const novas = Object.values(L.novas).reduce((s, n) => s + n, 0);
-    const linhas = L.itens.map((f) => {
+    const arquivados = L.todos.filter((f) => f.arquivado_em);
+    const mostrar = verArquivados ? arquivados : L.itens;
+    const linhas = mostrar.map((f) => {
       const [sit, tom] = situacaoDe(f);
       const n = L.novas[f.id] || 0;
       return {
@@ -104,27 +117,29 @@ export function criarFormularios({ esc, api, apiBinario }) {
         { rotulo: 'Respostas novas', valor: novas, apoio: novas ? 'ainda não lidas' : 'nada por ler', tom: novas ? 'problema' : '' },
         { rotulo: 'Formulários', valor: L.itens.length, apoio: `${L.itens.filter((f) => f.acesso === 'cliente').length} de cliente` },
       ], { estatico: true })
-      + secao({ titulo: 'Todos', n: L.itens.length, corpo: bandeja(lista({
+      + secao({ titulo: verArquivados ? 'Arquivados' : 'Formulários', n: mostrar.length,
+        lado: arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '',
+        corpo: bandeja(lista({
         colunas: 'minmax(0,1fr) 90px 110px 90px', colunasCelular: 'minmax(0,1fr) 100px 80px',
         regua: [{ texto: 'Formulário' }, { texto: 'Acesso', celular: false }, { texto: 'Situação' }, { texto: '', fim: true }],
-        linhas, vazio: 'Nenhum formulário ainda. Comece por "Novo formulário".',
+        linhas, vazio: verArquivados ? 'Nenhum formulário arquivado.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
       })) });
   }
 
   function gavetaNovo() {
     const g = gaveta.abrir({
       titulo: 'Novo formulário',
-      corpo: `<form class="fx-form" data-novo>
-        <label class="u-campo"><span>Nome</span><input name="nome" required maxlength="160" placeholder="Candidatura 2027"></label>
-        <label class="u-campo"><span>Acesso</span><select name="acesso">
+      corpo: `<form class="fx-form fx-campos" data-novo>
+        <label class="fx-p__linha"><span class="fx-p__rot">Nome</span><input name="nome" required maxlength="160" placeholder="Candidatura 2027"></label>
+        <label class="fx-p__linha"><span class="fx-p__rot">Acesso</span><select name="acesso">
           <option value="publico">Público: um link aberto (candidatura, contato, landing page)</option>
           <option value="cliente">Cliente: um link privado para cada pessoa (briefing, levantamento)</option></select>
           <small>Não muda depois de criado.</small></label>
-        <label class="u-campo" data-endereco><span>Endereço</span><input name="slug" maxlength="60" placeholder="candidatura">
+        <label class="fx-p__linha" data-endereco><span class="fx-p__rot">Endereço</span><input name="slug" maxlength="60" placeholder="candidatura">
           <small>f.odisse.com.br/<b data-ver>…</b>/</small></label>
         <p class="fx-erro" data-erro hidden></p>
       </form>`,
-      acoes: '<button type="button" class="u-botao" data-fechar-gaveta>Cancelar</button><button type="button" class="u-botao forte" data-criar>Criar</button>',
+      acoes: '<button type="button" class="ui-acao" data-fechar-gaveta>Cancelar</button><button type="button" class="ui-acao is-principal" data-criar>Criar</button>',
     });
     const fm = g.querySelector('form');
     let mexeuSlug = false;
@@ -192,7 +207,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <div class="fx-topo__acoes">
           <span class="fx-gravacao${erroGravacao ? ' is-erro' : ''}" data-gravacao aria-live="polite">${esc(estadoGravacao())}</span>
           ${f.acesso === 'publico' && f.publicado_numero ? acao('Ver página', { href: urlForm(f), novaAba: true }) : ''}
-          ${acao(F.publicacao ? 'Publicar alterações' : 'Publicar', { principal: true, dados: { fx: 'publicar' }, desligada: !publicavel })}
+          ${f.arquivado_em ? acao('Restaurar', { principal: true, dados: { fx: 'restaurar' } })
+            : acao(F.publicacao ? 'Publicar alterações' : 'Publicar', { principal: true, dados: { fx: 'publicar' }, desligada: !publicavel })}
         </div>
       </div>
     </div>`;
@@ -229,13 +245,28 @@ export function criarFormularios({ esc, api, apiBinario }) {
   // condição) fica no painel da direita, para a pergunta selecionada. Tudo grava sozinho.
 
   const PREVIA = {
-    texto: 'Resposta curta', email: 'nome@exemplo.com', telefone: '(83) 99999-0000', data: 'dd/mm/aaaa',
-    numero: '0', link: 'https://', assinatura: 'Nome completo, como assinatura',
+    texto: 'Resposta curta', email: 'nome@exemplo.com', telefone: '(83) 99999-0000', data: 'dd/mm/aaaa', link: 'https://',
+    cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', cep: '00000-000',
   };
+  const COLUNAS_PESSOAS = [{ id: 'nome', rotulo: 'Nome', tipo: 'nome', obrig: true }, { id: 'relacao', rotulo: 'Relação', tipo: 'texto' }, { id: 'telefone', rotulo: 'Telefone', tipo: 'telefone' }];
 
   function previa(c) {
     const t = c.tipo;
+    if (t === 'texto' && c.formato && c.formato !== 'livre') return `<div class="fx-falso">${esc({ nome: 'Maria da Silva', frase: 'Primeira letra maiúscula', maiusculas: 'TUDO MAIÚSCULO', minusculas: 'tudo minúsculo' }[c.formato] || 'Resposta curta')}</div>`;
     if (PREVIA[t] !== undefined) return `<div class="fx-falso">${esc(PREVIA[t])}</div>`;
+    if (t === 'numero') return `<div class="fx-falso is-unidade"><span>${esc(c.casas ? '0,' + '0'.repeat(c.casas) : '0')}</span>${c.unidade ? `<span>${esc(c.unidade)}</span>` : ''}</div>`;
+    if (t === 'moeda') return '<div class="fx-falso is-unidade"><span>R$ 0,00</span></div>';
+    if (t === 'automatico') return `<div class="fx-falso is-auto">${esc({ projeto: 'Casa Exemplo', cliente: 'Nome do cliente', data: new Date().toLocaleDateString('pt-BR') }[c.fonte] || 'Escolha de onde vem o dado')}</div>`;
+    if (t === 'assinatura') return '<div class="fx-falso is-assinatura"><span></span></div><div class="fx-falso">Nome completo de quem assina</div>';
+    if (t === 'tabela' || t === 'pessoas') {
+      // as colunas se escrevem na própria folha; o tipo de cada uma fica no painel
+      const cols = c.colunas || [];
+      return `<div class="fx-tab" style="--colunas:${Math.max(cols.length, 1)}">
+        <div class="fx-tab__cab">${cols.map((k, j) => `<input data-col="${j}" value="${esc(k.rotulo || '')}" placeholder="Coluna ${j + 1}" aria-label="Nome da coluna ${j + 1}">`).join('')}</div>
+        <div class="fx-tab__linha">${cols.map(() => '<span></span>').join('')}</div>
+        <div class="fx-tab__pe"><span class="fx-tab__nota">${t === 'pessoas' ? 'Adicionar pessoa' : 'Adicionar linha'}</span>
+          ${cols.length < 8 ? `<button type="button" data-q="col-mais">${icone('mais', 12, 2.2)}Coluna</button>` : ''}</div></div>`;
+    }
     if (t === 'texto_longo') return '<div class="fx-falso is-alto">Resposta longa</div>';
     if (t === 'tabela' || t === 'pessoas') return `<div class="fx-falso is-alto">${t === 'pessoas' ? 'Uma pessoa por linha' : 'Um item por linha'}</div>`;
     if (t === 'arquivo') {
@@ -260,8 +291,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function textoLogica(c) {
     if (!c.se) return '';
     const alvo = campos.find((x) => x.id === c.se.campo);
+    const ops = (alvo?.opcoes || []).map((o) => o.trim()).filter(Boolean);
+    const quebrada = !alvo || (typeof c.se.valor !== 'boolean' && ops.length && !ops.includes(String(c.se.valor)));
+    if (quebrada) return `<p class="fx-q__logica is-quebrada">${esc(alvo ? `Esta pergunta depende de “${c.se.valor}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
     const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join('” ou “') : c.se.valor}”`;
-    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo?.rotulo || alvo?.id || '?'}”`)} for ${esc(v)}</p>`;
+    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} for ${esc(v)}</p>`;
   }
 
   function bloco(c, i) {
@@ -353,9 +387,30 @@ export function criarFormularios({ esc, api, apiBinario }) {
       ${t === 'arquivo' ? `${linha('Formatos', `<input data-p="tipos_arquivo" value="${esc((c.tipos_arquivo || []).join(', '))}" placeholder="pdf, jpg, png">`, 'Vazio aceita qualquer formato.')}
         <div class="fx-p__duas">${linha('Até (MB)', `<input type="number" data-p="max_mb" min="1" max="50" value="${esc(c.max_mb ?? 20)}">`)}${linha('Arquivos', `<input type="number" data-p="max" min="1" max="10" value="${esc(c.max ?? 1)}">`)}</div>` : ''}
       ${t === 'texto' || t === 'texto_longo' ? linha('Limite de caracteres', `<input type="number" data-p="max" min="1" value="${esc(c.max ?? '')}" placeholder="${t === 'texto' ? 300 : 6000}">`) : ''}
-      ${t === 'numero' ? `<div class="fx-p__duas">${linha('Mínimo', `<input type="number" data-p="min" value="${esc(c.min ?? '')}">`)}${linha('Máximo', `<input type="number" data-p="max_valor" value="${esc(c.max_valor ?? '')}">`)}</div>` : ''}
+      ${t === 'texto' ? linha('Como guardar', `<select data-p="formato">${FORMATOS_TEXTO.map(([v, r]) => `<option value="${v}"${(c.formato || 'livre') === v ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`,
+        'Corrige espaços sobrando e, se escolhido, maiúsculas e minúsculas.') : ''}
+      ${t === 'numero' ? `<div class="fx-p__duas">${linha('Casas decimais', `<select data-p="casas">${['', 0, 1, 2, 3, 4].map((v) => `<option value="${v}"${String(c.casas ?? '') === String(v) ? ' selected' : ''}>${v === '' ? 'livre' : v}</option>`).join('')}</select>`)}
+        ${linha('Unidade', `<input data-p="unidade" value="${esc(c.unidade || '')}" placeholder="m², pessoas" maxlength="20">`)}</div>` : ''}
+      ${t === 'numero' || t === 'moeda' ? `<div class="fx-p__duas">${linha(t === 'moeda' ? 'Mínimo (R$)' : 'Mínimo', `<input type="number" data-p="min" value="${esc(c.min ?? '')}">`)}${linha(t === 'moeda' ? 'Máximo (R$)' : 'Máximo', `<input type="number" data-p="max_valor" value="${esc(c.max_valor ?? '')}">`)}</div>` : ''}
+      ${['cpf', 'cnpj', 'cep', 'telefone', 'email'].includes(t) ? `<p class="fx-p__apoio">${esc({
+        cpf: 'Confere os dígitos e guarda como 000.000.000-00.', cnpj: 'Aceita o CNPJ numérico e o novo alfanumérico; confere os dígitos.',
+        cep: 'Guarda como 00000-000.', telefone: 'Pede o DDD, confere celular e fixo e guarda no formato internacional; aceita número de fora com +.',
+        email: 'Guarda em minúsculas e confere o formato.' }[t])}</p>` : ''}
+      ${t === 'tabela' || t === 'pessoas' ? `<div class="fx-p__bloco"><h3 class="fx-p__sub">Colunas</h3>
+        ${(c.colunas || []).map((k, j) => `<div class="fx-col">
+          <span class="fx-col__nome">${esc(k.rotulo || `Coluna ${j + 1}`)}</span>
+          <select data-colt="${j}" aria-label="Tipo da coluna ${esc(k.rotulo || j + 1)}">${TIPOS_COLUNA.map(([v, r]) => `<option value="${v}"${k.tipo === v ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>
+          <label class="fx-col__obrig" title="Obrigatória em cada linha"><input type="checkbox" data-colo="${j}"${k.obrig ? ' checked' : ''}>obrig.</label>
+          <button type="button" class="fx-ic" data-q="col-tirar" data-col-i="${j}" aria-label="Tirar a coluna"${(c.colunas || []).length < 2 ? ' disabled' : ''}>${icone('fechar', 12, 2.2)}</button>
+        </div>`).join('')}
+        <p class="fx-p__apoio">O nome das colunas se escreve na folha.</p>
+        ${linha('Até quantas linhas', `<input type="number" data-p="max" min="1" max="50" value="${esc(c.max ?? 20)}">`)}</div>` : ''}
+      ${t === 'automatico' ? `${linha('De onde vem', `<select data-p="fonte">${FONTES.map(([v, r]) => `<option value="${v}"${c.fonte === v ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`,
+        'Preenchido pelo estúdio: projeto e cliente vêm do link de cliente; a data é a do envio.')}` : ''}
+      ${t === 'assinatura' ? '<p class="fx-p__apoio">A pessoa assina com o dedo ou o mouse e escreve o nome. O desenho fica guardado com a resposta.</p>' : ''}
       ${t !== 'secao' ? `<div class="fx-p__bloco"><h3 class="fx-p__sub">Quando aparece</h3>
         ${cond.length ? `${linha('', `<select data-se="campo"><option value="">Sempre</option>${cond.map((x) => `<option value="${esc(x.id)}"${c.se?.campo === x.id ? ' selected' : ''}>Quando “${esc(x.rotulo || x.id)}” for…</option>`).join('')}</select>`)}
+          ${alvo && c.se && typeof c.se.valor !== 'boolean' && !opsAlvo.includes(String(c.se.valor)) ? `<p class="fx-p__alerta">A opção “${esc(c.se.valor)}” não existe mais em “${esc(alvo.rotulo || alvo.id)}”. Escolha outra.</p>` : ''}
           ${alvo ? linha('', `<select data-se="valor">${valoresAlvo.map((v) => `<option value="${esc(v)}"${v === valorSe ? ' selected' : ''}>${v === '__marcado' ? 'marcada' : esc(v)}</option>`).join('')}</select>`) : ''}`
           : '<p class="fx-p__apoio">Sempre. Para mostrar só depois de uma resposta, ponha antes uma pergunta de escolha.</p>'}</div>` : ''}
       <div class="fx-p__pe">
@@ -384,6 +439,20 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const p = pagina.querySelector('[data-painel]');
     if (p) p.outerHTML = painel();
   }
+  // id da coluna pelo nome (só enquanto é nova); depois de gravada não muda, para não perder as respostas antigas
+  function idColuna(c, rotulo, k) {
+    const base = idDe(rotulo || 'coluna').slice(0, 24) || 'coluna';
+    let id = base; let n = 2;
+    while (c.colunas.some((x) => x !== k && x.id === id)) id = `${base}_${n++}`;
+    return id;
+  }
+  function redesenharPainelSe(c) {
+    if (c._k !== selecionado) return;
+    const p = pagina.querySelector('[data-painel]');
+    p?.querySelectorAll('.fx-col__nome').forEach((el, j) => { el.textContent = c.colunas[j]?.rotulo || `Coluna ${j + 1}`; });
+  }
+  // as perguntas que dependem desta mostram a condição atualizada (ou o aviso, se a opção sumiu)
+  function redesenharDependentes(c) { for (const x of campos) if (x.se?.campo === c.id) redesenharBloco(x); }
   function focarOpcao(c, j, noFim = false) {
     const inp = pagina.querySelector(`.fx-q[data-k="${c._k}"] [data-op="${j}"]`);
     if (!inp) return;
@@ -438,6 +507,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'consentimento') { c.rotulo = 'Li e aceito a política de privacidade'; c.obrig = true; }
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
+    if (tipo === 'pessoas') c.colunas = COLUNAS_PESSOAS.map((k) => ({ ...k }));
+    if (tipo === 'tabela') c.colunas = [{ id: 'item', rotulo: 'Item', tipo: 'texto' }, { id: 'quantidade', rotulo: 'Quantidade', tipo: 'numero' }];
+    if (tipo === 'automatico') { c.fonte = 'projeto'; c.rotulo = 'Projeto'; }
     campos.splice(pos, 0, c);
     selecionado = c._k;
     mudou();
@@ -466,6 +538,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
     if (tipo === 'secao') delete c.se;
     if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
+    if (tipo === 'pessoas') c.colunas = COLUNAS_PESSOAS.map((k) => ({ ...k }));
+    if (tipo === 'tabela') c.colunas = [{ id: 'item', rotulo: 'Item', tipo: 'texto' }, { id: 'quantidade', rotulo: 'Quantidade', tipo: 'numero' }];
+    if (tipo === 'automatico') { c.fonte = 'projeto'; c.rotulo ||= 'Projeto'; }
     // quem dependia desta pergunta perde a condição se ela deixou de ser uma escolha
     if (!['escolha', 'marcar', 'consentimento'].includes(tipo)) for (const x of campos) if (x.se?.campo === c.id) delete x.se;
   }
@@ -492,6 +567,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
   const prontas = () => campos.filter((c) => !c._novo || c.rotulo || c.texto || c.tipo === 'secao')
     .filter((c) => c.tipo === 'paragrafo' ? (c.texto || '').trim() : (c.rotulo || '').trim())
     .map(({ _novo, _k, ...c }) => (c.opcoes ? { ...c, opcoes: [...new Set(c.opcoes.map((o) => o.trim()).filter(Boolean))] } : c))
+    .map((c) => (c.colunas ? { ...c, colunas: c.colunas.filter((k) => k.id && (k.rotulo || '').trim()).map(({ _nova, ...k }) => ({ ...k, rotulo: k.rotulo.trim() })) } : c))
+    .filter((c) => !c.colunas || c.colunas.length)
     .filter((c) => c.tipo !== 'escolha' || c.opcoes.length);
 
   function mudou() {
@@ -518,6 +595,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const r = await api(v1(`formularios/${f.id}`), { method: 'PATCH', body: JSON.stringify(corpo) }).catch((e) => ({ status: 0, erro: e.message }));
       if (r.status === 200) {
         trocarFormulario(r.registro, { pendente: true });
+        for (const c of campos) for (const k of c.colunas || []) if (k.id) delete k._nova; // colunas gravadas: o id não muda mais
         return true;
       }
       sujo = true;
@@ -542,6 +620,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const f = form();
     const r = await api(v1(`formularios/${f.id}/publicar`), { method: 'POST', body: JSON.stringify({ versao: f.versao }) });
     if (r.status === 409 && r.erro === 'sem_mudanca') { toque('Nada mudou desde a última publicação'); await lerFormulario(f.id); atualizarTopo(); return; }
+    if (r.status === 422 && r.erros?.length) {
+      gaveta.abrir({ titulo: 'Antes de publicar', texto: 'Ajuste o que está abaixo e publique de novo.',
+        corpo: `<ul class="fx-lista-erros">${r.erros.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`, acoes: acao('Entendi', { principal: true, dados: { 'fechar-gaveta': '' } }) });
+      return;
+    }
     if (r.status !== 200) { toque(erroDe(r)); return; }
     await lerFormulario(f.id);
     atualizarTopo();
@@ -564,14 +647,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   const camposDa = (resp) => R?.campos?.[resp.publicacao] || campos;
 
-  function valorTexto(c, v, arquivos = []) {
-    if (v === undefined || v === null || v === '') return '';
-    if (c.tipo === 'arquivo') return (v || []).map((id) => arquivos.find((a) => a.id === id)?.nome_original || id).join(', ');
-    if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(c.tipo === 'tabela' || c.tipo === 'pessoas' ? '; ' : ', ');
-    if (typeof v === 'boolean') return v ? 'sim' : 'não';
-    if (c.tipo === 'data') return v.split('-').reverse().join('/');
-    return String(v);
-  }
+  // o mesmo formato da página, dos e-mails e da planilha (worker/dados/formatos.js)
+  const valorTexto = (c, v, arquivos = []) => exibir(c, v, { arquivos });
 
   function desenharRespostas(corpo) {
     if (!R) {
@@ -592,7 +669,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     }));
     corpo.innerHTML = secao({
       titulo: 'Respostas', n: R.itens.length,
-      lado: R.itens.length ? '<button type="button" class="u-botao" data-fx="csv">Baixar planilha (CSV)</button>' : '',
+      lado: R.itens.length ? '<button type="button" class="ui-acao" data-fx="csv">Baixar planilha (CSV)</button>' : '',
       corpo: bandeja(lista({
         colunas: 'minmax(0,1fr) 120px 110px 130px', colunasCelular: 'minmax(0,1fr) 110px',
         regua: [{ texto: cliente ? 'Cliente' : 'Quem respondeu' }, { texto: 'Estado' }, { texto: 'Origem', celular: false }, { texto: 'Enviada', fim: true }],
@@ -617,9 +694,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const cs = camposDa(r);
     const html = cs.map((c) => {
       if (c.tipo === 'secao') return `<h4 class="fx-ficha-secao">${esc(c.rotulo)}</h4>`;
-      if (SO_EXIBICAO.includes(c.tipo)) return '';
+      if (SO_EXIBICAO.includes(c.tipo) && c.tipo !== 'automatico') return '';
       const v = r.dados[c.id];
       if (v === undefined) return '';
+      if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
+        return `<div class="fx-ficha-tabela"><span>${esc(c.rotulo)}</span><table><thead><tr>${c.colunas.map((k) => `<th>${esc(k.rotulo)}</th>`).join('')}</tr></thead>
+          <tbody>${(Array.isArray(v) ? v : []).map((l) => `<tr>${c.colunas.map((k) => `<td>${esc(exibir(k, l[k.id]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      }
+      if (c.tipo === 'assinatura' && v?.arquivo) {
+        return `<div class="ui-campo-ver"><span>${esc(c.rotulo)}</span><span><span class="fx-assinatura" data-assinatura="${esc(v.arquivo)}"></span>${esc(v.nome || '')}</span></div>`;
+      }
       if (c.tipo === 'arquivo') {
         return `<div class="ui-campo-ver"><span>${esc(c.rotulo)}</span><span>${(v || []).map((aid) => {
           const a = r.arquivos.find((x) => x.id === aid);
@@ -632,14 +716,20 @@ export function criarFormularios({ esc, api, apiBinario }) {
     }).join('');
     const cliente = !!r.link_id;
     const acoes = cliente && r.estado === 'enviada'
-      ? '<button type="button" class="u-botao" data-r="reabrir">Pedir ajuste</button><button type="button" class="u-botao forte" data-r="concluir">Concluir</button>'
-      : '<button type="button" class="u-botao" data-fechar-gaveta>Fechar</button>';
+      ? '<button type="button" class="ui-acao" data-r="reabrir">Pedir ajuste</button><button type="button" class="ui-acao is-principal" data-r="concluir">Concluir</button>'
+      : '<button type="button" class="ui-acao" data-fechar-gaveta>Fechar</button>';
     const g = gaveta.abrir({
       etiqueta: quando(ESTADOS[r.estado] || r.estado, r.estado === 'reaberta' ? 'atencao' : '', { pequeno: true }),
       titulo: r.titulo || 'Resposta',
       texto: [r.enviada_em ? `Enviada em ${dataHora(r.enviada_em)}` : 'Ainda não enviada', r.origem ? `origem: ${r.origem}` : '', r.publicacao !== form().publicado_numero ? `versão ${r.publicacao} do formulário` : ''].filter(Boolean).join(' · '),
       corpo: html + (r.pedido_ajuste ? `<div class="fx-pedido"><b>Ajuste pedido</b><p>${esc(r.pedido_ajuste)}</p></div>` : ''),
       acoes, larga: true,
+    });
+    g.querySelectorAll('[data-assinatura]').forEach(async (el) => {
+      const x = await apiBinario(`/api/v1/arquivos/${el.dataset.assinatura}/conteudo`).catch(() => null);
+      if (!x?.ok) { el.textContent = '(desenho indisponível) '; return; }
+      const img = Object.assign(document.createElement('img'), { src: URL.createObjectURL(await x.blob()), alt: 'Assinatura' });
+      el.append(img);
     });
     g.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-arq]');
@@ -651,9 +741,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
         toque('Resposta concluída'); gaveta.fechar(true); R = null; await lerFormulario(form().id); desenharForm();
       }
       if (q === 'reabrir') {
-        g.querySelector('.ui-gaveta__acoes').innerHTML = `<label class="u-campo fx-largo"><span>O que o cliente precisa ajustar?</span>
+        g.querySelector('.ui-gaveta__acoes').innerHTML = `<label class="fx-p__linha fx-largo fx-campos"><span class="fx-p__rot">O que o cliente precisa ajustar?</span>
           <textarea rows="3" data-pedido placeholder="Ex.: mande também a planta do térreo."></textarea><small>Vai por e-mail para o cliente, com o link.</small></label>
-          <button type="button" class="u-botao" data-fechar-gaveta>Cancelar</button><button type="button" class="u-botao forte" data-r="enviar-pedido">Enviar pedido</button>`;
+          <button type="button" class="ui-acao" data-fechar-gaveta>Cancelar</button><button type="button" class="ui-acao is-principal" data-r="enviar-pedido">Enviar pedido</button>`;
         g.querySelector('[data-pedido]').focus();
       }
       if (q === 'enviar-pedido') {
@@ -697,14 +787,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
         { html: nome(l.destinatario_nome || 'Sem nome', { contexto: l.destinatario_email || '' }) },
         { html: l.resposta_estado ? quando(ESTADOS[l.resposta_estado], l.resposta_estado === 'reaberta' ? 'atencao' : l.resposta_estado === 'concluida' ? 'ok' : '') : quando('Não abriu', '') },
         { html: l.expira_em ? esc(`vale até ${dia(l.expira_em)}`) : '', celular: false },
-        { html: `<span class="fx-botoes"><button type="button" class="u-botao fx-mini" data-link="copiar" data-id="${esc(l.id)}">Copiar link</button>
-          ${l.resposta_id ? `<button type="button" class="u-botao fx-mini" data-link="ver" data-rsp="${esc(l.resposta_id)}">Ver</button>` : ''}
-          <button type="button" class="u-botao fx-mini perigo" data-link="revogar" data-id="${esc(l.id)}">Revogar</button></span>`, fim: true },
+        { html: `<span class="fx-botoes"><button type="button" class="ui-acao" data-link="copiar" data-id="${esc(l.id)}">Copiar link</button>
+          ${l.resposta_id ? `<button type="button" class="ui-acao" data-link="ver" data-rsp="${esc(l.resposta_id)}">Ver</button>` : ''}
+          <button type="button" class="ui-acao" data-link="revogar" data-id="${esc(l.id)}">Revogar</button></span>`, fim: true },
       ],
     }));
     corpo.innerHTML = secao({
       titulo: 'Links', n: ativos.length,
-      lado: `<button type="button" class="u-botao forte" data-fx="novo-link" ${form().publicado_numero ? '' : 'disabled title="Publique antes de gerar links"'}>${icone('mais', 13, 2)} Novo link</button>`,
+      lado: `${acao('Novo link', { principal: true, dados: { fx: 'novo-link' }, desligada: !form().publicado_numero, titulo: form().publicado_numero ? '' : 'Publique antes de gerar links' })}`,
       corpo: bandeja(lista({
         colunas: 'minmax(0,1fr) 120px 110px 250px', colunasCelular: 'minmax(0,1fr) 110px',
         regua: [{ texto: 'Para' }, { texto: 'Resposta' }, { texto: 'Validade', celular: false }, { texto: '', fim: true }],
@@ -718,16 +808,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const projetos = pr.status === 200 ? pr.itens.filter((p) => p.situacao !== 'cancelado') : [];
     const g = gaveta.abrir({
       titulo: 'Novo link',
-      corpo: `<form class="fx-form">
-        <label class="u-campo"><span>Nome do cliente</span><input name="destinatario_nome" maxlength="160" required></label>
-        <label class="u-campo"><span>E-mail</span><input name="destinatario_email" type="email" maxlength="160"><small>Para o convite e os pedidos de ajuste.</small></label>
-        <label class="u-campo"><span>Projeto</span><select name="alvo_id"><option value="">nenhum</option>
+      corpo: `<form class="fx-form fx-campos">
+        <label class="fx-p__linha"><span class="fx-p__rot">Nome do cliente</span><input name="destinatario_nome" maxlength="160" required></label>
+        <label class="fx-p__linha"><span class="fx-p__rot">E-mail</span><input name="destinatario_email" type="email" maxlength="160"><small>Para o convite e os pedidos de ajuste.</small></label>
+        <label class="fx-p__linha"><span class="fx-p__rot">Projeto</span><select name="alvo_id"><option value="">nenhum</option>
           ${projetos.map((p) => `<option value="${esc(p.id)}">${esc([p.codigo, p.nome].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>
-        <label class="u-campo"><span>Vale até</span><input name="expira_em" type="date"><small>Vazio = não expira.</small></label>
-        <label class="fx-opcao"><input type="checkbox" name="enviar_convite" checked> enviar o link por e-mail agora</label>
+        <label class="fx-p__linha"><span class="fx-p__rot">Vale até</span><input name="expira_em" type="date"><small>Vazio = não expira.</small></label>
+        ${chaveLiga('name="enviar_convite"', true, 'Enviar o link por e-mail agora')}
         <p class="fx-erro" data-erro hidden></p>
       </form>`,
-      acoes: '<button type="button" class="u-botao" data-fechar-gaveta>Cancelar</button><button type="button" class="u-botao forte" data-criar>Gerar link</button>',
+      acoes: '<button type="button" class="ui-acao" data-fechar-gaveta>Cancelar</button><button type="button" class="ui-acao is-principal" data-criar>Gerar link</button>',
     });
     const fm = g.querySelector('form');
     fm.destinatario_nome.focus();
@@ -744,8 +834,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
       gaveta.trocar({
         titulo: 'Link pronto',
         texto: corpo.enviar_convite ? (saiu ? `O convite foi enviado para ${corpo.destinatario_email}.` : 'O link foi criado, mas o e-mail não saiu. Envie o link por WhatsApp.') : 'Envie este link ao cliente.',
-        corpo: `<div class="fx-url"><input readonly value="${esc(r.url)}" aria-label="Link"><button type="button" class="u-botao forte" data-copiar>Copiar</button></div>`,
-        acoes: '<button type="button" class="u-botao" data-fechar-gaveta>Fechar</button>',
+        corpo: `<div class="fx-url"><input readonly value="${esc(r.url)}" aria-label="Link"><button type="button" class="ui-acao is-principal" data-copiar>Copiar</button></div>`,
+        acoes: '<button type="button" class="ui-acao" data-fechar-gaveta>Fechar</button>',
       }).querySelector('[data-copiar]').addEventListener('click', () => copiar(r.url));
       await lerFormulario(form().id);
       gaveta.aoFechar = () => { gaveta.aoFechar = null; if (aba === 'links') desenharForm(); };
@@ -761,35 +851,35 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function desenharConfig(corpo) {
     const f = form();
     const publico = f.acesso === 'publico';
-    corpo.innerHTML = `<form class="fx-config" data-config novalidate>
+    corpo.innerHTML = `<form class="fx-config fx-campos" data-config novalidate>
       <section class="fx-bloco"><h2 class="fx-h">Identificação</h2>
-        <label class="u-campo"><span>Nome interno</span><input name="nome" value="${esc(f.nome)}" maxlength="160" required></label>
-        ${publico ? `<label class="u-campo"><span>Endereço</span><input name="slug" value="${esc(f.slug)}" maxlength="60" required>
-          <small>f.odisse.com.br/${esc(f.slug)}/ · mudar o endereço tira o link antigo do ar na próxima publicação.</small></label>` : ''}
-        <label class="u-campo"><span>Núcleo</span><select name="nucleo"><option value="">Estúdio (marca-mãe)</option>
+        <label class="fx-p__linha"><span class="fx-p__rot">Nome interno</span><input name="nome" value="${esc(f.nome)}" maxlength="160" required></label>
+        ${publico ? `<label class="fx-p__linha"><span class="fx-p__rot">Endereço</span><input name="slug" value="${esc(f.slug)}" maxlength="60" required>
+          <small>f.odisse.com.br/${esc(f.slug)}/ · se mudar, o endereço antigo passa a levar para o novo depois de publicar.</small></label>` : ''}
+        <label class="fx-p__linha"><span class="fx-p__rot">Núcleo</span><select name="nucleo"><option value="">Estúdio (marca-mãe)</option>
           ${NUCLEOS.filter(([v]) => v !== 'estudio').map(([v, r]) => `<option value="${v}"${f.nucleo === v ? ' selected' : ''}>${r}</option>`).join('')}</select>
-          <small>Define a cor da faixa no topo da página.</small></label>
+          <small>Organiza a lista do estúdio; não muda a página.</small></label>
       </section>
       ${publico ? `<section class="fx-bloco"><h2 class="fx-h">Recebimento</h2>
-        <label class="fx-opcao"><input type="checkbox" name="aberto"${f.aberto ? ' checked' : ''}${f.publicado_numero ? '' : ' disabled'}> <b>Recebe respostas</b>${f.publicado_numero ? '' : ' (publique antes)'}</label>
+        ${chaveLiga(`name="aberto"${f.publicado_numero ? '' : ' disabled'}`, f.aberto, f.publicado_numero ? 'Recebe respostas' : 'Recebe respostas (publique antes)')}
         <div class="fx-duas">
-          <label class="u-campo"><span>Abre em</span><input type="datetime-local" name="abre_em" value="${esc(paraLocal(f.abre_em))}"></label>
-          <label class="u-campo"><span>Fecha em</span><input type="datetime-local" name="fecha_em" value="${esc(paraLocal(f.fecha_em))}"></label>
+          <label class="fx-p__linha"><span class="fx-p__rot">Abre em</span><input type="datetime-local" name="abre_em" value="${esc(paraLocal(f.abre_em))}"></label>
+          <label class="fx-p__linha"><span class="fx-p__rot">Fecha em</span><input type="datetime-local" name="fecha_em" value="${esc(paraLocal(f.fecha_em))}"></label>
         </div>
-        <label class="u-campo"><span>Limite de respostas</span><input type="number" name="limite_respostas" min="1" value="${esc(f.limite_respostas ?? '')}" class="fx-medio"><small>Vazio = sem limite.</small></label>
+        <label class="fx-p__linha"><span class="fx-p__rot">Limite de respostas</span><input type="number" name="limite_respostas" min="1" value="${esc(f.limite_respostas ?? '')}" class="fx-medio"><small>Vazio = sem limite.</small></label>
       </section>` : ''}
       <section class="fx-bloco"><h2 class="fx-h">Avisos por e-mail</h2>
-        <label class="u-campo"><span>Avisar</span><input name="avisar_emails" value="${esc(f.avisar_emails || '')}" placeholder="cid@odisse.com.br, nathalia@odisse.com.br"><small>E-mails da equipe, separados por vírgula.</small></label>
-        <label class="u-campo"><span>Quando</span><select name="avisar_quando">
+        <label class="fx-p__linha"><span class="fx-p__rot">Avisar</span><input name="avisar_emails" value="${esc(f.avisar_emails || '')}" placeholder="cid@odisse.com.br, nathalia@odisse.com.br"><small>E-mails da equipe, separados por vírgula.</small></label>
+        <label class="fx-p__linha"><span class="fx-p__rot">Quando</span><select name="avisar_quando">
           ${[['cada', 'a cada resposta'], ['diario', 'num resumo por dia (de manhã)'], ['nunca', 'não avisar']].map(([v, r]) => `<option value="${v}"${f.avisar_quando === v ? ' selected' : ''}>${r}</option>`).join('')}</select></label>
       </section>
       <section class="fx-bloco"><h2 class="fx-h">Guarda dos dados</h2>
-        <label class="u-campo"><span>Guardar respostas por</span><span class="fx-linha"><input type="number" name="guardar_meses" min="1" max="120" value="${esc(f.guardar_meses ?? '')}" class="fx-medio"> meses</span>
+        <label class="fx-p__linha"><span class="fx-p__rot">Guardar respostas por</span><span class="fx-linha"><input type="number" name="guardar_meses" min="1" max="120" value="${esc(f.guardar_meses ?? '')}" class="fx-medio"> meses</span>
           <small>Depois disso, a resposta e os arquivos saem da lista. Vazio = guardar. Diga o mesmo prazo no termo de consentimento.</small></label>
       </section>
       <div class="fx-acoes-config">
-        <button type="submit" class="u-botao forte">Salvar configurações</button>
-        <button type="button" class="u-botao perigo" data-fx="arquivar">Arquivar formulário</button>
+        <button type="submit" class="ui-acao is-principal">Salvar configurações</button>
+        <button type="button" class="fx-texto is-perigo" data-fx="arquivar">Arquivar formulário</button>
       </div>
       <p class="fx-erro" data-erro hidden></p>
     </form>`;
@@ -818,7 +908,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   async function arquivar() {
     const f = form();
     const g = gaveta.abrir({ titulo: 'Arquivar formulário?', texto: 'A página sai do ar e os links de cliente deixam de abrir. As respostas continuam guardadas e o formulário pode ser restaurado.',
-      acoes: '<button type="button" class="u-botao" data-fechar-gaveta>Cancelar</button><button type="button" class="u-botao forte" data-sim>Arquivar</button>' });
+      acoes: '<button type="button" class="ui-acao" data-fechar-gaveta>Cancelar</button><button type="button" class="ui-acao is-principal" data-sim>Arquivar</button>' });
     g.querySelector('[data-sim]').addEventListener('click', async () => {
       const r = await api(v1(`formularios/${f.id}/arquivar`), { method: 'POST', body: JSON.stringify({ versao: f.versao }) });
       if (r.status !== 200) return toque(erroDe(r));
@@ -841,8 +931,15 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (q === 'csv') return baixarCsv();
         if (q === 'novo-link') return gavetaLink();
         if (q === 'arquivar') return arquivar();
+        if (q === 'restaurar') {
+          const r = await api(v1(`formularios/${form().id}/restaurar`), { method: 'POST', body: JSON.stringify({ versao: form().versao }) });
+          if (r.status !== 200) return toque(r.status === 409 ? 'Já existe um formulário ativo com este endereço. Mude o endereço de um dos dois.' : erroDe(r));
+          await lerFormulario(form().id); desenharForm(); return toque('Formulário restaurado');
+        }
         return;
       }
+      const segL = ev.target.closest('[data-segmentado="lista"]');
+      if (segL) { verArquivados = segL.dataset.valor === 'arquivados'; return desenharLista(); }
       const seg = ev.target.closest('[data-segmentado="aba"]');
       if (seg) {
         if (sujo) salvar();
@@ -866,11 +963,21 @@ export function criarFormularios({ esc, api, apiBinario }) {
         const c = campoDe(q) || selecionada();
         if (!c) return;
         const i = campos.indexOf(c);
+        if (acaoQ === 'col-mais') {
+          c.colunas = [...(c.colunas || []), { id: '', rotulo: '', tipo: 'texto', _nova: true }];
+          mudou(); redesenharBloco(c); redesenharPainel();
+          return pagina.querySelector(`.fx-q[data-k="${c._k}"] [data-col="${c.colunas.length - 1}"]`)?.focus();
+        }
+        if (acaoQ === 'col-tirar') {
+          if ((c.colunas || []).length < 2) return;
+          c.colunas.splice(Number(q.dataset.colI), 1);
+          mudou(); redesenharBloco(c); redesenharPainel(); return;
+        }
         if (acaoQ === 'op-mais') { c.opcoes = [...(c.opcoes || []), '']; mudou(); redesenharBloco(c); return focarOpcao(c, c.opcoes.length - 1); }
         if (acaoQ === 'op-tirar') {
           const j = Number(q.dataset.opI);
           c.opcoes.splice(j, 1);
-          mudou(); redesenharBloco(c); redesenharPainel();
+          mudou(); redesenharBloco(c); redesenharDependentes(c); redesenharPainel();
           return focarOpcao(c, Math.max(0, j - 1));
         }
         if (acaoQ === 'subir') return mover(c, i - 1);
@@ -885,7 +992,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
         }
         if (acaoQ === 'excluir') {
           campos.splice(i, 1);
-          for (const x of campos) if (x.se?.campo === c.id) delete x.se;
+          const dependentes = campos.filter((x) => x.se?.campo === c.id);
+          for (const x of dependentes) delete x.se;
+          if (dependentes.length) toque(`${dependentes.length === 1 ? 'Uma pergunta dependia' : `${dependentes.length} perguntas dependiam`} desta e agora aparece${dependentes.length === 1 ? '' : 'm'} sempre`);
           if (textos.confirmar_campo === c.id) textos.confirmar_campo = '';
           selecionado = null;
           mudou(); desenharForm();
@@ -904,6 +1013,12 @@ export function criarFormularios({ esc, api, apiBinario }) {
           if (r.status === 200) copiar(r.url); else toque(erroDe(r));
         }
         if (lk.dataset.link === 'ver') { aba = 'respostas'; R = null; abrirResposta = lk.dataset.rsp; desenharForm(); }
+        if (lk.dataset.link === 'revogar' && !lk.dataset.certeza) {
+          const g = gaveta.abrir({ titulo: 'Revogar o link?', texto: 'O link para de abrir na hora. A resposta que já existe fica guardada.',
+            acoes: `${acao('Cancelar', { dados: { 'fechar-gaveta': '' } })}${acao('Revogar', { principal: true, dados: { sim: '' } })}` });
+          g.querySelector('[data-sim]').addEventListener('click', () => { gaveta.fechar(true); lk.dataset.certeza = '1'; lk.click(); });
+          return;
+        }
         if (lk.dataset.link === 'revogar') {
           const atual = await api(v1(`formularios-links/${lk.dataset.id}`));
           if (atual.status !== 200) return toque(erroDe(atual));
@@ -938,7 +1053,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         }
         if (c.opcoes.length > 1) {
           c.opcoes.splice(j, 1);
-          mudou(); redesenharBloco(c); redesenharPainel();
+          mudou(); redesenharBloco(c); redesenharDependentes(c); redesenharPainel();
           return focarOpcao(c, Math.max(0, j - 1), true);
         }
         return;
@@ -974,7 +1089,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (t.dataset.op !== undefined) {
         const c = campoDe(t);
         if (!c) return;
-        c.opcoes[Number(t.dataset.op)] = t.value;
+        const j = Number(t.dataset.op);
+        const antes = (c.opcoes[j] || '').trim();
+        c.opcoes[j] = t.value;
+        // quem dependia desta opção acompanha o nome novo
+        const agora = t.value.trim();
+        if (antes && agora) for (const x of campos) if (x.se?.campo === c.id && x.se.valor === antes) x.se.valor = agora;
+        redesenharDependentes(c);
         return mudou();
       }
       if (t.dataset.campo) {
@@ -983,7 +1104,21 @@ export function criarFormularios({ esc, api, apiBinario }) {
         if (t.value.trim()) c[t.dataset.campo] = t.value; else delete c[t.dataset.campo];
         return mudou();
       }
-      if (t.dataset.p && !['tipo', 'obrig', 'multipla'].includes(t.dataset.p)) {
+      if (t.dataset.p === 'unidade') {
+        const c = selecionada();
+        if (!c) return;
+        if (t.value.trim()) c.unidade = t.value.trim(); else delete c.unidade;
+        mudou(); redesenharBloco(c); return;
+      }
+      if (t.dataset.col !== undefined) {
+        const c = campoDe(t);
+        if (!c) return;
+        const k = c.colunas[Number(t.dataset.col)];
+        k.rotulo = t.value;
+        if (k._nova || !k.id) { k.id = idColuna(c, t.value, k); }
+        mudou(); redesenharPainelSe(c); return;
+      }
+      if (t.dataset.p && !['tipo', 'obrig', 'multipla', 'formato', 'fonte', 'casas', 'unidade'].includes(t.dataset.p)) {
         const c = selecionada();
         if (!c) return;
         const k = t.dataset.p;
@@ -1001,6 +1136,18 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const c = selecionada();
       if (!c) return;
       if (t.dataset.p === 'tipo') { trocarTipo(c, t.value); mudou(); desenharPerguntas(); return; }
+      if (['formato', 'fonte', 'casas'].includes(t.dataset.p)) {
+        const k = t.dataset.p;
+        if (t.value === '' || (k === 'formato' && t.value === 'livre')) delete c[k]; else c[k] = k === 'casas' ? Number(t.value) : t.value;
+        if (k === 'fonte') { const nomeFonte = Object.fromEntries(FONTES)[t.value]; if (!c.rotulo || Object.values(Object.fromEntries(FONTES)).concat(['Projeto', 'Cliente', 'Data']).includes(c.rotulo)) c.rotulo = nomeFonte.replace(/^Nome do /, '').replace(/^./, (x) => x.toUpperCase()); }
+        mudou(); redesenharBloco(c); return;
+      }
+      if (t.dataset.colt !== undefined || t.dataset.colo !== undefined) {
+        const k = c.colunas[Number(t.dataset.colt ?? t.dataset.colo)];
+        if (t.dataset.colt !== undefined) k.tipo = t.value;
+        else if (t.checked) k.obrig = true; else delete k.obrig;
+        return mudou();
+      }
       if (t.dataset.p === 'obrig' || t.dataset.p === 'multipla') {
         if (t.checked) c[t.dataset.p] = true; else delete c[t.dataset.p];
         mudou(); redesenharBloco(c); return;
@@ -1096,6 +1243,5 @@ export function criarFormularios({ esc, api, apiBinario }) {
       desenharLista();
       try { await lerLista(); desenharLista(); } catch (e) { desenharLista(e.message); }
     },
-    temAlteracoes: () => false, // grava sozinho; ao sair, o que estiver pendente é gravado antes
   };
 }
