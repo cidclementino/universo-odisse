@@ -361,4 +361,37 @@ ok(casca.includes('<title>Trabalhe &lt;no&gt; Odisse · Odisse</title>') && casc
   const apagada = await env.DB.prepare('SELECT dados, titulo, arquivado_em FROM respostas WHERE id = ?').bind(r1.id).first();
   ok(apagada.arquivado_em && apagada.dados === '{}' && apagada.titulo === null, 'depois de 30 dias a incompleta sai com os dados apagados');
 }
+// ---- tabela com linhas prontas e respostas em páginas
+{
+  const colunas = [{ id: 'amb', rotulo: 'Ambiente', tipo: 'texto', obrig: true }, { id: 'qtd', rotulo: 'Pontos', tipo: 'numero', obrig: true }];
+  ok((await pedir('POST', 'formularios', { nome: 'Rep', slug: 'rep', campos: [{ id: 't', tipo: 'tabela', rotulo: 'T', colunas, linhas: ['Sala', 'Sala'] }] })).status === 422, 'linhas prontas repetidas não passam');
+  let fl = (await chamar('POST', 'formularios', { nome: 'Pontos', slug: 'pontos', campos: [
+    { id: 'nome', tipo: 'texto', rotulo: 'Nome', obrig: true },
+    { id: 'pts', tipo: 'tabela', rotulo: 'Pontos de luz', colunas, linhas: [' Sala ', 'Cozinha', ''], max: 1 },
+    { id: 'fixa', tipo: 'tabela', rotulo: 'Fixa', colunas, linhas: ['Quarto', 'Banho'], obrig: true },
+    { id: 'gente', tipo: 'pessoas', rotulo: 'Gente', linhas: ['x'] },
+  ] })).registro;
+  const cs = JSON.parse(fl.campos);
+  const pts = cs.find((c) => c.id === 'pts');
+  ok(pts.linhas.join() === 'Sala,Cozinha' && pts.max === 2 && !pts.acrescentar, 'linhas prontas limpas; o máximo cobre as prontas');
+  ok(!cs.find((c) => c.id === 'gente').linhas, 'lista de pessoas não tem linhas prontas');
+  fl = (await chamar('PATCH', `formularios/${fl.id}`, { versao: fl.versao, campos: cs.map((c) => (c.id === 'pts' ? { ...c, acrescentar: true, max: 3 } : c)) })).registro;
+  fl = (await chamar('POST', `formularios/${fl.id}/publicar`, { versao: fl.versao })).registro;
+  fl = (await chamar('PATCH', `formularios/${fl.id}`, { versao: fl.versao, aberto: 1 })).registro;
+  const falta = await pub('formularios/publico/pontos/respostas', { dados: { nome: 'Ana', fixa: [{ amb: 'Quarto', qtd: '2' }] } });
+  ok(falta.status === 422 && /Fixa: Banho: falta Pontos/.test(falta.j.erro), 'obrigatória: toda linha pronta precisa das colunas obrigatórias');
+  const env1 = await pub('formularios/publico/pontos/respostas', { dados: { nome: 'Ana',
+    pts: [{ amb: 'Varanda', qtd: '1' }, { amb: 'Cozinha', qtd: '3' }, { amb: 'Sala', qtd: '' }],
+    fixa: [{ amb: 'Banho', qtd: '1' }, { amb: 'Quarto', qtd: '2' }, { amb: 'Garagem', qtd: '9' }] } });
+  ok(env1.j.estado === 'enviada', 'envio com linhas prontas');
+  const dl = (await chamar('GET', `formularios/${fl.id}/respostas`)).itens[0].dados;
+  ok(dl.pts.map((l) => `${l.amb}:${l.qtd}`).join() === 'Cozinha:3,Varanda:1', 'pronta em branco some; acrescentada vem depois das prontas');
+  ok(dl.fixa.map((l) => l.amb).join() === 'Quarto,Banho', 'na ordem do formulário; sem acrescentar, linha de fora é ignorada');
+
+  // mais de uma página de respostas
+  for (let i = 0; i < 4; i++) await pub('formularios/publico/pontos/respostas', { dados: { nome: `P${i}`, fixa: [{ amb: 'Quarto', qtd: '1' }, { amb: 'Banho', qtd: '1' }] } });
+  const p1 = await chamar('GET', `formularios/${fl.id}/respostas?limite=2`);
+  const p3 = await chamar('GET', `formularios/${fl.id}/respostas?limite=2&de=4`);
+  ok(p1.itens.length === 2 && p1.proximo === 2 && p3.itens.length === 1 && p3.proximo === null, 'respostas em páginas, com o próximo');
+}
 console.log('todos os testes dos formulários passaram');

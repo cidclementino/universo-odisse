@@ -143,6 +143,13 @@
 .fx-tab__nota { font: 700 11.5px 'Public Sans', sans-serif; text-transform: uppercase; letter-spacing: .05em; border: 1px solid var(--fx-linha); border-radius: 999px; padding: 6px 14px; opacity: .7; }
 .fx-tab__pe button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--fx-suave); font: 400 13.5px 'Public Sans', sans-serif; cursor: pointer; padding: 4px 0; }
 .fx-tab__pe button:hover { color: var(--fx-tinta); text-decoration: underline; text-underline-offset: 3px; }
+.fx-tab__acoes { display: inline-flex; gap: 18px; }
+/* linhas prontas: o nome na primeira coluna, escrito na folha; um x no fim da linha */
+.fx-tab--prontas .fx-tab__cab, .fx-tab--prontas .fx-tab__linha { grid-template-columns: repeat(var(--colunas), minmax(0, 1fr)) 24px; align-items: end; }
+.fx-folha .fx-tab__linha input { height: 30px; border-bottom: 1px solid var(--fx-linha); border-radius: 3px 3px 0 0; padding: 2px 4px; margin-left: 0; }
+.fx-tab__linha .fx-op__tirar { align-self: center; }
+.fx-tab__linha.is-pronta:hover .fx-op__tirar { opacity: 1; }
+.fx-tab__aviso { font-size: 12.5px; color: var(--fx-suave); }
 
 /* fundo: Claro ou Azul, no painel */
 .fx-fundos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -318,3 +325,4 @@
   .fx-cfg__linha { grid-template-columns: 1fr; gap: 10px; }
   .fx-cfg__fim { flex-direction: column; align-items: flex-start; }
 }
+.fx-mais { display: flex; justify-content: center; margin-top: 16px; }

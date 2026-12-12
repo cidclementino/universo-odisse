@@ -163,6 +163,17 @@ export function validarCampos(valor) {
     if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
       n.colunas = validarColunas(c.colunas?.length ? c.colunas : c.tipo === 'pessoas' ? COLUNAS_PESSOAS : null, onde, erros);
       n.max = Math.min(n.max || 20, 50);
+      // linhas prontas (só tabela): a primeira coluna já vem escrita pelo estúdio; `acrescentar` deixa a pessoa pôr outras
+      if (c.tipo === 'tabela' && Array.isArray(c.linhas)) {
+        const ls = c.linhas.map((x) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean);
+        if (new Set(ls).size !== ls.length) erros.push(`${onde}: linhas repetidas`);
+        if (ls.length > 50) erros.push(`${onde}: no máximo 50 linhas prontas`);
+        if (ls.length) {
+          n.linhas = ls.slice(0, 50);
+          if (c.acrescentar) n.acrescentar = true;
+          n.max = Math.min(Math.max(n.max, n.linhas.length), 50);
+        }
+      }
     }
     if (c.tipo === 'consentimento' && c.texto) n.texto = String(c.texto).slice(0, 4000);
     if (c.tipo === 'automatico') {
@@ -464,19 +475,35 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
         }
         case 'tabela': case 'pessoas': {
           if (!Array.isArray(v)) throw new Error('formato inválido');
-          const linhas = [];
+          // linhas prontas: achadas pelo nome na primeira coluna (o nome é o do retrato, não o que chegou), na ordem do
+          // retrato; em branco, somem, a não ser que a pergunta seja obrigatória e tenha coluna obrigatória
+          const prontas = c.tipo === 'tabela' && c.linhas?.length ? c.linhas : [];
+          const k0 = c.colunas[0];
+          const achadas = new Map();
+          const extras = [];
           v.forEach((linha, li) => {
             if (!linha || typeof linha !== 'object') return;
+            const nomeL = prontas.length ? String(linha[k0.id] ?? '').replace(/\s+/g, ' ').trim() : '';
+            const pronta = prontas.includes(nomeL) && !achadas.has(nomeL);
+            const ondeL = pronta ? nomeL : `linha ${li + 1}`;
             const limpa = {};
             for (const k of c.colunas) {
+              if (pronta && k === k0) continue;
               const cel = linha[k.id];
               if (cel === undefined || cel === null || String(cel).trim() === '') continue;
-              try { limpa[k.id] = valorSimples(k.tipo, cel, k); } catch (e) { throw new Error(`linha ${li + 1}, ${k.rotulo}: ${e.message}`); }
+              try { limpa[k.id] = valorSimples(k.tipo, cel, k); } catch (e) { throw new Error(`${ondeL}, ${k.rotulo}: ${e.message}`); }
             }
             if (!Object.keys(limpa).length) return; // linha em branco: some
-            for (const k of c.colunas) if (k.obrig && limpa[k.id] === undefined) throw new Error(`linha ${li + 1}: falta ${k.rotulo}`);
-            linhas.push(limpa);
+            for (const k of c.colunas) if (k.obrig && !(pronta && k === k0) && limpa[k.id] === undefined) throw new Error(`${ondeL}: falta ${k.rotulo}`);
+            if (pronta) achadas.set(nomeL, { [k0.id]: nomeL, ...limpa });
+            else if (!prontas.length || c.acrescentar) extras.push(limpa); // sem acrescentar, linha de fora é ignorada
           });
+          if (prontas.length && c.obrig) {
+            const obrigs = c.colunas.filter((k) => k !== k0 && k.obrig);
+            const falta = obrigs.length ? prontas.find((p) => !achadas.has(p)) : null;
+            if (falta) throw new Error(`${falta}: falta ${obrigs[0].rotulo}`);
+          }
+          const linhas = [...prontas.filter((p) => achadas.has(p)).map((p) => achadas.get(p)), ...extras];
           if (linhas.length > (c.max || 20)) throw new Error(`no máximo ${c.max || 20} linhas`);
           x = linhas;
           break;
