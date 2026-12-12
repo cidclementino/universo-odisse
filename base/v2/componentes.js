@@ -59,6 +59,9 @@ const P = {
   trocar: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
   fechar: '<path d="M6 6l12 12M18 6 6 18"/>',
   ok: '<path d="m5 12 5 5L19 7"/>',
+  duplicar: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  excluir: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  acima: '<path d="m6 15 6-6 6 6"/>',
   fora: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 };
 export function icone(nome, tam = 16, traco = 1.7) {
