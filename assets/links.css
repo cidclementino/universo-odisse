@@ -1,0 +1,68 @@
+/* Estúdio › Links (assets/links.js). A folha repete o desenho de links.odisse.com.br (Papel ou Azul, Public Sans,
+   assinatura da Marca, nada de caixas); o painel segue os blocos do Universo. As fontes vêm de formularios.css. */
+
+.lk-estado { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 14px; font-size: 13px; }
+.lk-url { color: var(--ui-texto); text-underline-offset: 3px; }
+.lk-pend { color: var(--ui-atencao, #8A5A2B); }
+.lk-salvo { margin-left: auto; color: var(--ui-texto-3); }
+.lk-ed { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
+@media (max-width: 900px) { .lk-ed { grid-template-columns: minmax(0, 1fr); } .lk-lado { order: -1; } }
+
+/* ---- a folha: a página como ela sai */
+.lk-folha { --lk-fundo: #FBF8F1; --lk-tinta: #202020; --lk-acao: #1F4A73; --lk-sobre: #FBF8F1; --lk-suave: rgba(32, 32, 32, .62); --lk-linha: rgba(32, 32, 32, .28); --lk-veu: rgba(32, 32, 32, .07);
+  background: var(--lk-fundo); color: var(--lk-tinta); border-radius: var(--ui-raio-m, 10px); padding: 28px 26px 22px;
+  font: 400 15px/1.55 'Public Sans', 'Helvetica Neue', Arial, sans-serif; box-shadow: 0 0 0 1px var(--ui-linha); }
+.lk-folha[data-fundo="azul"] { --lk-fundo: #1F4A73; --lk-tinta: #FBF8F1; --lk-acao: #FBF8F1; --lk-sobre: #1F4A73; --lk-suave: rgba(251, 248, 241, .72); --lk-linha: rgba(251, 248, 241, .4); --lk-veu: rgba(251, 248, 241, .1); }
+.lk-assin { display: block; color: inherit; line-height: 0; font: 800 15px 'Coda', sans-serif; letter-spacing: .06em; }
+.lk-assin svg { width: 100%; height: auto; display: block; }
+.lk-apoio { margin: 18px 0 18px; font-size: 14px; }
+.lk-vazio { color: var(--lk-suave); font-style: italic; }
+.lk-it { position: relative; border-radius: 4px; cursor: pointer; outline: none; }
+.lk-it:hover, .lk-it:focus-visible { background: var(--lk-veu); }
+.lk-it.is-sel { box-shadow: 0 0 0 2px #BB8248; }
+.lk-it.is-fora { opacity: .45; }
+.lk-dest { margin: 2px 0 4px; padding: 4px; }
+.lk-dest__b { display: flex; align-items: center; justify-content: center; height: 42px; border-radius: 999px; background: var(--lk-acao); color: var(--lk-sobre);
+  font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lk-sec { margin-top: 18px; padding: 4px 0; }
+.lk-sec__t { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lk-sec__t i { width: 12px; height: 2px; background: currentColor; }
+.lk-lnk { padding: 11px 6px; margin: 0 -6px; border-bottom: 1px solid var(--lk-linha); border-radius: 0; }
+.lk-lnk__l { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lk-lnk small { display: block; font-size: 12px; color: var(--lk-suave); }
+.lk-capa { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--lk-veu) center / cover no-repeat; margin-bottom: 10px; }
+.lk-capa.is-vazia { display: flex; align-items: center; justify-content: center; font: 12px var(--ui-fonte, Inter, sans-serif); color: var(--ui-texto-3); background: var(--ui-fundo-2, #F2F4F6); }
+.lk-ferr { position: absolute; right: -36px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; }
+.lk-it.is-sel .lk-ferr, .lk-it:hover .lk-ferr { display: flex; }
+.lk-ic { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-texto-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.lk-ic:hover { background: var(--ui-fundo-2, #EEF1F4); color: var(--ui-texto); }
+.lk-ic:disabled { opacity: .3; cursor: default; }
+.lk-folha .lk-ic { color: var(--lk-tinta); }
+.lk-mais { display: flex; gap: 16px; margin-top: 14px; }
+.lk-mais button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: var(--lk-suave); font: 600 12.5px var(--ui-fonte, Inter, sans-serif); cursor: pointer; }
+.lk-mais button:hover { color: var(--lk-tinta); text-decoration: underline; text-underline-offset: 3px; }
+.lk-base { margin-top: 22px; padding-top: 10px; border-top: 1px dashed var(--lk-linha); font: 12px var(--ui-fonte, Inter, sans-serif); color: var(--lk-suave); }
+
+/* ---- o painel */
+.lk-p { position: sticky; top: 64px; background: var(--ui-painel, #fff); border: 1px solid var(--ui-linha); border-radius: var(--ui-raio, 12px); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; }
+.lk-p__cab { display: flex; justify-content: space-between; align-items: center; margin: -4px -6px -4px 0; }
+.lk-p__tit { font-size: 14px; font-weight: 600; margin: 0; }
+.lk-p__apoio { font-size: 12.5px; line-height: 1.5; color: var(--ui-texto-2); margin: 0; }
+.lk-p__linha { display: flex; flex-direction: column; gap: 5px; }
+.lk-p__linha small, .lk-p__nota { font-size: 11.5px; color: var(--ui-texto-3); line-height: 1.4; }
+.lk-p__rot { font-size: 12px; font-weight: 600; color: var(--ui-texto-2); }
+.lk-p input:not([type="checkbox"]):not([type="file"]) { height: 32px; border: 1px solid var(--ui-linha-forte, #D3D9DF); border-radius: 6px; padding: 0 10px; font: 13px var(--ui-fonte, Inter, sans-serif); color: var(--ui-texto); background: var(--ui-painel, #fff); width: 100%; box-sizing: border-box; }
+.lk-p__bloco { border-top: 1px solid var(--ui-linha); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.lk-p__duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lk-p__fim { display: flex; gap: 8px; border-top: 1px solid var(--ui-linha); padding-top: 12px; }
+.lk-perigo { color: var(--ui-perigo, #A3402B); }
+.lk-chave { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.lk-capa-ed { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: center; }
+.lk-capa-ed .lk-capa { margin: 0; border-radius: 4px; }
+.lk-capa-ed__b { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.lk-enviar { cursor: pointer; }
+
+/* ---- cliques */
+.lk-cliques { margin-top: 16px; }
+.lk-visitas { margin: 0 4px 10px; font-size: 13px; color: var(--ui-texto-2); }
+.lk-visitas b { font-size: 20px; color: var(--ui-texto); font-weight: 650; margin-right: 4px; }

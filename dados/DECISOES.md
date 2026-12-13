@@ -259,3 +259,15 @@ repositório; rotas versionadas.
 3. Testar: `cd worker && node --test testes/*.test.mjs` (o banco dos testes nasce das migrações).
 4. Atualizar este documento (o estado novo, não o histórico) e o doc "dados" do projeto.
 5. Push em `main`: o workflow aplica a migração e publica.
+
+## Links (0039)
+
+- **Página de links** em links.odisse.com.br, no lugar do Linktree. Editor no Universo (Estúdio › Links,
+  `assets/links.js`), regras em `worker/dados/links.js`; página e porta pública no repositório `links-odisse`
+  (GitHub Pages + Worker `links-odisse`, ponto de entrada `Links`). Conteúdo no banco, nada no git.
+- Como os formulários: rascunho gravado sozinho, "Publicar" põe no ar. Itens: seção ou link; link com explicação,
+  **destaque** (o botão cheio, no topo; um só), **capa 16:9** (enviada, ou a capa do próprio link lida do og:image)
+  e **prazo** (de/até: campanhas entram e saem sozinhas). Topo = assinatura da Marca; base = redes do `odisse.json`.
+- Links do próprio Odisse levam `origem=links` (formulários, funil, métricas). Visitas e cliques contados por dia,
+  sem cookies (aba Cliques).
+

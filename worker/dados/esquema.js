@@ -58,6 +58,8 @@ export const PREFIXOS = {
   frm: 'formularios',
   flk: 'formularios_links',
   rsp: 'respostas',
+  // Links (0039)
+  lnk: 'links_paginas',
 };
 
 // Ferramentas que podem chamar a API. 'hub' = o próprio Universo (senha da equipe);
@@ -66,7 +68,8 @@ export const PREFIXOS = {
 // pessoa, imobiliária e atuação de corretor — e oportunidades de terreno; não vê dados sensíveis nem propostas).
 // 'servicos' = servicos.odisse (0022: só a lista dos serviços do PGT, pela rota bases/lista).
 // 'formularios' = f.odisse.com.br (0033: só as rotas formularios/publico/… e formularios/link/…, ver formularios.js).
-export const FERRAMENTAS = ['hub', 'vendas', 'projetos', 'fornecedores', 'marketing', 'site', 'maquina', 'radar', 'servicos', 'formularios'];
+// 'links' = links.odisse.com.br (0039: só as rotas links/publico/…, ver links.js).
+export const FERRAMENTAS = ['hub', 'vendas', 'projetos', 'fornecedores', 'marketing', 'site', 'maquina', 'radar', 'servicos', 'formularios', 'links'];
 
 const NUCLEOS = ['estudio', 'arquitetos', 'objetos', 'elaia'];
 export const ETAPAS_FUNIL = ['lead', 'contato', 'briefing', 'proposta', 'negociacao', 'ganha', 'perdida'];
@@ -361,7 +364,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
