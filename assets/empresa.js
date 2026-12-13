@@ -4,7 +4,7 @@
 // Onde mora: banco do Universo (tabela `empresa`, registro emp_odisse, migração 0018) — é daí que o contrato lê.
 // Ao salvar, a parte pública (nome, contato, endereço, textos) é copiada para o odisse.json da Marca, que o site
 // e as ferramentas continuam lendo; razão social, CNPJ e demais dados jurídicos ficam só no banco.
-// Desenho: o sistema de caixas da ficha da Equipe (eq-ficha, eq-sec, eq-tres) e a barra de salvar presa ao pé.
+// Desenho: o sistema de caixas da ficha da Equipe (eq-ficha, eq-sec, eq-tres) e a barra de salvar presa à base.
 // Constituição e registros (0021): os dados jurídicos e, embaixo, os documentos de constituição e do CAU
 // da PJ; a caixa Contato e sede leva os documentos da sede. Os documentos gravam sozinhos (Gaveta, assets/credenciais.js);
 // os campos, pela Barra de salvar.

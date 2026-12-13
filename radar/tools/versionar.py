@@ -7,13 +7,15 @@ JavaScript novo com o CSS antigo) e a página quebra. Com o número de versão n
 nova sempre pede os arquivos novos. Mesmo esquema do marketing-odisse (tools/versionar.py).
 
 Rodar antes de cada commit que mexe em css/ ou js/:  python3 tools/versionar.py
+(--conferir: só confere; o GitHub Actions usa e falha se faltar atualizar)
 """
 import hashlib
 import pathlib
 import re
+import sys
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
-PAGINAS = ['index.html', 'terrenos.html', 'revisao.html', 'acompanhamento.html']
+CONFERIR = '--conferir' in sys.argv
 
 
 def h(p):
@@ -26,10 +28,15 @@ def versiona(m):
     return f'{attr}="{caminho}?v={h(p)}"' if p.exists() else m.group(0)
 
 
-for nome in PAGINAS:
-    pag = RAIZ / nome
+mudou = []
+for pag in sorted(RAIZ.glob('*.html')):
     s = pag.read_text(encoding='utf-8')
     novo = re.sub(r'(href|src)="((?:css|js)/[^"?]+)(?:\?v=[^"]*)?"', versiona, s)
     if novo != s:
-        pag.write_text(novo, encoding='utf-8')
-    print(f'{nome}: {len(re.findall(r"\?v=", novo))} arquivos numerados')
+        mudou.append(pag.name)
+        if not CONFERIR:
+            pag.write_text(novo, encoding='utf-8')
+    print(f'{pag.name}: {len(re.findall(r"\?v=", novo))} arquivos numerados')
+if CONFERIR and mudou:
+    print('Versões desatualizadas em:', ', '.join(mudou), '— rode python3 radar/tools/versionar.py e faça o commit.')
+    sys.exit(1)

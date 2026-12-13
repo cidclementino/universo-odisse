@@ -52,7 +52,6 @@ const lnProxUtil = (t) => { while (!lnUtil(t)) t += LN_DIA; return t; };
 function lnSomarUteis(t, n) { for (let i = 0; i < n; i++) t = lnProxUtil(t + LN_DIA); return t; }
 function lnUteisEntre(a, b) { let n = 0; for (let t = a; t < b; t += LN_DIA) if (lnUtil(t)) n++; return n; }
 const LN_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const LN_MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const lnDM = (t) => { const d = new Date(t); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const lnDataLonga = (t) => `${LN_SEM[new Date(t).getUTCDay()]} ${lnDM(t)}`;
 

@@ -51,7 +51,6 @@ html { scrollbar-gutter: stable; }
 /* ---------------------------------------------------------------- Serviços: Registro */
 .pg-cab-secao { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
 .pg-cab-secao .u-subtitulo { margin: 0; }
-.pg-contagem { font-size: 13px; font-weight: 500; color: var(--u-tinta-2, #5B6773); margin-left: 6px; }
 .pg-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
 .pg-busca { width: 220px; padding: 6px 10px; border: 1px solid var(--u-linha-forte, #C3C8CD); border-radius: 6px; font: inherit; font-size: 13px; background: #fff; color: inherit; }
 .pg-grade-srv { display: grid; grid-template-columns: 24px minmax(0, 1fr) 110px 110px 170px 170px 24px; align-items: center; gap: 12px; }
@@ -99,15 +98,10 @@ html { scrollbar-gutter: stable; }
 .pg-bloco.fechado .pg-bloco-seta svg { transform: rotate(-90deg); }
 .pg-bloco-corpo { padding: 4px 24px 24px; }
 .pg-bloco.fechado .pg-bloco-corpo { display: none; }
-.pg-campos { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 16px; }
-.pg-campos .pg-inteiro { grid-column: 1 / -1; }
 .pg-bloco .u-campo small { line-height: 1.5; }
 .pg-bloco .u-campo small a { color: inherit; display: inline-flex; align-items: center; gap: 4px; }
 .pg-bloco .u-campo > .pg-seletor { display: inline-flex; margin: 2px 0 4px; font-size: inherit; font-weight: 400; }
-.pg-numeros { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 16px; font-size: 13px; color: var(--u-tinta-2, #5B6773); }
-.pg-numeros b { font-size: 20px; font-weight: 650; color: var(--u-tinta, #3F4B57); margin-right: 4px; font-variant-numeric: tabular-nums; }
 .pg-meia { width: calc(50% - 8px); min-height: 40px; justify-content: center; }
-.pg-arquivar { margin: 24px 0 0; }
 .pg-acoes-bloco { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
 /* ---------------------------------------------------------------- Matriz (IC, tipologias, faixas) */
@@ -161,7 +155,6 @@ body.pg-com-barra main { padding-bottom: 120px; }
   .pg-grade-srv { grid-template-columns: 24px auto minmax(0, 1fr) 24px; grid-template-areas: "ed nome nome seta" "ed din preco seta" "ed ic cart seta"; }
   .pg-grade-srv > :nth-child(4) { justify-self: start; }
   .pg-meia { width: 100%; }
-  .pg-campos { grid-template-columns: 1fr; }
   .pg-barra-salvar { padding: 12px 16px; }
   .pg-busca { width: 100%; }
 }

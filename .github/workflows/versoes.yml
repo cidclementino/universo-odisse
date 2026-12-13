@@ -1,0 +1,26 @@
+name: Conferir páginas (versões e padrão v2)
+
+# As páginas pedem cada .js/.css pelo endereço com ?v=<hash>. Se um arquivo mudar sem o número mudar, o navegador
+# pode juntar o arquivo novo com outro velho (no vendas e no marketing, o service worker guarda para sempre).
+# Este workflow falha quando alguém esqueceu de rodar o tools/versionar.py da pasta antes do commit.
+# Também roda o teste da base/v2 (nenhum CSS fora dela redesenha uma peça ui-*): o deploy do Worker já o roda,
+# mas as páginas vão ao ar pelo GitHub Pages sem passar por lá.
+
+on:
+  push:
+    paths: ['vendas/**', 'projetos/**', 'radar/**', 'marketing/**', 'catalogo/**', 'assets/**', 'base/**']
+  pull_request:
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 vendas/tools/versionar.py --conferir
+      - run: python3 projetos/tools/versionar.py --conferir
+      - run: python3 radar/tools/versionar.py --conferir
+      - run: python3 marketing/tools/versionar.py --conferir
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings worker/testes/v2-sem-sobrescrita.test.mjs

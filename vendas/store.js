@@ -1,36 +1,4 @@
 // ==========================================================================
-// Histórico antigo (KV do Worker do vendas). Desde a migração ao Universo
-// (nov/2026) as propostas são numeradas e guardadas no Universo; o KV fica
-// só para leitura, usado pela página de migração (migrar.html).
-// ==========================================================================
-
-const OdisseStore = (() => {
-  async function chamar(caminho, opcoes = {}) {
-    const res = await fetch(`${CONFIG.workerUrl}${caminho}`, { ...opcoes, headers: cabecalhosAuth(opcoes.headers) });
-    if (res.status === 401) {
-      senhaRecusada();
-      throw new Error('senha recusada');
-    }
-    return res;
-  }
-
-  async function listarPropostas() {
-    const res = await chamar('/listar-propostas');
-    if (!res.ok) throw new Error(`API respondeu ${res.status}`);
-    return await res.json();
-  }
-
-  async function buscarProposta(numero) {
-    const res = await chamar(`/proposta?numero=${encodeURIComponent(numero)}`);
-    if (!res.ok) throw new Error(`API respondeu ${res.status}`);
-    const dados = await res.json();
-    return dados.snapshot;
-  }
-
-  return { listarPropostas, buscarProposta };
-})();
-
-// ==========================================================================
 // Universo — banco de dados comum (contatos, oportunidades, propostas, PDFs).
 // O navegador fala só com o Worker do vendas (/u/v1/…, com a senha do vendas),
 // que repassa à API de dados do Universo. Erros vêm como { erro, ... } e viram

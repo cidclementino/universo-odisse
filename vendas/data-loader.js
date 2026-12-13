@@ -1,16 +1,12 @@
 // Carrega todas as tabelas de referência (data/*.json) uma vez, no início.
 const OdisseData = (() => {
   const FILES = {
-    tipologias: 'data/tipologias.json',
     cub: 'data/cub.json',
     fatorPercentual: 'data/fator-percentual.json',
     redutorRepeticao: 'data/redutor-repeticao.json',
     icCriterios: 'data/ic-criterios.json',
-    reducaoEscopo: 'data/reducao-escopo.json',
     jurosParcelamento: 'data/juros-parcelamento.json',
-    etapasPagamento: 'data/etapas-pagamento.json',
     etapas: 'data/etapas.json',
-    pesosEtapas: 'data/pesos-etapas.json',
     assessoramento: 'data/assessoramento.json',
     servicosOdisse: 'data/servicos-odisse.json',
     despesasReembolsaveis: 'data/despesas-reembolsaveis.json'

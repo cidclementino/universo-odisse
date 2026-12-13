@@ -6,16 +6,22 @@ Cada ferramenta continua no seu próprio repositório e endereço. O Universo d�
 
 ## Seções
 
+O menu lateral (`ferramentas.json › menu`) tem no topo **Início**, **KPIs** e **Financeiro**; depois as ferramentas por
+grupo (Comercial, Produção, Produtos, Marketing), que moram nas suas pastas; e o grupo **Estúdio**, com as páginas do hub:
+
 | Seção | Natureza | Rota |
 |---|---|---|
 | **Início** | O que importa hoje | `#/` |
-| **Ferramentas** | Onde se trabalha (Marketing, Comercial, Produção) | `#/ferramentas` |
-| **Canais** | O que o público vê: sites, redes, publicações | `#/canais` |
-| **Equipe** | Quem faz: pessoas (sócio, cargo, título, registro, foto, assinatura, bios), listas de cargos e títulos. Todas as ferramentas leem daqui | `#/equipe` |
-| **Marca** | Quem somos: marca-mãe (que é o Estúdio), núcleos, paleta e tipografia; edição em PT/EN e envio de logos | `#/marca` |
-| **Biblioteca** | O que se reutiliza: acervo, referências, modelos, procedimentos | `#/biblioteca` |
+| **KPIs** | Números do mês e balanço | `#/kpis` |
+| **Financeiro** | Despesas fixas e previsão de custos do ano | `#/financeiro` |
+| **Perfil** | Quem somos, em abas: Empresa · Equipe · Marca · Canais · Credenciais. A Equipe (pessoas, cargos, títulos, registro, foto, assinatura, bios) é lida por todas as ferramentas; a Marca edita o `odisse.json` em PT/EN e recebe logos | `#/empresa`, `#/equipe`, `#/marca`, `#/canais`, `#/credenciais` |
 | **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
-| Documentos (na Biblioteca) | Cartas, ofícios, declarações e memorandos numerados; folhas em branco da marca | `#/documentos` |
+| **Links** | A página de links (pública em links.odisse.com.br) | `#/links` |
+| **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/acervo`, `#/pastas`, `#/padroes` |
+| Emitir documento avulso | Cartas, ofícios, declarações e memorandos numerados; folhas em branco da marca | `#/documentos` |
+
+O Mapa de preços (`#/precos`) também é página do hub, embora apareça no grupo Comercial. Endereços antigos
+(`#/ferramentas`, `#/estudio`, `#/emissao`) levam à página nova.
 
 Os endereços das redes em Canais e os dados em Marca vêm do `odisse.json` da marca (fonte única); não se repetem aqui.
 
@@ -23,7 +29,7 @@ Os endereços das redes em Canais e os dados em Marca vêm do `odisse.json` da m
 
 | Caminho | Conteúdo |
 |---|---|
-| `index.html`, `assets/hub.js`, `assets/hub.css` | As páginas do hub (uma por seção, por rota) |
+| `index.html`, `assets/hub.js`, `assets/hub.css` | As páginas do hub (uma por rota). Cada página tem o seu arquivo em `assets/` (`inicio.js`, `kpis.js`, `financeiro.js`, `empresa.js`, `equipe.js`, `marca.js`, `ferramentas.js` = Canais, `credenciais.js`, `formularios.js`, `links.js`, `documentos.js`, `acervo.js`, `pastas.js`, `padroes.js`, `precos.js`), baixado só quando a página abre |
 | `assets/equipe.js` | Página Equipe: lista, ficha da pessoa (foto, cargo, registro, quem assina, assinatura manuscrita, bios do site) e listas de cargos e títulos |
 | `assets/memoria.js` | Cópias locais das leituras (a página abre na hora com a última cópia e confere por baixo) e imagens guardadas no navegador pelo id do arquivo. **Regra para todas as páginas:** nada de recarregar tudo do zero |
 | `assets/documentos.js` | Página Documentos: lista, editor com prévia e PDF. O desenho da folha vem da Marca (`marca.odisse.com.br/v1/documentos/`) |
@@ -44,7 +50,7 @@ ferramenta carrega a casca da `base/v2` (menu lateral, "Ir para" e painel), dize
 ```
 
 Sem senha, a ferramenta guarda o endereço em `sessionStorage 'universo:volta'` e vai ao Início para entrar; o Início
-traz de volta. A barra antiga (`base/v1/barra.js`) saiu em 24/11/2026.
+traz de volta.
 
 Os sites públicos (odisse.com.br, projetos, servicos, Herma) **não** usam `universo.css` nem a casca; usam só a marca.
 
@@ -72,13 +78,12 @@ Editar `ferramentas.json`. Campos de cada item: `id`, `nome`, `descricao`, `seca
 
 ## Regras
 
-- **Versão no caminho.** Ajustes compatíveis entram em `base/v1/`. Renomear ou remover classe, variável ou atributo = `base/v2/`; a `v1` continua no ar até nenhuma ferramenta depender dela.
-- **Prefixos.** Classes da interface começam com `.u-`; as da barra, com `.ub-`. Assim não colidem com o CSS de cada ferramenta.
-- **Se o Universo cair, as ferramentas seguem funcionando.** A barra simplesmente não aparece.
+- **Versão no caminho.** Ajustes compatíveis entram na versão atual (`base/v2/`). Renomear ou remover classe, variável ou atributo = pasta nova (`base/v3/`); a anterior continua no ar até nenhuma ferramenta depender dela (a `v1` segue pelas classes `u-*` das telas antigas).
+- **Prefixos.** Peças da `base/v2` começam com `.ui-`; as classes antigas da `base/v1`, com `.u-`. Assim não colidem com o CSS de cada ferramenta.
 
 ## Próximos passos
 
-CRM no vendas.odisse (ligado à API de dados) · Projetos · Acervo + publicações do marketing · Fornecedores. Depois: financeiro, login único, plataforma do cliente.
+Fornecedores · plataforma do cliente · login por pessoa (hoje é a senha única da equipe).
 
 ## API do hub (`worker/`)
 
@@ -90,7 +95,7 @@ Cloudflare Worker `universo-hub` (https://universo-hub.reservaprojectbasework.wo
 - Regras puras da Marca em `worker/marca.js`; teste: `node --no-warnings worker/testes/marca.test.mjs ../marca-odisse`.
 - Página Marca no navegador: `assets/marca.js` (leitura, edição com a chave PT/EN, paleta, envio de logo).
 - `/api/v1/…`: **API de dados**, a única porta do banco D1 `universo` e do R2 `universo-arquivos`. Rotas em `worker/dados/api.js`; tabelas, campos e permissões por ferramenta em `worker/dados/esquema.js`; estrutura em `dados/migracoes/`; porquês em [`dados/DECISOES.md`](dados/DECISOES.md).
-- Secrets do repositório: `CLOUDFLARE_API_TOKEN` (precisa de Workers Scripts, D1 e Workers R2 Storage: Edit), `CLOUDFLARE_ACCOUNT_ID`, `UNIVERSO_SENHA` (senha da equipe), `MAQUINA_TOKEN` (rotinas automáticas) e `MARCA_GITHUB_TOKEN` (token fine-grained do GitHub, só para `marca-odisse`, Contents: Read and write).
+- Secrets do repositório: `CLOUDFLARE_API_TOKEN` (precisa de Workers Scripts, D1 e Workers R2 Storage: Edit), `CLOUDFLARE_ACCOUNT_ID`, `UNIVERSO_SENHA` (senha da equipe), `MAQUINA_TOKEN` (rotinas automáticas), `MARCA_GITHUB_TOKEN` (token fine-grained do GitHub, só para `marca-odisse`, Contents: Read and write), `RESEND_API_KEY` (avisos por e-mail dos formulários, `worker/correio.js`) e `FORMULARIOS_GITHUB_TOKEN` (cria as páginas dos formulários no `formularios-odisse` ao publicar).
 - Cópia semanal do banco: `.github/workflows/copia.yml` (domingo de madrugada) → R2 `universo-copias`, guardada por 90 dias.
 
 ### Ligar uma ferramenta à API de dados

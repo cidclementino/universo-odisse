@@ -7,8 +7,7 @@
 // Só a Início, a casca e os Canais carregam na entrada; cada outra página baixa o seu arquivo quando é aberta
 // (MODULOS, abaixo) e fica guardada para as próximas vezes.
 import { criarFerramentas, aplicarTextos, textosGuardados, configCanais } from './ferramentas.js';
-import { criarInicio } from './inicio.js';
-import { contagensDe, arvoreDe } from './inicio.js';
+import { criarInicio, contagensDe, arvoreDe } from './inicio.js';
 import { lerCopia, gravarCopia } from './memoria.js';
 import { montarCasca, abas } from '../base/v2/componentes.js';
 

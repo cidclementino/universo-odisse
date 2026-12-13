@@ -68,7 +68,6 @@ const OdissePdf = (() => {
   }
 
   // ---------- estilos ----------
-  function estiloNomeCliente(doc) { doc.setFont('Inter', 'bold'); doc.setFontSize(14); doc.setTextColor(...PRETO); }
   function estiloNumero(doc) { doc.setFont('Inter', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...PRETO); }
   function estiloTitulo(doc) { doc.setFont('Inter', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...PRETO); }
   function estiloCorpo(doc, tamanho = 11) { doc.setFont('Inter', 'normal'); doc.setFontSize(tamanho); doc.setTextColor(...PRETO); }

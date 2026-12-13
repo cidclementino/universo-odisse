@@ -53,46 +53,6 @@ const fmtNum = (n, casas) => (n === null || n === undefined || n === '') ? '' :
 // (i) com dica ao pousar o mouse
 const info = (texto) => texto ? `<span class="info" tabindex="0" title="${escHtml(texto)}" aria-label="${escHtml(texto)}">i</span>` : '';
 
-// Cabeçalho de publicação: versão publicada, pendência e botão Publicar.
-// antes(): opcional; roda antes de abrir a publicação (ex.: salvar o que está na fila) e devolve false para não seguir.
-function desenharPublicacao(el, dados, tipo, aoPublicar, antes) {
-  const p = dados.publicacao;
-  const quando = p ? new Date(p.publicado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-  el.innerHTML = `
-    <span class="gestao-status">
-      ${p ? `<span title="${escHtml(p.nota || '')}">Versão <strong>${p.numero}</strong> publicada em ${quando}</span>` : '<span>Ainda não publicado</span>'}
-      ${dados.pendente ? '<span class="chip chip--pendente">mudanças não publicadas</span>' : '<span class="chip chip--ok">em dia</span>'}
-    </span>
-    <button class="btn btn--primary btn--small" type="button" ${dados.pendente ? '' : 'disabled'}>Publicar versão</button>`;
-  el.querySelector('button').onclick = async () => {
-    if (antes && (await antes()) === false) return;
-    abrirPublicar(tipo, p ? p.numero + 1 : 1, aoPublicar);
-  };
-}
-
-function abrirPublicar(tipo, numero, aoPublicar) {
-  const nome = tipo === 'bases' ? 'das Bases' : 'do Plano Geral de Trabalho';
-  const painel = abrirPainel(`
-    <div class="painel__topo"><h2>Publicar a versão ${numero} ${nome}</h2><button class="painel__fechar" aria-label="Fechar">×</button></div>
-    <div id="pub-aviso"></div>
-    <p class="small">Publicar grava um retrato completo do que está aqui agora. É esse retrato que o vendas usa nas propostas novas
-      (cada proposta registra a versão usada). O rascunho continua editável depois.</p>
-    <form id="f-pub">
-      <div class="field"><label class="field__label">O que mudou (opcional)</label>
-        <textarea name="nota" rows="3" maxlength="500" placeholder="Ex.: entregáveis de Retrofit revisados"></textarea></div>
-      <div class="painel__acoes"><button class="btn btn--primary btn--small" type="submit">Publicar</button></div>
-    </form>`);
-  const av = avisoEm(painel.querySelector('#pub-aviso'));
-  painel.querySelector('#f-pub').onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await Universo.post(`${tipo}/publicar`, { nota: e.target.nota.value.trim() || null });
-      fecharPainel();
-      aoPublicar();
-    } catch (err) { av(err.status === 409 ? 'Nada mudou desde a última versão publicada.' : mensagemDe(err)); }
-  };
-}
-
 // Célula de pertinência, que alterna ao clicar: ✓ vem marcado (P) · caixa laranja com – opcional (O) ·
 // – sem caixa não se aplica · ✓ cinza perpétuo (S: vale sempre, não se desmarca).
 const CHECK_PERT = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.4 6.3 4.9 8.7 9.6 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -116,18 +76,3 @@ function desenharArquivados(el, itens, nomesTipo, aoMudar) {
   });
 }
 
-// Liga abas (botões com data-aba) a seções (data-painel); lembra a última aba nesta janela.
-function ligarAbas(raiz, aoTrocar) {
-  const botoes = [...raiz.querySelectorAll('[data-aba]')];
-  const chave = 'aba:' + location.pathname;
-  const mostrar = (id) => {
-    botoes.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === id)));
-    document.querySelectorAll('[data-painel]').forEach((s) => { s.hidden = s.dataset.painel !== id; });
-    try { sessionStorage.setItem(chave, id); } catch (_) { /* sem armazenamento */ }
-    if (aoTrocar) aoTrocar(id);
-  };
-  botoes.forEach((b) => b.onclick = () => mostrar(b.dataset.aba));
-  let inicial = '';
-  try { inicial = sessionStorage.getItem(chave) || ''; } catch (_) { /* sem armazenamento */ }
-  mostrar(botoes.some((b) => b.dataset.aba === inicial) ? inicial : botoes[0].dataset.aba);
-}

@@ -3,7 +3,7 @@
 //   proposta enviada ou aceita → rascunho (neste computador, sem dados pessoais) → Emitir (numera CT-AAAA-NNNN,
 //   congela o PDF no R2, a proposta passa a aceita) → Registrar assinado (cria o projeto, regras.js do Universo).
 // Página: #contratos = lista (Para emitir · Contratos); #emitir/<ppt_…> = editor em passos corridos com a Barra de
-// emitir presa ao pé, como na proposta. A qualificação completa das partes (Cid, 07/12) é pedida no passo Partes
+// emitir presa à base, como na proposta. A qualificação completa das partes (Cid, 07/12) é pedida no passo Partes
 // quando a proposta não a trouxe e vai para os Contatos (pessoas_sensiveis, organizações, atuações), nunca para a
 // cópia local. Documento: contrato-doc.js (conteúdo) + folhas da Marca (PropostaDoc.montar / .pdf).
 // Peças da v2 (base/v2/componentes.js) na lista; o formulário usa os campos do vendas, como o da proposta.

@@ -6,7 +6,9 @@ apontando para "arquivo.js?v=<hash do conteúdo>", e põe ?v= nos <link> de CSS,
 vendor/ e no app.js. Só muda o número dos arquivos que mudaram: o resto segue no cache do navegador
 (service worker, sw.js).
 """
-import hashlib, json, pathlib, re
+import hashlib, json, pathlib, re, sys
+
+CONFERIR = '--conferir' in sys.argv  # só confere (o GitHub Actions usa; falha se faltar atualizar)
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 INDEX = RAIZ / 'index.html'
@@ -24,7 +26,7 @@ bloco = ('<!-- VERSOES (gerado por tools/versionar.py — não editar à mão) -
          + json.dumps({'imports': mapa}, indent=2, ensure_ascii=False).replace('\n', '\n  ')
          + '\n  </script>\n  <!-- /VERSOES -->')
 
-s = INDEX.read_text(encoding='utf-8')
+s = antes = INDEX.read_text(encoding='utf-8')
 if '<!-- VERSOES' in s:
     s = re.sub(r'<!-- VERSOES.*?<!-- /VERSOES -->', lambda m: bloco, s, flags=re.S)
 else:
@@ -36,5 +38,10 @@ def versiona(m):
     return f'{attr}="{caminho}?v={h(p)}"' if p.exists() else m.group(0)
 
 s = re.sub(r'(href|src)="((?:assets/css|vendor)/[^"?]+|assets/js/app\.js)(?:\?v=[^"]*)?"', versiona, s)
-INDEX.write_text(s, encoding='utf-8')
+if CONFERIR:
+    if s != antes:
+        print('Versões desatualizadas no index.html — rode python3 marketing/tools/versionar.py e faça o commit.')
+        sys.exit(1)
+else:
+    INDEX.write_text(s, encoding='utf-8')
 print(f'{len(mapa)} módulos e {len(re.findall(r"\\?v=", s)) - len(mapa)} arquivos numerados.')

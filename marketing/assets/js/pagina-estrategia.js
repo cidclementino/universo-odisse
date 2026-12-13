@@ -16,8 +16,6 @@ import { cabecalho, abas, segmentado, bandeja, lista, secao, quando, acao, etiqu
 
 const $ = (s, r = document) => r.querySelector(s);
 const SIG = { estudio: 'ES', arquitetos: 'AR', objetos: 'OB', elaia: 'EL' };
-const STATUS_PAUTA = Object.fromEntries(plano.STATUS_PAUTA);
-const DSEM = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const MODOS = [{ id: 'encaixes', rotulo: 'Encaixes com horário' }, { id: 'cota', rotulo: 'Cota por dia' }];
 const iconePlat = (pid, tam = 12) => icone(['instagram', 'pinterest', 'tiktok'].includes(pid) ? pid : 'plataforma', tam, 1.8);
 const nomeNuc = (n) => NUCLEOS[n]?.nome || '';

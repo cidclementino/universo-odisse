@@ -2,20 +2,14 @@
    Plano Geral de Trabalho — aba "Linha" (pgt-linha.js): nós sobre a régua de datas.
    Borda = fase (--fase); preenchimento = situação (no PGT, previsto = branco).
    ========================================================================== */
-.ln { --gatilho: #2F6FD0; --susp: #9A6B12; }
 .ln-barra { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 10px; }
 .ln-barra select { background: var(--elevada); color: var(--tinta); border: 1px solid var(--linha-forte); border-radius: var(--raio-p); padding: 7px 10px; font: inherit; font-size: 13px; }
 .ln-barra label { display: inline-flex; gap: 6px; align-items: center; }
 .ln-resumo { margin-left: auto; }
-
-.ln-corpo { display: grid; grid-template-columns: 128px minmax(0, 1fr); border: 1px solid var(--linha); border-radius: var(--raio); background: var(--superficie); overflow: hidden; }
-.ln-lateral { position: relative; border-right: 1px solid var(--linha); background: var(--elevada); }
 .ln-rot { position: absolute; left: 10px; right: 8px; font-size: 11px; color: var(--tinta-2); line-height: 1.2; }
 .ln-rot--cam { font-size: 12.5px; font-weight: 600; color: var(--tinta); }
 .ln-rot--linha { font-size: 11.5px; font-weight: 600; color: var(--gatilho); }
 .ln-rot--linha small { display: block; font-weight: 400; font-size: 10.5px; color: var(--tinta-2); }
-
-.ln-rolo { overflow-x: auto; overflow-y: hidden; }
 .ln-tela { position: relative; }
 .ln-camada { position: absolute; left: 0; }
 .ln-camada--cli { background: color-mix(in srgb, var(--gatilho) 3.5%, transparent); }
@@ -80,7 +74,6 @@
 .ln-no.is-sel { box-shadow: 0 0 0 2px var(--gatilho); }
 
 /* minimapa */
-.ln-mini { margin-top: 8px; height: 58px; border: 1px solid var(--linha); border-radius: var(--raio); background: var(--superficie); overflow: hidden; cursor: pointer; }
 .ln-mini__tela { position: relative; height: 56px; }
 .ln-mini__tela i { position: absolute; border-radius: 1px; }
 .ln-mini__linha { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--gatilho) 50%, transparent); }
@@ -140,22 +133,6 @@ body.ln-modal-aberto { overflow: hidden; }
 .ln-sel__srv.is-on { background: var(--barra-texto); color: var(--barra); font-weight: 600; }
 
 /* botões do cartão (visão geral) */
-.ln-acoes { display: flex; align-items: center; gap: 3px; margin-top: auto; padding-top: 3px; border-top: 1px solid color-mix(in srgb, var(--linha) 70%, transparent); }
-.ln-acoes__dir { margin-left: auto; display: inline-flex; gap: 1px; }
-.ln-ac { border: 0; background: none; color: var(--tinta-2); font: inherit; font-size: 11px; line-height: 18px; min-width: 18px; height: 20px; padding: 0 3px; border-radius: 4px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
-.ln-ac svg { width: 12px; height: 12px; }
-.ln-ac:hover:not(:disabled) { background: var(--veu); color: var(--tinta); }
-.ln-ac:disabled { opacity: .45; cursor: default; }
-.ln-ac--pert { font-weight: 700; border: 1px solid var(--linha-forte); min-width: 22px; }
-.ln-ac--pert[data-p="P"] { background: var(--tinta); color: #fff; border-color: var(--tinta); }
-.ln-ac--pert[data-p="O"] { background: #FBE3CC; color: #8A5A2B; border-color: #E9B98A; }
-.ln-ac--pert[data-p="S"] { background: var(--veu); color: var(--tinta-2); }
-.ln-ac--prazo { display: inline-flex; align-items: center; font-size: 11px; color: var(--tinta); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ln-ac--info { font-size: 11px; color: var(--tinta-2); white-space: nowrap; }
-.ln-ac--trava { opacity: .5; }
-.ln-no:hover .ln-ac--trava, .ln-ac--trava.is-on { opacity: 1; }
-.ln-ac--trava.is-on { color: var(--destaque-texto); }
 .ln-no.is-multi::after { bottom: auto; top: 4px; right: 4px; }
 
 
@@ -187,7 +164,6 @@ body.ln-modal-aberto { overflow: hidden; }
 
 /* régua */
 .ln-data.is-hoje, .ln-data.is-hoje b { color: var(--u-foco, #3C82DC); font-weight: 650; }
-.ln-data--dia { font-size: 11px; }
 .ln-marca.is-semana { border-left-color: color-mix(in srgb, var(--linha-forte, #C3C8CD) 80%, transparent); }
 .ln-fresta { position: absolute; background: rgba(63, 75, 87, .045); z-index: 0; }
 .ln-hoje { position: absolute; width: 0; border-left: 2px solid var(--u-foco, #3C82DC); z-index: 3; pointer-events: none; }
@@ -213,7 +189,7 @@ body.ln-modal-aberto { overflow: hidden; }
 /* extenso: cartão estreito — o nome corre dentro da caixa, em letra menor; os comandos ficam no cartão aberto */
 .ln-no.is-estreito { padding: 4px 5px; }
 .ln-no.is-estreito .ln-no__nome { font-size: 11px; line-height: 14px; }
-.ln-no.is-estreito .ln-no__cab > :not(.ln-no__cod), .ln-no.is-estreito .ln-cmd, .ln-no.is-estreito .ln-acoes, .ln-no.is-estreito .ln-dec { display: none; }
+.ln-no.is-estreito .ln-no__cab > :not(.ln-no__cod), .ln-no.is-estreito .ln-cmd, .ln-no.is-estreito .ln-dec { display: none; }
 .ln-no.is-estreito .ln-no__pe { flex-wrap: wrap; }
 
 /* comandos do cartão: sempre em caixa */

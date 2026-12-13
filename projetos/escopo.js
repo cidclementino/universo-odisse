@@ -30,7 +30,6 @@ const ESC_DIA = 86400000;
 const escDia = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 const escISO = (t) => new Date(t).toISOString().slice(0, 10);
 const escHoje = () => escDia(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10));
-const ESC_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const escDM = (t) => { const d = new Date(t); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const escDMA = (t) => `${escDM(t)}/${new Date(t).getUTCFullYear()}`;
 const escDiaFmt = (s) => (s ? s.split('-').reverse().join('/') : '');
@@ -246,7 +245,6 @@ function escCamada(c) {
   if (c.terceiros) return 'l2';
   return 'est';
 }
-const ESC_ATOR_GRUPO = { est: 'est', l1: 'cli', l2: 'out', tres: 'cli', cli: 'cli', out: 'out' };
 const escCorFase = (E, id) => ESC_COR_FASE[id] || ESC_CORES[[...new Set(E.cartoes.map((c) => c.fase_id))].indexOf(id) % ESC_CORES.length];
 const escIconeTipo = (c) => (c.tipo === 'entrega' ? '' : c.decisao && c.decisao.length ? ESC_IC.decisao : c.cliente && c.terceiros ? ESC_IC.terceiros : c.cliente ? ESC_IC.cliente : c.terceiros ? ESC_IC.terceiros : '');
 
@@ -603,7 +601,7 @@ function escDesenharCartoes(el, E) {
 // ---------------------------------------------------------------- o cartão aberto (painel sobre a Linha)
 //   Blocos: Datas (começa em, termina em, duração, hiato ou paralelo; a data nova mostra antes quanto empurra),
 //   Decisão, Materiais (do PGT; o que tem link abre ao lado, para ler sem sair), Observações e as Alterações deste
-//   cartão (com o motivo). No pé: suprimir/restaurar e acrescentar depois deste. Etapa: só o que cabe a ela.
+//   cartão (com o motivo). Na base: suprimir/restaurar e acrescentar depois deste. Etapa: só o que cabe a ela.
 const ESC_P = { id: null, mat: null, previa: null, matModo: null, busca: '' };
 // ---------------------------------------------------------------- materiais do cartão (0028)
 //   Os do PGT publicado ligados ao cartão (ou à etapa dele) vêm sozinhos; o cartão guarda { mais, menos }: os que se

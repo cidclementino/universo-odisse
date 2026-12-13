@@ -13,7 +13,7 @@
 //   Seção      título + contagem + o que vai ao lado (segmentado, link).
 //   Lista      régua + grupos + linhas de 42 px, numa Bandeja; colunas por grid; o que some no celular é marcado.
 //   Gaveta     o detalhe que entra pela direita sobre a página escurecida.
-//   Toque      aviso curto no pé ("Publicação confirmada").
+//   Toque      aviso curto na base ("Publicação confirmada").
 
 const UNIVERSO = 'https://universo.odisse.com.br/';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,7 +150,7 @@ export const marcador = (feito, { hora = false, rotulo = '', id = '' } = {}) =>
 
 // ---------------------------------------------------------------- gaveta
 // O miolo da gaveta: topo (etiqueta e fechar), título, texto, campos, corpo livre (seções e formulários de uma ficha)
-// e as ações no pé.
+// e as ações na base.
 const miolo = ({ etiqueta: etq = '', titulo = '', texto = '', campos = [], corpo = '', acoes = '' }) => `
       <div class="ui-gaveta__topo"><span>${etq}</span><button type="button" class="ui-fechar" data-fechar-gaveta aria-label="Fechar">${icone('fechar', 15, 2)}</button></div>
       <h3>${esc(titulo)}</h3>${texto ? `<p>${esc(texto)}</p>` : ''}
@@ -211,7 +211,7 @@ const lembrar = { ler: (k) => { try { return localStorage.getItem(k); } catch { 
 //   conteudo: o elemento que vai para o painel (o <main> da página)
 //   hub: true quando a página é o próprio Universo (rotas por #/…); nas ferramentas, os links vão para o Universo
 //   atual: id do item do menu (sem ele, descobre pela rota do hub ou pelo endereço da ferramenta)
-//   mapa: ferramentas.json já lido (senão, lê do Universo) · aoSair: () => {} (mostra "Sair" no pé)
+//   mapa: ferramentas.json já lido (senão, lê do Universo) · aoSair: () => {} (mostra "Sair" na base)
 // Devolve { contar({ id: n | { n, tipo: 'novo'|'alerta' } }), arvore(id, [{ nome, cod, href }]), marcar(atual) }
 export async function montarCasca({ conteudo, hub = false, atual = '', mapa = null, aoSair = null, pessoa = { nome: 'Equipe Odisse', papel: 'Universo' } } = {}) {
   mapa ||= await fetch(UNIVERSO + 'ferramentas.json', { cache: 'no-cache' }).then((r) => r.json());

@@ -139,8 +139,6 @@ svg.ic { width: 14px; height: 14px; flex: none; }
 .bloco.fechado .bloco-seta svg { transform: rotate(-90deg); }
 .bloco-corpo { padding: 4px 24px 24px; }
 .bloco.fechado .bloco-corpo { display: none; }
-.cmds { display: inline-flex; gap: 4px; flex: none; }
-.pilha-num { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--nevoa); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 /* campos dentro do Bloco (Ficha do produto): grade de duas colunas; texto longo, listas e imagens na largura toda */
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
@@ -287,7 +285,7 @@ button.tipo-cartao:hover:not(:disabled), label.tipo-cartao:hover { border-color:
 .dlg-corpo { padding: 0 24px 24px; }
 .dlg-corpo .grupo-tipos:first-child { margin-top: 0; }
 
-/* Barra de salvar: presa ao pé, ardósia, só com mudança */
+/* Barra de salvar: presa à base, ardósia, só com mudança */
 .barra-salvar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 32px; background: var(--ardosia); color: var(--papel); font-size: 13px; box-shadow: 0 -6px 20px rgba(46, 48, 54, .14); }
 .barra-salvar > div { display: flex; gap: 8px; }

@@ -44,6 +44,3 @@ function irParaLogin() {
 function exigirAutenticacao() {
   if (!isAuthenticated()) irParaLogin();
 }
-
-// Nome de quem entrou: com a senha única do Universo não há login por pessoa (fica vazio até o login individual).
-function getUserName() { return ''; }

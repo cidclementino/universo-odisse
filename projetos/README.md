@@ -5,3 +5,4 @@ Plano Geral de Trabalho, Projetos (Ficha, Escopo, Alterações) e Gestor de hora
 - `topo.js` diz qual item do menu acender; a casca vem de `/base/v2/casca.js`.
 - `auth.js` usa a senha do Universo (`universo:senha`).
 - O calendário do Escopo (`escopo.js`, `escCalendario`) tem uma cópia no servidor do hub (`worker/dados/calendario.js`) para a Início: mudou a regra aqui, mude lá.
+- Antes de cada commit que mude JS/CSS: `python3 projetos/tools/versionar.py` (o workflow *Conferir páginas* cobra).

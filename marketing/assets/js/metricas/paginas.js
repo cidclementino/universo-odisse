@@ -1,10 +1,10 @@
 // Métricas — as subpáginas do hub. Cada uma devolve { html, depois(raiz) }.
 
-import { REDES, resumo, agrupar, engaj, ganhoSeguidores, somaDias, mediaDias, valores, matrizOnline, melhoresJanelas,
-  resumoConcorrente, DIAS_SEMANA, DIAS_SEMANA_LONGO, FAIXAS, faixaDe, OBJETIVOS, diaLocal, DIA, def, media } from './modelo.js';
+import { REDES, resumo, agrupar, engaj, ganhoSeguidores, somaDias, mediaDias, matrizOnline, melhoresJanelas,
+  resumoConcorrente, DIAS_SEMANA, DIAS_SEMANA_LONGO, FAIXAS, faixaDe, OBJETIVOS, diaLocal, DIA } from './modelo.js';
 import { esc, n, nc, pct, dec, dataCurta, sinal, linha, barras, divisao, mapaCalor } from './graficos.js';
 import { resumoOdissePublico } from './leituras.js';
-import { NUCLEOS, ORDEM_NUCLEOS } from '../nucleos.js';
+import { NUCLEOS } from '../nucleos.js';
 import { UNIV_POR_ID } from '../universais.js';
 
 const info = (t) => `<span class="info" tabindex="0" data-info="${esc(t)}">i</span>`;

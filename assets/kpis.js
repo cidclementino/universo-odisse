@@ -11,7 +11,7 @@
 // congela os números; o PDF é desenhado deles pelo desenhista da Marca (folha Coluna), sempre igual.
 
 import { lerCopia, gravarCopia, igual } from './memoria.js';
-import { abas as abasV2, cabecalho as cabV2, numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao, link } from '../base/v2/componentes.js';
+import { abas as abasV2, cabecalho as cabV2, numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao } from '../base/v2/componentes.js';
 
 const COPIA = 'kpis';
 const MARCA = 'https://marca.odisse.com.br/v1/documentos/';
@@ -30,7 +30,6 @@ const GRUPOS = [
 // Metas trimestrais: a faixa compara o acumulado do trimestre até o mês (o servidor manda em mes.trimestre).
 const tri = (ind) => ind.medicao === 'trimestral';
 const nomeTri = (t) => (t ? `${t.numero}º tri · ${t.meses.length > 1 ? `${nomeMes(t.de).slice(0, 3)}–${nomeMes(t.ate).slice(0, 3)}` : nomeMes(t.ate).slice(0, 3)}` : '');
-const etqMedicao = (ind, tambemMensal = false) => (tri(ind) ? '<span class="bol-medicao tri">trimestral</span>' : tambemMensal ? '<span class="bol-medicao">mensal</span>' : '');
 const curtoMes = (m) => nomeMes(m).slice(0, 3);
 const periodoTri = (t) => (t.de === t.ate ? curtoMes(t.ate) : `${curtoMes(t.de)}–${curtoMes(t.ate)}`);
 // Trimestrais por tema: [['sub', nome] | ['ind', indicador]]

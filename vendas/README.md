@@ -6,6 +6,7 @@ continua no repositório `odisse-orcamentos`, que também mantém vendas.odisse.
 
 - `topo.js` põe a página dentro da casca do Universo e acende o item do menu.
 - `auth.js` usa a senha do Universo (`universo:senha`); sem ela, leva à entrada do Universo e volta para a página.
-- Antes de cada commit que mude JS/CSS: `python3 vendas/tools/versionar.py` (o workflow *Vendas — conferir versões* cobra).
-- CUB mensal: workflow *Vendas — atualizar CUB* (dia 8), grava `vendas/data/cub.json`.
+- Antes de cada commit que mude JS/CSS: `python3 vendas/tools/versionar.py` (o workflow *Conferir páginas* cobra).
+- CUB mensal: workflow *Vendas — atualizar CUB* (dias 8 e 15), grava `vendas/data/cub.json`.
+- `data/*.json`: CUB e tabelas de referência que ainda não migraram para os Honorários do Universo (`data-loader.js`).
 - `PRICING.md`: como o preço é calculado.

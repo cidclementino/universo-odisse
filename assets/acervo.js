@@ -7,7 +7,7 @@
 //
 // Desenho: Trilha → título (+ "Enviar imagens" em Ocre) → Filtros (busca · alvo · Seletor Todas/Públicas/
 // Restritas) → Vitrine de miniaturas (cartão inteiro abre a Gaveta; caixa de marcar sempre visível) →
-// "Carregar mais" → notas no fim. Com imagens marcadas, a Barra de seleção aparece presa ao pé.
+// "Carregar mais" → notas no fim. Com imagens marcadas, a Barra de seleção aparece presa à base.
 // Gaveta: onde a imagem está (etiquetas com × e "+ Acrescentar"), site e direitos, descrição; cada campo grava
 // sozinho ao sair dele.
 //

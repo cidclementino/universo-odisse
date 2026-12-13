@@ -5,7 +5,6 @@
 // Authorization, posto por js/comum.js). Sem a senha certa, o Worker não entrega nem grava nada.
 // ==========================================================================
 
-const AUTH_NAME_KEY = 'odisse-auth-nome';
 const AUTH_SENHA_KEY = 'universo:senha'; // a mesma senha do Universo (login único)
 
 function getSenha() {
@@ -14,10 +13,6 @@ function getSenha() {
 
 function isAuthenticated() {
   return !!getSenha();
-}
-
-function getUserName() {
-  try { return localStorage.getItem(AUTH_NAME_KEY) || ''; } catch (_) { return ''; }
 }
 
 function logout() {

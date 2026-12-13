@@ -72,14 +72,9 @@
 /* faixa do núcleo: cor do painel, selo, nome, sigla */
 .faixa { display: flex; justify-content: space-between; align-items: center; gap: var(--u-esp-4); padding: 20px 28px; color: var(--u-tinta); }
 .faixa.escura { color: var(--odisse-papel, #FAFAF7); }
-.faixa-id { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.faixa-titulo { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
-.faixa-titulo.mae { font-size: 22px; }
-.faixa-sub { font-size: 13.5px; opacity: .85; }
 .faixa .sigla { font-size: 11px; font-weight: 650; letter-spacing: .08em; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; opacity: .75; }
 .mascara { display: block; width: 100%; height: 100%; background: currentColor;
   -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
-.selo-faixa { width: 40px; height: 40px; flex: none; }
 
 /* cores do núcleo e papéis */
 .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -713,7 +708,7 @@ li.eq-item.alvo-depois { box-shadow: 0 3px 0 var(--odisse-ocre, #BB8248); }
 .acv-vazio p + p { color: var(--u-tinta-2); }
 .pagina-acervo.acv-soltando .acv-grade, .pagina-acervo.acv-soltando .acv-vazio { outline: 2px dashed var(--u-destaque); outline-offset: 6px; border-radius: var(--u-raio); }
 
-/* Barra de seleção: presa ao pé, ardósia (variação da Barra de salvar) */
+/* Barra de seleção: presa à base, ardósia (variação da Barra de salvar) */
 .acv-barra { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: var(--u-esp-6);
   padding: 12px 16px; border-radius: var(--u-raio) var(--u-raio) 0 0; background: var(--u-tinta); color: var(--odisse-papel, #FAFAF7); }
 .acv-barra-conta { margin-right: auto; font-size: 13px; }
@@ -806,9 +801,6 @@ span.bol-fonte + .bol-caixa, .bol-titulo + .bol-caixa { margin-left: auto; }
   font-size: 12px; font-weight: 650; color: var(--u-tinta); }
 
 /* rótulo de medição da meta: mensal (névoa) ou trimestral (areia), raio 4 */
-.bol-medicao { display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: 4px; vertical-align: 1px;
-  font-size: 10.5px; font-weight: 650; letter-spacing: .02em; background: var(--odisse-nevoa, #E6E8EB); color: var(--u-tinta-2); }
-.bol-medicao.tri { background: var(--odisse-areia, #E3D9C6); color: var(--odisse-terra, #4A3726); }
 .bol-valor { display: flex; flex-direction: column; gap: 1px; font-size: 20px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; }
 .bol-valor small { font-size: 11.5px; font-weight: 500; letter-spacing: 0; color: var(--u-tinta-2); }
 .bol-nada { color: #8A939C; font-size: 13px; }

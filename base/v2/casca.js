@@ -6,7 +6,7 @@
 //   document.head.appendChild(s);
 // Aqui: carrega o CSS da v2 (e a ponte v1 → v2), põe o conteúdo da página num contêiner (que fica no documento,
 // porque as páginas procuram os elementos por id) e monta a casca em volta dele (base/v2/componentes.js).
-// O "Sair" do pé do menu apaga a senha do Universo e volta à entrada. A casca montada fica em window.universoCasca
+// O "Sair" da base do menu apaga a senha do Universo e volta à entrada. A casca montada fica em window.universoCasca
 // (marcar, contar, arvore), avisada pelo evento 'universo:casca'.
 (() => {
   const eu = document.currentScript;

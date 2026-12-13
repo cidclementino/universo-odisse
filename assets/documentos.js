@@ -71,7 +71,7 @@ const BRANCAS = [
 const EXEMPLO = `Este texto mostra todos os blocos que as folhas aceitam. O mesmo desenho vale para cartas, propostas, contratos e qualquer documento das ferramentas.
 
 # Seção
-Título de seção: nunca fica sozinho no pé da folha.
+Título de seção: nunca fica sozinho na base da folha.
 
 - Lista com travessão
 - Item longo, que quebra em mais de uma linha e mantém o recuo do texto alinhado depois do travessão

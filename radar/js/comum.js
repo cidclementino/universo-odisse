@@ -188,8 +188,6 @@ if (NOVOS_DIA) {
 function escapeHTML(str) {
   return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-// mantido por compatibilidade com o código antigo: escapeHTML já escapa aspas
-const escapeAttr = escapeHTML;
 
 /** texto sem acento e em minúsculas, para busca */
 function normalizar(s) {

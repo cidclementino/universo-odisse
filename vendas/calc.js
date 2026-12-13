@@ -60,7 +60,7 @@ const OdisseCalc = (() => {
   // BH é recalculada a partir do CUB vigente (data/cub.json) × fator de
   // adequação da tipologia — nunca a partir de um valor congelado — assim
   // a atualização mensal do CUB (ver scripts/update_cub.py) se reflete
-  // automaticamente no cálculo, sem precisar regravar tipologias.json.
+  // automaticamente no cálculo, sem precisar republicar as tipologias.
   function tabelaCubAtiva(cub) {
     return cub.regioes[cub.regiao_ativa].tabela;
   }
@@ -84,7 +84,7 @@ const OdisseCalc = (() => {
   // Entrada: objeto completo com todos os dados do formulário + tabelas de referência
   function calcular(input, tabelas) {
     const {
-      tipologia,               // objeto de data/tipologias.json {bh, categoria, ...}
+      tipologia,               // tipologia do catálogo publicado (Catalogo.tipologia) {categoria, fator_adequacao, ...}
       areaConstruida,          // m²
       areaExterna,             // m²
       contagemRepeticoes,

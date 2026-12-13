@@ -1,5 +1,5 @@
 // Biblioteca › Padrões de interface — o padrão novo, VIVO.
-// Diferente do catálogo v1 (cópias .pi-*), aqui as amostras são as próprias peças da base/v2: o que se vê é o que as
+// As amostras são as próprias peças da base/v2: o que se vê é o que as
 // páginas usam. Mudou a peça em base/v2/componentes.js ou base/v2/universo.css, muda aqui e em todas as páginas.
 
 import { numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao, medidor, marcador, link, gaveta, toque, recorte, esc }
@@ -13,7 +13,7 @@ const PECAS = [
   ['Bandeja', 'Tom claro com 4 px de recuo em volta de um cartão branco: cantos concêntricos (12 fora, 8 dentro).', 'todas as listas'],
   ['Gaveta', 'O detalhe que entra pela direita sobre a página escurecida, com a ação principal embaixo. Esc fecha.', 'Início › clique numa linha'],
   ['Etiqueta · Quando · Ação · Medidor · Marcador', 'Área (cor por área), prazo (atraso, atenção, hora), ação de linha (uma só em grafite por lista), entregas feitas/total, feito.', 'Início'],
-  ['Toque', 'Aviso curto no pé, que some sozinho.', 'Confirmar publicação'],
+  ['Toque', 'Aviso curto na base, que some sozinho.', 'Confirmar publicação'],
 ];
 
 export function vitrineV2() {

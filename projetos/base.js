@@ -106,9 +106,6 @@ const fmtDia = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('pt-BR', 
 const fmtData = (d) => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('pt-BR') : '';
 const opcoes = (lista, atual, vazio) => (vazio !== undefined ? `<option value="">${vazio}</option>` : '') +
   lista.map(x => `<option value="${x.id}" ${x.id === atual ? 'selected' : ''}>${escHtml(x.nome)}</option>`).join('');
-const reaisDe = (c) => c === null || c === undefined ? '' : String(c / 100).replace('.', ',');
-const lerReais = (s) => { const t = String(s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'); return t ? centavos(t) : null; };
-const ehOrg = (id) => String(id || '').startsWith('org_');
 // sem acento e em minúsculas, para filtrar listas
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -119,13 +116,6 @@ function mensagemDe(e) {
   return (e && e.message) || 'erro desconhecido';
 }
 
-// Telefone legível: 5583999990001 → (83) 99999-0001
-const fmtTel = (d) => {
-  const n = String(d || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-  if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
-  if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
-  return n;
-};
 
 // Minutos ↔ "2h30"; aceita "2:30", "2h30", "2,5", "150m", "90" (minutos se terminar em m, senão horas)
 const fmtMin = (m) => { m = Math.round(m || 0); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h${r ? String(r).padStart(2, '0') : ''}` : `${r}min`; };
@@ -218,9 +208,6 @@ const SITUACOES_ETAPA = [
 ];
 const NUCLEOS = [
   { id: 'arquitetos', nome: 'Arquitetos' }, { id: 'estudio', nome: 'Estúdio' }, { id: 'objetos', nome: 'Objetos' }, { id: 'elaia', nome: 'Elaia' }
-];
-const PAPEIS_EQUIPE = [
-  { id: 'socio', nome: 'Sócio(a)' }, { id: 'arquiteto', nome: 'Arquiteto(a)' }, { id: 'estagiario', nome: 'Estagiário(a)' }, { id: 'colaborador', nome: 'Colaborador(a)' }
 ];
 const nomeDe = (lista, id) => (lista.find((x) => x.id === id) || {}).nome || id || '—';
 const VENDAS_URL = '/vendas/';

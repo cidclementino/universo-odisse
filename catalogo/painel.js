@@ -762,7 +762,6 @@ function enderecoDe(slug, casca) { return SITE + (casca ? `/${slug}/` : `/lp/?p=
 function desenharAcoes() {
   const r = resumoDe(ed.id);
   const pub = ed.registro?.publicado;
-  const casca = r?.casca;
   const slug = ed.registro.rascunho.slug;
   const pendente = !pub || JSON.stringify(pub) !== JSON.stringify(ed.registro.rascunho) || sujo();
   const estado = !pub ? '<span class="etq tracejada">rascunho, nunca publicada</span>'

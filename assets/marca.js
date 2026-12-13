@@ -2,7 +2,6 @@
 // Tudo vem do odisse.json (marca.odisse.com.br) e é gravado pela API do hub, que faz o commit
 // no repositório marca-odisse. O Estúdio é a própria marca-mãe (nucleos[].marca_mae).
 
-const FALTA = 'tradução a preencher';
 const NOMES_REDES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', substack: 'Substack' };
 const NOMES_SITES = { institucional: 'Site institucional', projetos: 'Landing pages', herma: 'Herma', objetos: 'Loja' };
 const NOMES_CORES = { fundo: 'Fundo', painel: 'Painel', veu: 'Véu' };
@@ -18,16 +17,8 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   const recentes = {};        // caminho -> blob: URL de logos recém-enviados (o Pages leva 1–2 min)
   let raiz = null;
 
-  const semProtocolo = (u) => String(u || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   const src = (caminho) => recentes[caminho] || MARCA + caminho;
   const en = () => lang === 'en';
-
-  // texto na língua escolhida; em inglês, sem tradução, devolve null
-  const tr = (obj, chave) => (en() ? (obj?.[chave + '_en'] || null) : obj?.[chave]) ?? null;
-  const mostraTr = (obj, chave, extra = '') => {
-    const t = tr(obj, chave);
-    return t ? `<span class="v ${extra}">${esc(t)}</span>` : `<span class="v falta">${FALTA}</span>`;
-  };
 
   const paleta = (d) => Object.fromEntries((d.paleta || []).map((p) => [p.id, p]));
   const escura = (hex) => {
@@ -47,10 +38,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
 
   // ---- peças -------------------------------------------------------------
 
-  const lingua = () => `<span class="lingua">${en() ? 'EN' : 'PT'}</span>`;
-  const campoLeitura = (k, v, { largo = false, trad = false } = {}) =>
-    `<div class="f${largo ? ' largo' : ''}"><span class="k">${k}${trad ? ' ' + lingua() : ''}</span>${v}</div>`;
-
   function peca({ caminho, nome, mono }) {
     const quadro = mono
       ? `<div class="quadro mono"><span class="mascara" style="--m:url('${esc(src(caminho))}')"></span></div>`
@@ -66,30 +53,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     return `<div class="pecas-grade">${lista.join('')}${novaPeca(n)}</div>`;
   }
 
-  function coresDoNucleo(n, P) {
-    return `<div class="trio">${Object.entries(n.cores || {}).map(([k, id]) => `<div class="nc"><i style="background:var(--odisse-${esc(id)}, ${esc(P[id]?.valor)})"></i>
-      <div><b>${NOMES_CORES[k] || k}</b><small>${esc(P[id]?.nome || id)} · ${esc(P[id]?.valor || '')}</small></div></div>`).join('')}</div>`;
-  }
-
-  function listaLinks(pares) {
-    if (!pares.length) return '<p class="u-apoio">Usa os canais da marca-mãe.</p>';
-    return `<div class="links">${pares.map(([k, u]) => `<div class="lk"><span>${esc(k)}</span>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(semProtocolo(u))}</a>` : '<em>—</em>'}</div>`).join('')}</div>`;
-  }
-
-  const canaisDe = (d, n) => [
-    ...(n.sites || []).map((k) => [NOMES_SITES[k] || k, d.sites?.[k]]),
-    ...(n.redes || []).map((k) => [NOMES_REDES[k] || k, d.redes?.[k]]),
-  ];
   const doNucleo = (d, grupo) => new Set(d.nucleos.filter((n) => !n.marca_mae).flatMap((n) => n[grupo] || []));
-
-  function faixa(n, P, { titulo, sub, mae = false }) {
-    const fundo = P[n.cores?.painel]?.valor || '#3F4B57';
-    const escuro = escura(fundo);
-    return `<header class="faixa${escuro ? ' escura' : ''}" style="background:var(--odisse-${esc(n.cores?.painel)}, ${esc(fundo)})">
-      <div class="faixa-id">${n.selo ? `<span class="mascara selo-faixa" style="--m:url('${esc(src(n.selo.arquivo))}')"></span>` : ''}
-        <div><div class="faixa-titulo${mae ? ' mae' : ''}">${titulo}</div><div class="faixa-sub">${sub}</div></div></div>
-      <span class="sigla">${esc(n.sigla || '')}</span></header>`;
-  }
 
   // ---- edição --------------------------------------------------------------
   // Cada campo tem data-k com o caminho no odisse.json. Em inglês, os traduzíveis apontam para a

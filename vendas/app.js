@@ -206,19 +206,6 @@ function hojeISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function enderecoCompleto(im) {
-  im = im || {};
-  const partes = [];
-  let linha1 = im.logradouro || '';
-  if (im.numero) linha1 += (linha1 ? ', ' : '') + im.numero;
-  if (im.complemento) linha1 += ' – ' + im.complemento;
-  if (linha1) partes.push(linha1);
-  if (im.bairro) partes.push(im.bairro);
-  if (im.cidadeUf) partes.push(im.cidadeUf);
-  if (im.cep) partes.push('CEP ' + im.cep);
-  return partes.join(' — ');
-}
-
 // ---------------------------------------------------------------- derivados
 // Semanas de cada etapa: o que foi digitado ou, sem isso, o prazo do PGT (sequência das entregas
 // marcadas × faixa de área).
@@ -245,10 +232,6 @@ function etapasContratadas(state) {
 }
 // só as etapas que contam no prazo (sem a Obra)
 const etapasNoPrazo = (etapas) => etapas.filter(e => !e.obra);
-function duracaoTotalSemanas() {
-  return etapasNoPrazo(etapasContratadas(STATE)).reduce((s, e) => s + (e.semanas || 0), 0);
-}
-
 function recalcular(state) {
   const srv = Catalogo.servico(state.servicoId);
   state.tipologiaItem = Catalogo.tipologia(state.usoId);
@@ -437,27 +420,6 @@ function renderGuia() {
   }
 }
 
-function mostrarConfirmacao() {
-  const container = document.getElementById('step-container');
-  const nomeCliente = STATE.cliente.nome || (STATE._simulacao ? 'simulação' : 'cliente');
-  if (observador) observador.disconnect();
-  container.innerHTML = `
-    <section class="orc-bloco">
-      <h2 class="orc-bloco__titulo">Orçamento gerado</h2>
-      <div class="field-group">
-      <p class="field__hint" style="margin:0 0 16px">O orçamento de <strong>${escHtml(nomeCliente)}</strong> foi gerado${STATE.numeroProposta ? `: proposta <strong>${escHtml(STATE.numeroProposta)}</strong>` : ''}.</p>
-      <div class="row-2">
-        <button class="btn btn--ghost" id="btn-baixar-de-novo" type="button">Baixar PDF novamente</button>
-        <button class="btn btn--primary u-botao forte" id="btn-novo-orcamento" type="button">Ver em Propostas</button>
-      </div>
-      </div>
-    </section>
-  `;
-  document.getElementById('btn-baixar-de-novo').onclick = () => OdissePdf.gerar(STATE, DATA);
-  document.getElementById('btn-novo-orcamento').onclick = () => { location.hash = '#/'; };
-  window.scrollTo(0, 0);
-}
-
 function marcarVisto(i) {
   const id = STEPS[i] && STEPS[i].id;
   if (id && !(STATE._vistos || []).includes(id)) STATE._vistos = [...(STATE._vistos || []), id];
@@ -557,7 +519,7 @@ function atualizarPreviaPdf(agora) {
   }, agora ? 0 : 700);
 }
 
-// Barra de emitir (presa ao pé do formulário, como a barra de salvar): salvar o rascunho e voltar,
+// Barra de emitir (presa à base do formulário, como a barra de salvar): salvar o rascunho e voltar,
 // ou emitir — numera, monta o PDF na folha da Marca, guarda no Universo, baixa e volta para Propostas.
 let emitindo = false, erroEmitir = '';
 function renderBarraEmitir() {
@@ -774,7 +736,6 @@ function rascunhoEmAndamento() {
   return tem ? { s, passo: Number.isInteger(r.currentStepIndex) ? r.currentStepIndex : 0 } : null;
 }
 
-const SETA = (d) => `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const Lista = (() => {
   const POR_PAGINA = 10;
