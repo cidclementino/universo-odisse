@@ -587,7 +587,7 @@ function gavetaItem(id) {
   });
   g.dataset.item = it.id;
   nuvem.baixarBlob(it.imagens?.[0]?.ref).then((b) => {
-    if (g.dataset.item !== it.id || !g.isConnected) return;
+    if (g.dataset.item !== it.id || !g.isConnected || !b.type.startsWith('image/')) return; // vídeo: fica a miniatura
     const im = $('[data-g-img]', g);
     if (im) { const u = URL.createObjectURL(b); im.src = u; im.onload = () => setTimeout(() => URL.revokeObjectURL(u), 1000); }
   }).catch(() => {});

@@ -11,6 +11,7 @@ import { renderCalendario } from './pagina-calendario.js';
 import { renderEstrategia } from './pagina-estrategia.js';
 import { mao } from './marks.js';
 import { lerArquivo, tratar } from './imaging.js';
+import * as video from './video.js';
 import * as local from './store.js';
 import * as nuvem from './nuvem.js';
 import { carregarPadroes, atualizarDaNuvem as padroesDaNuvem } from './padroes.js';
@@ -28,6 +29,8 @@ const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36)
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VERSAO = 5; // 5: só o sistema v2 (universais); as publicações anteriores ficam arquivadas, como registro
 const LARG = 1080;
+/** 7.5 → "7,5 s" */
+const segundos = (n) => `${String(Math.round(n * 10) / 10).replace('.', ',')} s`;
 /** Ícone (i): o texto de ajuda aparece ao pousar o mouse. */
 const info = (txt) => (txt ? ` <span class="info" tabindex="0" data-info="${esc(txt)}">i</span>` : '');
 
@@ -611,7 +614,7 @@ const tentadas = new Set();  // reenvios automáticos já tentados nesta sessão
 function emSegundoPlano(id, texto, fn) {
   tarefas.set(id, texto);
   if (naInicio()) renderArquivo();
-  const vez = fila.then(fn).catch((e) => { console.warn(e); aviso('Não foi possível terminar: ' + (e.message || 'erro')); });
+  const vez = fila.then(fn).catch((e) => { console.warn(e); aviso(e.aviso || 'Não foi possível terminar: ' + (e.message || 'erro')); });
   fila = vez.finally(async () => {
     tarefas.delete(id);
     if (!naInicio()) return;
@@ -813,7 +816,7 @@ function renderGlobais() {
       <div class="seg" role="group" aria-label="Origem">${pool.ORIGENS.map(([v, r]) => `<button data-origem="${v}" class="${o === v ? 'ativo' : ''}" aria-pressed="${o === v}">${r}</button>`).join('')}</div></div>`;
   }
   h += `<div class="pub-datas" id="datasPub">${datasDaPublicacao()}</div>
-    <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. O .zip leva o mesmo nome, sem o número.')}</p>`;
+    <p class="pub-codigo">Nome dos arquivos: <code>${esc(nomeV2(pub))} - 01.jpg</code>${info('Título + código da publicação + número do card. Os cards com sequência de imagens saem em .mp4. O .zip leva o mesmo nome, sem o número.')}</p>`;
   $('#globaisPub').innerHTML = h;
 }
 
@@ -901,7 +904,14 @@ function renderImagens() {
   $('#cardTag').textContent = String(pub.ativo + 1).padStart(2, '0');
   let h = `<h3>Imagens${info(dica)}</h3>`;
   if (!slots.length) h += `<p class="vazio">Sem imagens neste modelo.</p>`;
-  for (const [s, nome] of slots) {
+  const slotA = video.slotAnimavel(c);
+  const qs = video.quadros(c);
+  const q = quadroDe(c);
+  for (const [s0, nome0] of slots) {
+    // na área que alterna, o item edita a imagem escolhida na sequência (chave i1, i1~2, i1~3…)
+    const s = s0 === slotA && qs.length ? video.chaveQuadro(s0, q) : s0;
+    const nome = s0 === slotA && qs.length > 1 ? `Imagem ${q + 1}` : nome0;
+    if (s0 === slotA && qs.length) h += sequenciaHtml(c, qs, q);
     const im = c.imgs[s];
     const th = im ? fonteImagem(c, s) : null;
     if (!th) {
@@ -918,6 +928,8 @@ function renderImagens() {
         <div class="th" style="background-image:url('${th}')"></div>
         <div class="img-nome"><b>${nome}</b><span>${im.w} × ${im.h} px</span></div>
         <div class="img-icones">
+          ${s0 === slotA && qs.length > 1 ? `<button type="button" class="card-icones__bt" data-acao="quadro-antes" title="Mover para antes na sequência" aria-label="Mover para antes na sequência"${q === 0 ? ' disabled' : ''}>${icone('anterior', 15, 2)}</button>
+          <button type="button" class="card-icones__bt" data-acao="quadro-depois" title="Mover para depois na sequência" aria-label="Mover para depois na sequência"${q === qs.length - 1 ? ' disabled' : ''}>${icone('seta', 15, 2)}</button>` : ''}
           <button type="button" class="card-icones__bt" data-acao="trocar" data-slot="${s}" title="Trocar imagem" aria-label="Trocar imagem">${ICONE_TROCAR}</button>
           <button type="button" class="card-icones__bt" data-acao="remover" data-slot="${s}" title="Remover imagem" aria-label="Remover imagem">${ICONE_EXCLUIR}</button>
         </div>
@@ -933,6 +945,65 @@ function renderImagens() {
   }
   el.innerHTML = h;
   renderPinterest(c);
+}
+
+// ---- Sequência: card animado (vídeo) ----------------------------------------
+// Só nos universais de uma área de imagem (video.js). A imagem escolhida aqui é a que aparece no card em destaque
+// e a que o item de baixo edita (trocar, remover, zoom, posição, arrastar no card).
+
+const quadroAtivo = new Map(); // id do card → imagem escolhida na sequência (só nesta sessão)
+const quadroDe = (c) => Math.min(quadroAtivo.get(c?.id) || 0, Math.max(0, video.quadros(c || { imgs: {} }).length - 1));
+
+function sequenciaHtml(c, qs, q) {
+  const n = qs.length;
+  const dur = video.duracao(c);
+  const min = video.MINIMO[formatoDe(pub)] || 3;
+  const ajuda = 'Com duas imagens ou mais, este card sai como vídeo MP4: as imagens se revezam na mesma área, em corte seco, cada uma pelo tempo escolhido. Clique numa imagem para vê-la e enquadrá-la no card.';
+  const miniaturas = qs.map((im, k) => `<button type="button" class="seq-q${k === q ? ' ativo' : ''}" data-quadro="${k}" title="Imagem ${k + 1}" aria-label="Imagem ${k + 1}"${k === q ? ' aria-current="true"' : ''} style="background-image:url('${fonteImagem(c, video.chaveQuadro(video.slotAnimavel(c), k)) || ''}')"><span>${k + 1}</span></button>`).join('');
+  return `<div class="seq">
+    <div class="seq-topo"><b>Sequência${info(ajuda)}</b><small>${n > 1 ? `Vídeo · ${n} imagens · ${segundos(dur)}` : 'Card parado (JPG)'}</small></div>
+    <div class="seq-quadros">${miniaturas}<button type="button" class="seq-mais" data-acao="quadro-mais" title="Acrescentar imagens à sequência" aria-label="Acrescentar imagens à sequência">${icone('mais', 15, 2)}</button></div>
+    ${n > 1 ? `<div class="seq-tempo">
+      <label><span>Por imagem</span><span class="num"><input type="number" min="${video.POR_IMAGEM_MIN}" max="${video.POR_IMAGEM_MAX}" step="0.5" value="${video.porImagem(c)}" data-anim="porImagem" aria-label="Tempo por imagem, em segundos"><i>s</i></span></label>
+      <button type="button" class="mini-bt" data-acao="quadro-tocar">${tocando ? 'Parar' : 'Reproduzir'}</button>
+    </div>${dur < min ? `<small class="img-aviso">O vídeo tem ${segundos(dur)}; ${ehPin() ? 'o Pinterest' : 'o Instagram'} pede pelo menos ${min} s.</small>` : ''}`
+    : '<small class="seq-dica">Acrescente imagens para o card sair como vídeo.</small>'}
+  </div>`;
+}
+
+/** Prévia no editor: a sequência roda no card em destaque, no tempo escolhido. */
+let tocando = null;
+function pararPrevia() {
+  if (!tocando) return false;
+  clearInterval(tocando);
+  tocando = null;
+  return true;
+}
+function tocarPrevia() {
+  if (pararPrevia()) { renderImagens(); return; }
+  const c = cardAtivo();
+  if (video.quadros(c).length < 2) return;
+  const passo = () => {
+    const a = cardAtivo();
+    const n = video.quadros(a).length;
+    if (!pub || a !== c || n < 2) { pararPrevia(); if (pub) renderImagens(); return; }
+    quadroAtivo.set(c.id, (quadroDe(c) + 1) % n);
+    renderTrilho();
+    renderImagens();
+  };
+  tocando = setInterval(passo, video.porImagem(c) * 1000);
+  renderImagens();
+}
+
+/** Acrescenta arquivos ao fim da sequência do card, na ordem escolhida. */
+async function receberNaSequencia(files, cardId) {
+  const c = pub.cards.find((x) => x.id === cardId);
+  const slot = c && video.slotAnimavel(c);
+  if (!slot) return;
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    await receberArquivo(f, cardId, video.chaveQuadro(slot, video.quadros(c).length));
+  }
 }
 
 /** A foto já está em outro item do pool? (a mesma imagem não volta; um novo recorte, sim) */
@@ -1133,10 +1204,16 @@ function renderTrilho() {
     const lateral = modo === '3' && i !== pub.ativo;
     const kk = lateral ? k * LATERAL : k;
     const en = c.pin?.idioma === 'en' ? ' · EN' : '';
+    // card animado: o card em destaque mostra a imagem escolhida na sequência (a área passa a editar aquela imagem)
+    const nq = video.quadros(c).length;
+    const q = i === pub.ativo && nq > 1 ? quadroDe(c) : 0;
+    let desenho = renderCardV2({ card: q ? video.cardNoQuadro(c, q) : c, indice: i, total: pub.cards.length, pub, modo: i === pub.ativo ? 'editar' : 'miniatura', fonteImagem });
+    if (q) { const sl = video.slotAnimavel(c); desenho = desenho.replace(`data-slot="${sl}"`, `data-slot="${video.chaveQuadro(sl, q)}"`); }
+    const vid = nq > 1 ? ` · vídeo${i === pub.ativo ? ` ${q + 1}/${nq}` : ''}` : '';
     if (i === pub.ativo) h += lado(-1);
     h += `<div class="peca ${i === pub.ativo ? 'ativa' : ''} ${lateral ? 'lateral' : ''}" data-id="${c.id}" data-i="${i}">
-      <span class="num">${String(i + 1).padStart(2, '0')} · ${codigoV2(c)}${en}</span>${i === pub.ativo ? icones : ''}
-      <div class="moldura" style="--k:${kk};--alt:${altDe()}px">${renderCardV2({ card: c, indice: i, total: pub.cards.length, pub, modo: i === pub.ativo ? 'editar' : 'miniatura', fonteImagem })}${guiasSvg(altDe())}</div>
+      <span class="num">${String(i + 1).padStart(2, '0')} · ${codigoV2(c)}${en}${vid}</span>${i === pub.ativo ? icones : ''}
+      <div class="moldura" style="--k:${kk};--alt:${altDe()}px">${desenho}${guiasSvg(altDe())}</div>
     </div>`;
     if (i === pub.ativo) h += lado(1);
   }
@@ -1174,6 +1251,7 @@ function renderBarra() {
 function irPara(i) {
   const novo = Math.max(0, Math.min(pub.cards.length - 1, i));
   if (novo === pub.ativo) return;
+  pararPrevia();
   pub.ativo = novo;
   local.gravarPub(pub); // só a posição, neste navegador: trocar de card não é alteração da publicação
   renderTrilho();
@@ -1251,13 +1329,15 @@ async function receberArquivo(file, cardId, slot) {
   imagens.set(ref, src);
   await local.gravarImg(ref, src);
   c.imgs[slot] = { ref, w, h, x: 50, y: 50, z: 1, original: false };
+  if (slot.includes('~')) quadroAtivo.set(c.id, video.numeroQuadro(slot)); // imagem nova da sequência: vai para ela
   salvar();
   renderTrilho();
   renderImagens();
   garantirImagemNaNuvem(ref).catch(() => {});
 }
-function abrirSeletor(cardId, slot) {
-  destinoUpload = { cardId, slot };
+function abrirSeletor(cardId, slot, { varios = false } = {}) {
+  destinoUpload = { cardId, slot, varios };
+  $('#arquivo').multiple = varios;
   $('#arquivo').value = '';
   $('#arquivo').click();
 }
@@ -1270,8 +1350,9 @@ function dataArquivo(p = pub) {
   const d = p.criado ? new Date(p.criado) : new Date();
   return `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
-/** Título + código da publicação + número do card: "Vestiários VRV 003 - 01.jpg" (pin em inglês: "… - 02 EN.jpg"). */
-const nomeArquivo = (i, p = pub) => `${nomeV2(p)} - ${String(i + 1).padStart(2, '0')}${p.cards[i].pin?.idioma === 'en' ? ' EN' : ''}.jpg`;
+/** Título + código da publicação + número do card: "Vestiários VRV 003 - 01.jpg" (pin em inglês: "… - 02 EN.jpg").
+ *  Card animado (várias imagens alternando): "… - 02.mp4". */
+const nomeArquivo = (i, p = pub) => `${nomeV2(p)} - ${String(i + 1).padStart(2, '0')}${p.cards[i].pin?.idioma === 'en' ? ' EN' : ''}.${video.ehAnimado(p.cards[i]) ? 'mp4' : 'jpg'}`;
 
 let vez = Promise.resolve();
 /** Um uso do #exportador de cada vez (editor e segundo plano dividem o mesmo). */
@@ -1281,9 +1362,9 @@ function naVez(fn) {
   return r;
 }
 
-async function montarCard(p, i) {
+async function montarCard(p, i, card = p.cards[i]) {
   const host = $('#exportador');
-  host.innerHTML = renderCardV2({ card: p.cards[i], indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
+  host.innerHTML = renderCardV2({ card, indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
   const no = host.firstElementChild;
   await Promise.all([`${TEXTOS.titulo2.peso} 75px Coda`, '400 32px "Public Sans"', '700 18px "Public Sans"'].map((f) => document.fonts.load(f).catch(() => {})));
   await document.fonts.ready;
@@ -1294,17 +1375,33 @@ async function montarCard(p, i) {
 /** JPG otimizado, sRGB, qualidade 0,86 (bom equilíbrio para redes que recomprimem).
  *  Post: 1080 × 1440. Pin: 1000 × 1500, desenhado em 1080 × 1620 e reduzido. */
 const QUALIDADE_JPG = 0.86;
-function gerarArquivo(i, p = pub) {
-  return naVez(async () => {
-    const no = await montarCard(p, i);
-    const f = FORMATOS[formatoDe(p)];
-    const [w, h] = f.canvas;
-    const opc = { width: w, height: h, canvasWidth: f.larg, canvasHeight: f.alt, pixelRatio: 1, cacheBust: false };
-    await window.htmlToImage.toCanvas(no, opc); // 1ª passada carrega as fontes
-    const canvas = await window.htmlToImage.toCanvas(no, opc);
-    $('#exportador').innerHTML = '';
-    return new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', QUALIDADE_JPG));
+/** O card (ou um dos quadros do card animado) em canvas, no tamanho final do formato. Chamar dentro de naVez. */
+async function canvasDoCard(p, i, card = p.cards[i]) {
+  const no = await montarCard(p, i, card);
+  const f = FORMATOS[formatoDe(p)];
+  const [w, h] = f.canvas;
+  const opc = { width: w, height: h, canvasWidth: f.larg, canvasHeight: f.alt, pixelRatio: 1, cacheBust: false };
+  await window.htmlToImage.toCanvas(no, opc); // 1ª passada carrega as fontes
+  const canvas = await window.htmlToImage.toCanvas(no, opc);
+  $('#exportador').innerHTML = '';
+  return canvas;
+}
+const jpgDe = (canvas) => new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', QUALIDADE_JPG));
+
+/** JPG do card (no animado, a 1ª imagem: a capa). */
+const gerarJpg = (i, p = pub) => naVez(async () => jpgDe(await canvasDoCard(p, i)));
+
+/** O arquivo do card: JPG; no card animado, o MP4 (um canvas por imagem, cada uma parada `porImagem` s, corte seco). */
+async function gerarArquivo(i, p = pub) {
+  const card = p.cards[i];
+  if (!video.ehAnimado(card)) return gerarJpg(i, p);
+  const n = video.quadros(card).length;
+  const canvases = await naVez(async () => {
+    const out = [];
+    for (let q = 0; q < n; q++) out.push(await canvasDoCard(p, i, video.cardNoQuadro(card, q)));
+    return out;
   });
+  return video.codificarMp4(canvases, { segundos: video.porImagem(card) });
 }
 
 function gerarCapa(p) {
@@ -1328,12 +1425,15 @@ function baixar(url, nome) {
 
 async function exportarCard() {
   const pin = ehPin();
-  aviso('Gerando JPG…');
-  await aguardarTratamentos([cardAtivo()]);
+  const c = cardAtivo();
+  const anim = video.ehAnimado(c);
+  aviso(anim ? 'Gerando vídeo…' : 'Gerando JPG…');
+  await aguardarTratamentos([c]);
   const u = URL.createObjectURL(await gerarArquivo(pub.ativo));
   baixar(u, nomeArquivo(pub.ativo));
   setTimeout(() => URL.revokeObjectURL(u), 4000);
-  aviso(pin ? 'JPG exportado em 1000 × 1500.' : 'JPG exportado em 1080 × 1440.');
+  const tam = pin ? '1000 × 1500' : '1080 × 1440';
+  aviso(anim ? `MP4 exportado em ${tam} (${video.quadros(c).length} imagens, ${segundos(video.duracao(c))}).` : `JPG exportado em ${tam}.`);
   salvarNaNuvem({ silencioso: true });
 }
 
@@ -1440,7 +1540,7 @@ async function enviarAoPool(p = pub, { auto = false, silencioso = false, progres
         const ref = uid('m');
         await nuvem.enviarBlob(ref, blob);
         imgs.push({ ref, nome: nomeArquivo(i, p) });
-        if (!mini) mini = await miniatura(blob);
+        if (!mini) mini = await miniatura(blob.type.startsWith('video/') ? await gerarJpg(i, p) : blob);
       }
       const fontes = await fontesDe(idx, p);
       const par = pin && card.pin?.par ? `pl-${card.pin.par}` : '';
@@ -1465,7 +1565,7 @@ async function enviarAoPool(p = pub, { auto = false, silencioso = false, progres
   } catch (e) {
     console.warn(e);
     if (e.message === 'senha incorreta') return sair();
-    if (!silencioso) aviso('Não foi possível enviar ao pool. Tente de novo.');
+    if (!silencioso) aviso(e.aviso || 'Não foi possível enviar ao pool. Tente de novo.');
     throw e;
   }
   p.enviadoEm = enviadoEm;
@@ -1640,7 +1740,7 @@ function ligarEventos() {
     if (!t.closest('.mk-pb-menu') && !t.closest('[data-pb-menu]')) fecharMenu();
     const criar = t.closest('[data-criar]');
     if (criar) {
-      const p = await novaPublicacao(criar.dataset.criar, formatoInicio);
+      const p = await novaPublicacao(criar.dataset.criar); // o núcleo começa no Estúdio e se troca no editor
       await local.gravarPub(p);
       try {
         await nuvem.gravar({ ...p, salvoEm: p.atualizado });
@@ -1724,17 +1824,51 @@ function ligarEventos() {
   // Imagens
   const imgs = $('#imagens');
   imgs.addEventListener('click', (e) => {
+    const c = cardAtivo();
+    const qb = e.target.closest('[data-quadro]');
+    if (qb) {
+      pararPrevia();
+      quadroAtivo.set(c.id, Number(qb.dataset.quadro));
+      renderTrilho();
+      renderImagens();
+      return;
+    }
     const b = e.target.closest('[data-acao]');
     if (!b) return;
-    const c = cardAtivo();
     const s = b.dataset.slot;
+    const acaoQ = b.dataset.acao;
+    if (acaoQ === 'quadro-tocar') { tocarPrevia(); return; }
+    if (pararPrevia()) renderImagens();
+    const slotA = video.slotAnimavel(c);
+    const qs = video.quadros(c);
+    const q = quadroDe(c);
+    if (acaoQ === 'quadro-mais') { abrirSeletor(c.id, video.chaveQuadro(slotA, qs.length), { varios: true }); return; }
     if (b.dataset.acao === 'trocar') { abrirSeletor(c.id, s); return; }
-    if (b.dataset.acao === 'remover') delete c.imgs[s];
+    if (acaoQ === 'quadro-antes' || acaoQ === 'quadro-depois') {
+      const j = q + (acaoQ === 'quadro-antes' ? -1 : 1);
+      if (j < 0 || j >= qs.length) return;
+      [qs[q], qs[j]] = [qs[j], qs[q]];
+      video.gravarQuadros(c, qs);
+      quadroAtivo.set(c.id, j);
+    } else if (b.dataset.acao === 'remover') {
+      if (qs.length > 1 && video.numeroQuadro(s) >= 0 && s.split('~')[0] === slotA) {
+        video.gravarQuadros(c, qs.filter((_, k) => k !== q)); // a sequência fecha o buraco
+        quadroAtivo.set(c.id, Math.min(q, qs.length - 2));
+      } else delete c.imgs[s];
+    }
     salvar();
     renderTrilho();
     renderImagens();
   });
   imgs.addEventListener('input', (e) => {
+    if (e.target.dataset.anim) {
+      const v = parseFloat(String(e.target.value).replace(',', '.'));
+      if (Number.isNaN(v)) return;
+      const c = cardAtivo();
+      c.anim = { ...(c.anim || {}), porImagem: Math.max(video.POR_IMAGEM_MIN, Math.min(video.POR_IMAGEM_MAX, v)) };
+      salvar();
+      return;
+    }
     const f = e.target.dataset.faixa || e.target.dataset.num;
     if (!f) return;
     const c = cardAtivo();
@@ -1756,6 +1890,8 @@ function ligarEventos() {
     atualizarImgNoCard(c.id, s);
     salvar();
   });
+  // tempo por imagem: o total e o aviso se atualizam ao sair do campo
+  imgs.addEventListener('change', (e) => { if (e.target.dataset.anim) { if (tocando) { pararPrevia(); } renderImagens(); } });
   // Opções do card
   $('#opcoes').addEventListener('click', (e) => {
     const cc = e.target.closest('[data-cor-card]');
@@ -1946,8 +2082,10 @@ function ligarEventos() {
   window.addEventListener('dragover', (e) => e.preventDefault());
 
   $('#arquivo').addEventListener('change', (e) => {
-    const f = e.target.files[0];
-    if (f && destinoUpload) receberArquivo(f, destinoUpload.cardId, destinoUpload.slot);
+    const fs = [...e.target.files];
+    if (!fs.length || !destinoUpload) return;
+    if (destinoUpload.varios) receberNaSequencia(fs, destinoUpload.cardId);
+    else receberArquivo(fs[0], destinoUpload.cardId, destinoUpload.slot);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -1965,7 +2103,7 @@ function ligarEventos() {
 
 function erroExport(err) {
   console.error(err);
-  aviso('Não foi possível exportar. Abra o editor por um servidor (veja o README).');
+  aviso(err?.aviso || 'Não foi possível exportar. Abra o editor por um servidor (veja o README).');
 }
 
 // ---------------------------------------------------------------------------

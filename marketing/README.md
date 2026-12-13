@@ -39,7 +39,15 @@ Nas peças da `base/v2`. Abas Posts 3:4 · Pins 2:3 → Cabeçalho → **um** ca
   1500). Posições fixas, margem 20, cabeçalho `ODISSE / NÚCLEO / ARTEFATO / TÍTULO / CÓDIGO / P001 — 008 →` (a seta
   gira no último card; os pins não têm contagem), pontos na cor do fundo. As caixas de texto não ajustam o corpo: a
   que estoura fica marcada em vermelho. O Diagrama (U-07) sai em duas cores da combinação, em pixels (`imaging.js`).
-- **Arquivos:** `Título 003 - 01.jpg` por card (pin em inglês: `… - 02 EN.jpg`) e `Título 003.zip`; JPG 0,86.
+- **Arquivos:** `Título 003 - 01.jpg` por card (pin em inglês: `… - 02 EN.jpg`) e `Título 003.zip`; JPG 0,86. O card
+  animado sai como `Título 003 - 01.mp4`, no mesmo .zip.
+- **Card animado (vídeo):** nos universais de **uma** área de imagem, Imagens › Sequência acrescenta outras imagens
+  à mesma área. Com duas ou mais, o card sai como MP4 (H.264, 30 qps, mesmo tamanho do JPG): as imagens se revezam
+  em corte seco, cada uma pelo tempo escolhido (padrão 2,5 s); cabeçalho e textos ficam. Clicar numa imagem da
+  sequência a mostra no card para enquadrar; Reproduzir roda a prévia. Dados: a 1ª imagem continua em `imgs.i1`, as
+  seguintes em `imgs['i1~2']`, `imgs['i1~3']`…, o tempo em `card.anim.porImagem` (`video.js`). Gera no Chrome e no
+  Safari (WebCodecs + `vendor/mp4-muxer.js`); sem H.264, avisa e não exporta. No pool o item guarda o MP4 e a
+  miniatura da 1ª imagem; a API aceita `video/mp4` em `/api/imagens`.
 - **Salvamento:** rascunho contínuo neste navegador (IndexedDB); nuvem ao criar, no Salvar (Ctrl+S), ao exportar,
   ao sair do editor e a cada 20 minutos se houver alteração.
 
@@ -86,9 +94,10 @@ assets/js/pinterest.js        pins: pastas, campos, UTMs, textos.txt
 assets/js/pool.js             pool de mídias: itens, repetição, distribuição
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
+assets/js/video.js            card animado: sequência de imagens e o MP4
 assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho, leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
-vendor/                       html-to-image e JSZip
+vendor/                       html-to-image, JSZip e mp4-muxer (MIT)
 tools/versionar.py            numera os arquivos para o cache
 ```

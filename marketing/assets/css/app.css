@@ -187,6 +187,21 @@ input, textarea, select { font: inherit; color: inherit; }
 .faixas { display: flex; flex-direction: column; gap: 6px; }
 .faixa { display: grid; grid-template-columns: 48px minmax(0, 1fr) 64px; align-items: center; gap: 10px; font-size: 11.5px; color: var(--ardosia-2); margin: 0; }
 .faixa input[type=range] { width: 100%; margin: 0; accent-color: var(--ardosia); }
+/* Sequência (card animado → vídeo) */
+.seq { border: 1px solid var(--linha); border-radius: 8px; padding: 8px; margin-bottom: 10px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.seq-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.seq-topo b { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+.seq-topo small, .seq-dica { font-size: 11px; color: var(--ardosia-2); font-variant-numeric: tabular-nums; }
+.seq-quadros { display: flex; flex-wrap: wrap; gap: 6px; }
+.seq-q, .seq-mais { width: 44px; height: 44px; border-radius: 4px; padding: 0; position: relative; }
+.seq-q { border: 0; background: var(--nevoa) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--linha); cursor: pointer; }
+.seq-q span { position: absolute; left: 3px; top: 3px; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 3px; background: var(--papel); color: var(--ardosia); font-variant-numeric: tabular-nums; }
+.seq-q.ativo { box-shadow: 0 0 0 2px var(--ardosia); }
+.seq-mais { border: 1px dashed var(--linha-2); background: transparent; color: var(--ardosia-2); display: grid; place-items: center; cursor: pointer; }
+.seq-mais:hover { border-color: var(--ardosia-2); color: var(--ardosia); }
+.seq-tempo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ardosia-2); }
+.seq-tempo label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.seq-tempo .num { width: 64px; }
 .dica { font-size: 11px; color: var(--ardosia-2); margin: 8px 0 0; line-height: 1.4; }
 
 /* ---- Diversos --------------------------------------------------------- */
@@ -630,11 +645,11 @@ body:not(.vista-metricas) .metricas { display: none; }
 .modelo .cod { align-self: flex-start; font: 600 10.5px/1 ui-monospace, Consolas, monospace; background: var(--ardosia); color: var(--papel); border-radius: 4px; padding: 3px 5px; margin-top: 2px; }
 
 /* Valor digitável ao lado das barras de zoom e posição */
-.faixa .num { display: flex; align-items: center; height: 26px; padding: 0 8px; border: 1px solid var(--linha-2); border-radius: 6px; background: #fff; color: var(--ardosia-2); }
-.faixa .num:focus-within { outline: 2px solid var(--azul); outline-offset: -1px; border-color: transparent; }
-.faixa .num input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; text-align: right; color: var(--ardosia); font-variant-numeric: tabular-nums; -moz-appearance: textfield; outline: none; }
-.faixa .num input::-webkit-outer-spin-button, .faixa .num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.faixa .num i { font-style: normal; margin-left: 2px; font-size: 11px; }
+.faixa .num, .seq-tempo .num { display: flex; align-items: center; height: 26px; padding: 0 8px; border: 1px solid var(--linha-2); border-radius: 6px; background: #fff; color: var(--ardosia-2); }
+.faixa .num:focus-within, .seq-tempo .num:focus-within { outline: 2px solid var(--azul); outline-offset: -1px; border-color: transparent; }
+.faixa .num input, .seq-tempo .num input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; text-align: right; color: var(--ardosia); font-variant-numeric: tabular-nums; -moz-appearance: textfield; outline: none; }
+.faixa .num input::-webkit-outer-spin-button, .faixa .num input::-webkit-inner-spin-button, .seq-tempo .num input::-webkit-outer-spin-button, .seq-tempo .num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.faixa .num i, .seq-tempo .num i { font-style: normal; margin-left: 2px; font-size: 11px; }
 
 /* Personalização do card */
 .opcoes { }
