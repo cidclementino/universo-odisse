@@ -35,6 +35,7 @@ Os endereços das redes em Canais e os dados em Marca vêm do `odisse.json` da m
 | `assets/documentos.js` | Página Documentos: lista, editor com prévia e PDF. O desenho da folha vem da Marca (`marca.odisse.com.br/v1/documentos/`) |
 | `ferramentas.json` | **O mapa do Universo:** menu lateral, seções, ramos, grupos e itens. Alimenta o menu (casca da `base/v2`), o "Ir para" e as páginas do hub |
 | `base/v1/universo.css` | Camada de interface das ferramentas internas (botões, campos, tabelas, cartões) |
+| `base/v1/telas.css` | A parte comum das telas antigas do vendas e do projetos (variáveis, botões, campos, tabelas, avisos). Cada ferramenta põe o próprio CSS depois |
 | `base/v1/assinantes.js` | Seletor de quem assina (módulo): equipe com foto, nome e registro, vários assinantes, último lembrado, pessoa de fora. Devolve a cópia que o documento guarda; a rubrica entra só na emissão |
 
 A marca (cores, fonte, logos, dados institucionais) **não** fica aqui: vem de [marca.odisse.com.br](https://marca.odisse.com.br) (repositório `marca-odisse`), que também atende os sites públicos.

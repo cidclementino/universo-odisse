@@ -172,8 +172,7 @@
       "descricao": "Emite propostas e simulações de honorários",
       "url": "https://universo.odisse.com.br/vendas/",
       "hosts": [
-        "universo.odisse.com.br/vendas/index.html",
-        "universo.odisse.com.br/vendas/migrar.html"
+        "universo.odisse.com.br/vendas/index.html"
       ],
       "acesso": "interna",
       "status": "no-ar"
@@ -222,8 +221,7 @@
       "descricao": "Define fases, etapas e entregas de cada serviço",
       "url": "https://universo.odisse.com.br/projetos/pgt.html",
       "hosts": [
-        "universo.odisse.com.br/projetos/pgt.html",
-        "universo.odisse.com.br/projetos/bases.html"
+        "universo.odisse.com.br/projetos/pgt.html"
       ],
       "acesso": "interna",
       "status": "no-ar"

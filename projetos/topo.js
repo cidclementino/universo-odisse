@@ -5,7 +5,7 @@
 // Diz qual item do menu lateral acender; a casca (menu, Ir para, painel) vem de /base/v2/casca.js.
 // ==========================================================================
 (() => {
-  const ITEM = { pgt: 'pgt', bases: 'pgt', projetos: 'projetos', projeto: 'projetos', horas: 'horas' };
+  const ITEM = { pgt: 'pgt', projetos: 'projetos', projeto: 'projetos', horas: 'horas' };
   const raiz = document.querySelector('header.topo');
   const pagina = raiz?.dataset.pagina || '';
   raiz?.remove();

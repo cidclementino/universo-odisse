@@ -854,17 +854,6 @@ const Lista = (() => {
       filtro = b.dataset.valor; de = 0;
       carregar();
     };
-    avisoMigracao();
-  }
-
-  async function avisoMigracao() {
-    try {
-      const res = await fetch(`${CONFIG.workerUrl}/kv/estado`, { headers: cabecalhosAuth() });
-      if (!res.ok) return;
-      const kv = await res.json();
-      if (!kv.encerrado && kv.total) document.getElementById('pp-aviso').innerHTML =
-        `<div class="aviso">Há ${kv.total} propostas no histórico antigo que ainda precisam ser trazidas para o Universo. <a href="migrar.html" style="color:var(--destaque-texto)">Abrir a migração →</a></div>`;
-    } catch (_) { /* sem aviso */ }
   }
 
   async function abrir() {

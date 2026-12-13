@@ -1,4 +1,15 @@
-/* Projetos — complementos ao styles.css (que é o mesmo do vendas.odisse) */
+/* Projetos — o que é só do Projetos, por cima da parte comum com o vendas (/base/v1/telas.css). */
+
+/* Dentro da casca do Universo (o Projetos mora em universo.odisse.com.br/projetos/) */
+.ferramenta-projetos {
+  --fundo: var(--ui-bandeja); --superficie: #FFFFFF; --elevada: #FFFFFF;
+  --linha: var(--ui-linha); --linha-forte: var(--ui-linha-forte);
+  --tinta: var(--ui-texto); --tinta-2: var(--ui-texto-2);
+  --rail-h: 0px;
+}
+.ferramenta-projetos :is(.crm, .ficha) { padding: 0; max-width: none; }
+.ferramenta-projetos .crm__barra { border-bottom: 0; padding-bottom: 0; }
+
 .ficha { padding: 32px 32px 64px; max-width: 1200px; margin: 0 auto; }
 .ficha__cab { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--linha-forte); }
 .ficha__cab h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 2px 0 6px; }

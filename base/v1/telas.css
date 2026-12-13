@@ -1,29 +1,27 @@
 /* ==========================================================================
-   vendas.odisse — Funil, Orçamento e Propostas (ferramenta interna)
+   Telas antigas (v1) do vendas e do projetos — a parte comum
+   Universo › base/v1/telas.css (dez/2026). Antes, cada pasta tinha a sua cópia (projetos/styles.css era
+   uma cópia antiga do vendas/styles.css). Cada ferramenta carrega isto e, depois, o próprio CSS:
+     vendas:   /base/v1/telas.css → styles.css
+     projetos: /base/v1/telas.css → projetos.css (+ pgt-*.css, escopo.css)
 
-   Segue o padrão do Universo (nov/2026): por cima da marca e da camada
-   de interface das ferramentas internas, carregadas antes deste arquivo:
-
-     https://marca.odisse.com.br/v1/marca.css         (paleta e Inter)
-     https://universo.odisse.com.br/base/v1/universo.css (variáveis --u-)
-
-   Os valores de reserva (depois da vírgula) garantem a mesma aparência
-   se uma das duas folhas não carregar. O PDF da proposta (pdf.js) tem
-   identidade própria e não depende daqui.
+   Por cima da marca (marca.odisse.com.br/v1/marca.css) e da base/v1/universo.css (variáveis --u-).
+   Peças novas não entram aqui: vão para a base/v2 (componentes.js). Os valores depois da vírgula
+   garantem a mesma aparência se uma folha não carregar.
    ========================================================================== */
 
 :root {
   /* superfícies e linhas (Universo) */
-  --fundo: var(--u-fundo, #ECEDEB);
-  --superficie: var(--u-superficie, #FAFAF7);
-  --elevada: var(--u-elevada, #FFFFFF);
-  --linha: var(--u-linha, #D7DADD);
-  --linha-forte: var(--u-linha-forte, #C3C8CD);
+  --fundo: var(--ui-bandeja, #F2F4F6);
+  --superficie: #FFFFFF;
+  --elevada: #FFFFFF;
+  --linha: var(--ui-linha, #E7EBEF);
+  --linha-forte: var(--ui-linha-forte, #D3D9DF);
   --veu: rgba(63, 75, 87, 0.05);
 
   /* texto */
-  --tinta: var(--u-tinta, #3F4B57);
-  --tinta-2: var(--u-tinta-2, #5B6773);
+  --tinta: var(--ui-texto, #2E3036);
+  --tinta-2: var(--ui-texto-2, #5B6773);
   --tinta-3: #8A939C;           /* só para marcas d'água (placeholder, desativado) */
   --grafite: var(--odisse-grafite, #2E3036);
 
@@ -86,23 +84,23 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--tinta); }
 /* ---------- botões (mesmo desenho do .u-botao) ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font: 500 13px/1.2 var(--fonte);
-  padding: 9px 14px;
+  font: 600 12.5px/1.2 var(--fonte);
+  padding: 7px 12px; min-height: 30px;
   border-radius: var(--raio-p);
-  border: 1px solid var(--linha-forte);
+  border: 1px solid #E1E1DC;
   background: var(--superficie);
   color: var(--tinta);
   cursor: pointer;
   text-decoration: none;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
-.btn:hover { border-color: var(--tinta-2); }
+.btn:hover { border-color: #8A939C; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn--primary { background: var(--tinta); border-color: var(--tinta); color: var(--superficie); font-weight: 600; }
-.btn--primary:hover { background: var(--grafite); border-color: var(--grafite); }
+.btn--primary { background: var(--ui-acao, #2E3036); border-color: var(--ui-acao, #2E3036); color: var(--ui-papel, #FAFAF7); font-weight: 600; }
+.btn--primary:hover { background: #000; border-color: #000; }
 .btn--primary:disabled:hover { background: var(--tinta); border-color: var(--tinta); }
 .btn--ghost { background: var(--superficie); }
-.btn--small { padding: 6px 10px; font-size: 12.5px; }
+.btn--small { padding: 5px 10px; min-height: 26px; font-size: 12px; }
 .btn--text {
   background: none; border: none; color: var(--tinta-2); text-decoration: underline;
   text-underline-offset: 3px; cursor: pointer; font: inherit; font-size: 13px; padding: 0;
@@ -148,7 +146,7 @@ h2.step__title, h3.step__title { letter-spacing: -0.01em; }
 .field { margin-bottom: 16px; }
 .field:last-child { margin-bottom: 0; }
 .field label.field__label,
-.field .field__label { display: block; font-size: 12.5px; font-weight: 550; margin-bottom: 5px; color: var(--tinta); }
+.field .field__label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--tinta-2); }
 .field__hint { color: var(--tinta-2); font-size: 12px; line-height: 1.45; margin-top: 5px; }
 
 .field input[type="text"],
@@ -161,8 +159,8 @@ h2.step__title, h3.step__title { letter-spacing: -0.01em; }
 .field input[type="password"],
 .field select,
 .field textarea {
-  width: 100%; padding: 9px 11px; font: inherit; font-size: 14px; color: var(--tinta);
-  background: var(--elevada); border: 1px solid var(--linha-forte); border-radius: var(--raio-p);
+  width: 100%; min-height: 34px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--tinta);
+  background: #FFFFFF; border: 1px solid var(--linha-forte); border-radius: var(--raio-p);
 }
 .field textarea { resize: vertical; min-height: 88px; line-height: 1.45; }
 .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--foco); outline-offset: -1px; border-color: transparent; }
@@ -286,7 +284,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* ==========================================================================
    Universo: vínculo do orçamento, busca de clientes, funil, propostas, migração
    ========================================================================== */
-.vinculo { border-left: 3px solid var(--destaque); margin-bottom: 28px; }
+.vinculo { background: var(--destaque-fundo); border-color: transparent; margin-bottom: 28px; }
 .vinculo a { color: var(--destaque-texto); font-weight: 600; }
 
 .busca-res { display: flex; flex-direction: column; margin-top: 6px; border: 1px solid var(--linha); border-radius: var(--raio-p); overflow: hidden; }
@@ -362,8 +360,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* tabelas (mesmo desenho da .u-tabela) */
 .tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tabela th { text-align: left; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); padding: 8px 10px; border-bottom: 1px solid var(--linha-forte); }
-.tabela td { padding: 9px 10px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.tabela th { text-align: left; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ui-texto-3, #6B747D); padding: 8px 10px; border-bottom: 1px solid var(--linha); }
+.tabela td { padding: 9px 10px; border-bottom: 1px solid #EEF1F4; vertical-align: middle; }
 .tabela tbody tr:hover { background: var(--veu); }
 .tabela select { background: var(--elevada); color: var(--tinta); border: 1px solid var(--linha-forte); border-radius: 4px; padding: 3px 6px; font: inherit; font-size: 12.5px; }
 .tabela a { color: var(--tinta); font-weight: 500; }
@@ -428,15 +426,6 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .tabela--linhas td:first-child { min-width: 0; }
   .so-movel { display: block; margin-top: 2px; }
 }
-
-/* ==========================================================================
-   Dentro da casca do Universo (o Projetos mora em universo.odisse.com.br/projetos/)
-   ========================================================================== */
-.ferramenta-projetos {
-  --fundo: var(--ui-bandeja); --superficie: #FFFFFF; --elevada: #FFFFFF;
-  --linha: var(--ui-linha); --linha-forte: var(--ui-linha-forte);
-  --tinta: var(--ui-texto); --tinta-2: var(--ui-texto-2);
-  --rail-h: 0px;
-}
-.ferramenta-projetos :is(.crm, .ficha) { padding: 0; max-width: none; }
-.ferramenta-projetos .crm__barra { border-bottom: 0; padding-bottom: 0; }
+.aviso--ok { background: var(--ok-fundo); color: var(--ok); }
+.meios .sep { margin: 0 6px; color: var(--ui-texto-3); }
+.dup .tabela th { width: 30%; }
