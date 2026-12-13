@@ -83,6 +83,7 @@ const MODULOS = {
   financeiro: () => import('./financeiro.js').then((m) => m.criarFinanceiro({ esc, api, toque })),
   acervo: () => import('./acervo.js').then((m) => m.criarAcervo({ esc, api, apiBinario, toque })),
   formularios: () => import('./formularios.js').then((m) => m.criarFormularios({ esc, api, apiBinario })),
+  links: () => import('./links.js').then((m) => m.criarLinks({ esc, api, apiBinario })),
 };
 const prontos = {};
 function modulo(nome) {
@@ -174,6 +175,11 @@ const PAGINAS = {
   formularios() {
     return '<div id="pagina-formularios" class="pagina-formularios"></div>';
   },
+
+  // Estúdio › Links: a página de links (assets/links.js; página pública links.odisse.com.br)
+  links() {
+    return '<div id="pagina-links" class="pagina-links"></div>';
+  },
 };
 
 // rota -> [módulo, método, onde]
@@ -183,7 +189,7 @@ const LIGAR = {
   credenciais: ['credenciais', 'ligar', '#pagina-credenciais'], padroes: ['padroes', 'ligar', '#pagina-padroes'],
   precos: ['precos', 'ligar', '#pagina-precos'], pastas: ['pastas', 'ligar', '#pagina-pastas'], kpis: ['kpis', 'ligar', '#pagina-kpis'],
   financeiro: ['financeiro', 'ligar', '#pagina-financeiro'], acervo: ['acervo', 'ligar', '#pagina-acervo'],
-  formularios: ['formularios', 'ligar', '#pagina-formularios'], biblioteca: ['documentos', 'ligarModelos', '#biblioteca-modelos'],
+  formularios: ['formularios', 'ligar', '#pagina-formularios'], links: ['links', 'ligar', '#pagina-links'], biblioteca: ['documentos', 'ligarModelos', '#biblioteca-modelos'],
 };
 async function depois(rota) {
   if (rota === 'inicio') return inicio.ligar(vista.querySelector('#pagina-inicio'));

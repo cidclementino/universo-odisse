@@ -68,6 +68,11 @@
       "id": "formularios",
       "nome": "Formulários",
       "descricao": "Candidaturas, contato e o que o cliente responde sobre o projeto"
+    },
+    {
+      "id": "links",
+      "nome": "Links",
+      "descricao": "A página de links do Odisse (links.odisse.com.br)"
     }
   ],
   "ramos": [
@@ -593,6 +598,12 @@
             "icone": "formularios",
             "rota": "formularios",
             "contagem": "formularios"
+          },
+          {
+            "id": "links",
+            "nome": "Links",
+            "icone": "links",
+            "rota": "links"
           },
           {
             "id": "biblioteca",

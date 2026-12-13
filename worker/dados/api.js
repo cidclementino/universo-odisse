@@ -55,6 +55,7 @@ import { rotasCredenciais, regraCredenciais } from './credenciais.js';
 import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
 import { rotasFormularios, regraFormularios } from './formularios.js';
+import { rotasLinks } from './links.js';
 import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas, listaContratos } from './regras.js';
 
 export { proximoNumero };
@@ -761,6 +762,14 @@ export async function api(env, ferramenta, request, url, cors) {
 
     if (!rota || rota === 'estado') return json(await estado(env, ferramenta));
     if (!env.DB) throw new ErroApi(503, 'banco de dados (D1) ainda não ligado');
+
+    // Links (0039): página pública (ferramenta 'links', só links/publico/…) e o editor da equipe (links.js)
+    if (rota === 'links' || ferramenta === 'links') {
+      if (rota !== 'links') throw new ErroApi(403, 'esta ferramenta não pode ver isto');
+      const rl = await rotasLinks(env, ferramenta, m, partes, corpo, url);
+      if (rl?._resposta) { for (const [k, v] of Object.entries(cors || {})) rl._resposta.headers.set(k, v); return rl._resposta; }
+      return json(rl);
+    }
 
     // Formulários (0033): página pública (ferramenta 'formularios', só estas rotas) e ações da equipe (formularios.js)
     if (['formularios', 'formularios-links', 'respostas'].includes(rota) || ferramenta === 'formularios') {
