@@ -151,24 +151,29 @@ export const itemServe = (e, it) => G.itemServe(estrategia(), e, it);
 export const pautaServe = (e, pt) => G.pautaServe(e, pt);
 
 /**
- * Conflitos de núcleo na semana de uma plataforma (pelas regras dela): núcleo repetido em publicações seguidas,
- * Estúdio ao lado de Objetos. Devolve Map('dia:pos' → mensagem).
+ * Conflitos de núcleo entre `ini` e `fim` (AAAA-MM-DD) nas plataformas por encaixes, pelas regras de cada uma
+ * (Estratégia › Plataformas): o mesmo núcleo em publicações seguidas; Estúdio encostado em Objetos. Conta só o
+ * que ocupa os encaixes (publicação do pool ou pauta), na ordem dia → posição; encaixe vazio não entra.
+ * Devolve Map('dia|plataforma|pos' → { regra, curto, longo, anterior: { dia, pos, nucleo } }).
  */
-export function conflitosDaSemana(seg, pid) {
-  const p = plataforma(pid);
+export function conflitosNoPeriodo(ini, fim) {
   const out = new Map();
-  if (!p || p.modo !== 'encaixes' || !(p.regras?.nucleoSeguido || p.regras?.estudioObjetos)) return out;
-  const seq = [];
-  for (let i = 0; i < 7; i++) {
-    const dia = somarDias(seg, i);
-    for (const e of encaixesDe(dia, pid)) seq.push({ dia, pos: e.pos, nucleo: ocupacao(dia, pid, e.pos)?.nucleo || e.nucleo });
-  }
-  for (let i = 1; i < seq.length; i++) {
-    const a = seq[i - 1], b = seq[i];
-    let msg = '';
-    if (p.regras.nucleoSeguido && a.nucleo && a.nucleo === b.nucleo) msg = 'Mesmo núcleo em publicações seguidas';
-    else if (p.regras.estudioObjetos && [a.nucleo, b.nucleo].sort().join() === 'estudio,objetos') msg = 'Estúdio encostado em Objetos';
-    if (msg) out.set(`${b.dia}:${b.pos}`, msg);
+  for (const p of plataformas()) {
+    if (p.modo !== 'encaixes' || !(p.regras?.nucleoSeguido || p.regras?.estudioObjetos)) continue;
+    const seq = [];
+    for (let dia = ini; dia <= fim; dia = somarDias(dia, 1)) {
+      for (const e of encaixesDe(dia, p.id)) {
+        const o = ocupacao(dia, p.id, e.pos);
+        if (o?.nucleo) seq.push({ dia, pos: e.pos, nucleo: o.nucleo });
+      }
+    }
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1], b = seq[i];
+      let c = null;
+      if (p.regras.nucleoSeguido && a.nucleo === b.nucleo) c = { regra: 'nucleoSeguido', curto: 'núcleo repetido', longo: 'Mesmo núcleo da publicação anterior' };
+      else if (p.regras.estudioObjetos && [a.nucleo, b.nucleo].sort().join() === 'estudio,objetos') c = { regra: 'estudioObjetos', curto: 'Estúdio ao lado de Objetos', longo: 'Estúdio encostado em Objetos, na publicação anterior' };
+      if (c) out.set(`${b.dia}|${p.id}|${b.pos}`, { ...c, anterior: a });
+    }
   }
   return out;
 }

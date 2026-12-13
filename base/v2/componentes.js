@@ -100,7 +100,7 @@ export function numeros(lista, { estatico = false } = {}) {
     const dentro = `<span class="ui-numero__dentro"><span class="ui-numero__rot">${esc(n.rotulo)}</span>
       <span class="ui-numero__val">${val}${n.sufixo ? ` <small>${esc(n.sufixo)}</small>` : ''}</span></span>
       <span class="ui-numero__apoio">${n.apoio || '&nbsp;'}</span>`;
-    const cls = `ui-numero${n.valor == null && n.valorHtml == null ? ' is-vazio' : ''}${n.tom ? ' is-' + n.tom : ''}${estatico && !n.href ? ' is-estatico' : ''}`;
+    const cls = `ui-numero${n.valor == null && n.valorHtml == null ? ' is-vazio' : ''}${n.tom ? ' is-' + n.tom : ''}${(estatico || !n.id) && !n.href ? ' is-estatico' : ''}`;
     if (n.href) return `<a class="${cls}" href="${esc(n.href)}">${dentro}</a>`;
     if (estatico || !n.id) return `<div class="${cls}">${dentro}</div>`;
     return `<button type="button" class="${cls}" data-numero="${esc(n.id)}" aria-pressed="${n.ativo ? 'true' : 'false'}">${dentro}</button>`;

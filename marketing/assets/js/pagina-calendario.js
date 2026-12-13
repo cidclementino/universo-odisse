@@ -36,7 +36,24 @@ const ui = {
   inicioDist: '',
   personalizar: false,
   poolSit: 'todos', poolOrig: 'todos', poolBusca: '', poolVista: 'projetos',
+  recorte: '', // 'conflitos': o número Conflitos clicado marca os encaixes em conflito e apaga o resto
 };
+// Conflitos de núcleo (regras de cada plataforma na Estratégia), refeitos a cada desenho: 'dia|plataforma|pos' → conflito
+let CONF = new Map();
+const conflitoDe = (dia, pid, pos) => (pos == null ? null : CONF.get(`${dia}|${pid}|${pos}`) || null);
+const conflitoDoCartao = (c) => (c.k === 'enc' ? conflitoDe(c.dia, c.e.plataforma, c.e.pos)
+  : c.k === 'solto' ? conflitoDe(c.dia, c.item.rede, c.item.pos) : c.k === 'pauta' ? conflitoDe(c.dia, plano.plataformaDaPauta(c.pauta), c.pauta.pos) : null);
+/** Classes do recorte: em conflito (contorno ocre) e, com o número Conflitos ligado, o resto apagado. */
+const classeConf = (c) => { const x = conflitoDoCartao(c); return x ? ' is-conflito' : ui.recorte === 'conflitos' ? ' is-apagado' : ''; };
+/** A linha da gaveta: o que a regra diz, com a publicação anterior e o caminho para as regras. */
+function campoConflito(dia, pid, pos) {
+  const x = conflitoDe(dia, pid, pos);
+  if (!x) return null;
+  const a = x.anterior;
+  const h = plano.encaixesDe(a.dia, pid).find((e) => e.pos === a.pos)?.horario?.split('–')[0] || '';
+  return ['Conflito', `<p class="mk-conflito">${quando(x.curto, 'atencao', { pequeno: true })} ${esc(`${x.longo} no ${plano.nomePlataforma(pid)} (${nomeNuc(a.nucleo)}, ${DSEM[(pool.dataDe(a.dia).getDay() + 6) % 7].toLowerCase()} ${dataCurta(a.dia)}${h ? ' ' + h : ''}). Troque o núcleo ou mova uma das duas.`)}
+    <span class="mk-conflito__ir">${link('Regras da grade na Estratégia', '#/estrategia/plataformas')}</span></p>`];
+}
 let raiz = null, resumos = [], ligado = false, avisar = () => {}, chaveGaveta = '';
 const estreito = () => matchMedia('(max-width: 760px)').matches;
 const vistaEfetiva = () => (estreito() ? 'lista' : ui.vista);
@@ -145,6 +162,9 @@ const abreDe = (c) => (c.item ? `i:${c.item.id}` : c.pauta ? `p:${c.pauta.id}` :
 
 function desenhar() {
   if (!raiz) return;
+  const per = periodo(), hoje = pool.hoje();
+  const fim = [per.fim, pool.somarDias(hoje, 13)].sort().pop();
+  CONF = plano.conflitosNoPeriodo(pool.somarDias([per.ini, hoje].sort()[0], -7), fim);
   const rolagem = raiz.scrollTop;
   raiz.innerHTML = `<div class="mk-pagina">${ui.sub === 'pool' ? paginaPool() : paginaCalendario()}</div>`;
   raiz.scrollTop = rolagem;
@@ -200,12 +220,18 @@ function osNumeros() {
     }
   }
   const nLac = [...lac.values()].reduce((a, b) => a + b, 0);
+  const ate = pool.somarDias(hoje, 13);
+  const confs = [...CONF.entries()].filter(([k]) => { const [dia, pid] = k.split('|'); return dia >= hoje && dia <= ate && passaPlat(pid); });
+  const porRegra = (r) => confs.filter(([, x]) => x.regra === r).length;
+  const apoioConf = [porRegra('nucleoSeguido') && `${porRegra('nucleoSeguido')} núcleo repetido`, porRegra('estudioObjetos') && `${porRegra('estudioObjetos')} Estúdio ao lado de Objetos`].filter(Boolean).join(' · ');
   return numeros([
     { rotulo: 'Para agendar', valor: prontos.length, apoio: esc(porPlat(prontos) || 'nada no pool') },
     { rotulo: 'Lacunas', valor: nLac, sufixo: 'em 2 semanas', apoio: esc([...lac].map(([k, n]) => `${n} ${k}`).join(' · ') || 'grade preenchida') },
     { rotulo: 'Agendados', valor: agendados.length, apoio: agendados.length ? `até ${dataCurta(agendados[agendados.length - 1].dia)}` : 'nada agendado' },
     { rotulo: 'Atrasados', valor: atrasados.length, tom: atrasados.length ? 'problema' : '', apoio: atrasados.length ? `desde ${dataCurta(atrasados[0].dia)}` : 'nenhum' },
-  ], { estatico: true });
+    // o único número que recorta: marca no calendário os encaixes em conflito (regras da Estratégia)
+    { id: 'conflitos', rotulo: 'Conflitos', valor: confs.length, sufixo: 'em 2 semanas', ativo: ui.recorte === 'conflitos', apoio: esc(apoioConf || 'grade sem conflito de núcleo') },
+  ]);
 }
 
 // ---- calendário -------------------------------------------------------------
@@ -236,7 +262,7 @@ function paginaCalendario() {
       <div class="mk-cal-principal">${corpo}</div>
       ${ui.ladoAberto ? lado() : ''}
     </div>
-    <p class="ui-nota">Cada cartão é um encaixe da Grade (Estratégia). Cores: verde publicado, azul agendado, laranja tracejado é lacuna a preencher (o + abre a Gaveta com o que serve), areia é pauta, cinza é dia que passou sem publicação, vermelho é atraso. Solte a publicação dentro do encaixe; ao arrastar, só os encaixes compatíveis se acendem. Pelo teclado, use os campos Dia e Encaixe da Gaveta.</p>`;
+    <p class="ui-nota">Cada cartão é um encaixe da Grade (Estratégia). Cores: verde publicado, azul agendado, laranja tracejado é lacuna a preencher (o + abre a Gaveta com o que serve), areia é pauta, cinza é dia que passou sem publicação, vermelho é atraso. Contorno ocre é conflito de núcleo (regras de cada plataforma na Estratégia); o número Conflitos mostra só esses. Solte a publicação dentro do encaixe; ao arrastar, só os encaixes compatíveis se acendem. Pelo teclado, use os campos Dia e Encaixe da Gaveta.</p>`;
 }
 
 function grade(per, v) {
@@ -268,15 +294,16 @@ function cartaoMes(c, hoje) {
     if (c.item) corpo = `${thumb(c.item, ' is-p')}<span class="mk-ce__tx"><b>${esc(c.item.titulo || c.item.projeto || 'Sem título')}</b><small>${st === 'atraso' ? `${ic}atrasado` : sub}</small></span>`;
     else if (c.pauta) corpo = `<span class="mk-th is-p is-pauta"></span><span class="mk-ce__tx"><b>${esc(c.pauta.angulo || 'Pauta')}</b><small>${sub} · pauta</small></span>`;
     else corpo = `<span class="mk-th is-p is-vazio">${st === 'lacuna' ? icone('mais', 12, 2) : ''}</span><span class="mk-ce__tx"><b>${esc(plano.formato(pid, c.e.formato)?.nome || rot)}</b><small>${sub}</small></span>`;
-    return `<div class="mk-ce is-${st}" ${atributosAlvoEnc(c)}${arrasto(c)} data-abre="${esc(abreDe(c))}" tabindex="0" title="${esc(`${c.e.rotulo} · ${rot}`)}">${corpo}</div>`;
+    const x = conflitoDoCartao(c);
+    return `<div class="mk-ce is-${st}${classeConf(c)}" ${atributosAlvoEnc(c)}${arrasto(c)} data-abre="${esc(abreDe(c))}" tabindex="0" title="${esc(`${c.e.rotulo} · ${rot}${x ? ' · ' + x.curto : ''}`)}">${corpo}</div>`;
   }
   if (c.k === 'solto') {
     const it = c.item;
     const st = it.status === 'publicado' ? 'publicado' : it.dia < hoje ? 'atraso' : 'agendado';
-    return `<div class="mk-ce is-${st} is-solto" draggable="true" data-item="${esc(it.id)}" data-abre="i:${esc(it.id)}" tabindex="0" title="Fora da grade">${thumb(it, ' is-p')}<span class="mk-ce__tx"><b>${esc(it.titulo || it.projeto || 'Sem título')}</b><small>${ic}fora da grade</small></span></div>`;
+    return `<div class="mk-ce is-${st} is-solto${classeConf(c)}" draggable="true" data-item="${esc(it.id)}" data-abre="i:${esc(it.id)}" tabindex="0" title="Fora da grade">${thumb(it, ' is-p')}<span class="mk-ce__tx"><b>${esc(it.titulo || it.projeto || 'Sem título')}</b><small>${ic}fora da grade</small></span></div>`;
   }
   const p = c.pauta;
-  return `<div class="mk-ce is-pauta" draggable="true" data-pauta="${esc(p.id)}" data-abre="p:${esc(p.id)}" tabindex="0"><span class="mk-th is-p is-pauta"></span><span class="mk-ce__tx"><b>${esc(p.angulo || 'Pauta')}</b><small>${ic}pauta sem encaixe</small></span></div>`;
+  return `<div class="mk-ce is-pauta${classeConf(c)}" draggable="true" data-pauta="${esc(p.id)}" data-abre="p:${esc(p.id)}" tabindex="0"><span class="mk-th is-p is-pauta"></span><span class="mk-ce__tx"><b>${esc(p.angulo || 'Pauta')}</b><small>${ic}pauta sem encaixe</small></span></div>`;
 }
 /** Estado de um cartão de cota: completo (publicado ou agendado), faltando (lacuna) ou passado sem completar. */
 function estadoCota(c, hoje) {
@@ -313,17 +340,19 @@ function cartaoSemana(c, hoje) {
       <div class="mk-cg__tx"><b>${esc(c.item.titulo || c.item.projeto || 'Sem título')}</b><small>${esc(desc)}</small>${quando(rot, tom, { pequeno: true })}</div>`;
     else if (c.pauta) corpo = `<div class="mk-cg__pauta">${esc(c.pauta.angulo || 'Pauta')}${c.pauta.obra ? `<small>${esc(c.pauta.obra)}</small>` : ''}</div><div class="mk-cg__tx"><small>${esc(desc)}</small>${quando(rot, tom, { pequeno: true })}</div>`;
     else corpo = `<div class="mk-cg__lacuna">${st === 'lacuna' ? icone('mais', 18, 1.6) : ''}<span>${esc(fmt?.nome || '')}</span><small>${esc(t?.nome || '')}</small><b class="mk-solte">Soltar aqui</b></div>`;
-    return `<div class="mk-cg is-${st}" ${atributosAlvoEnc(c)}${arrasto(c)} data-abre="${esc(abreDe(c))}" tabindex="0" title="${esc(`${c.e.horario || ''} · ${c.e.rotulo}`)}">${topo(c.e.horario ? c.e.horario.split('–')[0] : '', c.nuc)}${corpo}</div>`;
+    const x = conflitoDoCartao(c);
+    if (x) corpo += `<div class="mk-cg__conf">${quando(x.curto, 'atencao', { pequeno: true })}</div>`;
+    return `<div class="mk-cg is-${st}${classeConf(c)}" ${atributosAlvoEnc(c)}${arrasto(c)} data-abre="${esc(abreDe(c))}" tabindex="0" title="${esc(`${c.e.horario || ''} · ${c.e.rotulo}${x ? ' · ' + x.longo : ''}`)}">${topo(c.e.horario ? c.e.horario.split('–')[0] : '', c.nuc)}${corpo}</div>`;
   }
   if (c.k === 'solto') {
     const it = c.item;
     const st = it.status === 'publicado' ? 'publicado' : it.dia < hoje ? 'atraso' : 'agendado';
-    return `<div class="mk-cg is-${st} is-solto" draggable="true" data-item="${esc(it.id)}" data-abre="i:${esc(it.id)}" tabindex="0">${topo('fora da grade', it.nucleo)}
+    return `<div class="mk-cg is-${st} is-solto${classeConf(c)}" draggable="true" data-item="${esc(it.id)}" data-abre="i:${esc(it.id)}" tabindex="0">${topo('fora da grade', it.nucleo)}
       <div class="mk-cg__img" style="aspect-ratio:${it.formato === 'pin' ? '2 / 3' : '3 / 4'}">${it.miniatura ? `<img src="${it.miniatura}" alt="" draggable="false" loading="lazy">` : ''}</div>
       <div class="mk-cg__tx"><b>${esc(it.titulo || it.projeto || 'Sem título')}</b>${quando(STATUS_NOME[it.status] || '', st === 'atraso' ? 'atraso' : '', { pequeno: true })}</div></div>`;
   }
   const p = c.pauta;
-  return `<div class="mk-cg is-pauta" draggable="true" data-pauta="${esc(p.id)}" data-abre="p:${esc(p.id)}" tabindex="0">${topo('sem encaixe', p.nucleo)}
+  return `<div class="mk-cg is-pauta${classeConf(c)}" draggable="true" data-pauta="${esc(p.id)}" data-abre="p:${esc(p.id)}" tabindex="0">${topo('sem encaixe', p.nucleo)}
     <div class="mk-cg__pauta">${esc(p.angulo || 'Pauta')}${p.obra ? `<small>${esc(p.obra)}</small>` : ''}</div><div class="mk-cg__tx"><small>${esc(plano.rotuloDaPauta(p))}</small></div></div>`;
 }
 
@@ -351,7 +380,9 @@ function agenda(per) {
       if (c.k === 'enc') { st = estadoEnc(c, hoje); sub = c.e.rotulo; nuc = c.nuc; hora = c.e.horario?.split('–')[0] || ''; }
       else { sub = c.k === 'solto' ? 'fora da grade' : `${plano.rotuloDaPauta(p)} · sem encaixe`; nuc = it?.nucleo || p?.nucleo; st = it ? [it.status, STATUS_NOME[it.status], it.status === 'publicado' ? 'ok' : it.dia < hoje ? 'atraso' : 'hora'] : ['pauta', STATUS_PAUTA[p.status], '']; }
       titulo = it ? it.titulo || it.projeto || 'Sem título' : p ? p.angulo || 'Pauta' : 'Lacuna';
-      const fim = st[0] === 'lacuna' ? acao('Preencher', { dados: { abre: abreDe(c) } }) : quando(st[1], st[2]);
+      const x = conflitoDoCartao(c);
+      if (ui.recorte === 'conflitos' && !x) continue;
+      const fim = st[0] === 'lacuna' ? acao('Preencher', { dados: { abre: abreDe(c) } }) : x ? quando(x.curto, 'atencao') : quando(st[1], st[2]);
       linhas.push({ abre: abreDe(c), celulas: [
         { html: it ? thumb(it, ' is-l') : `<span class="mk-th is-l ${p ? 'is-pauta' : 'is-vazio'}"></span>` },
         { html: `<b>${esc(hora)}</b>` }, { html: plat, celular: false },
@@ -573,6 +604,8 @@ function gavetaItem(id) {
     ['Situação', segmentado(pool.STATUS.map(([v, r]) => ({ id: v, rotulo: r })), it.status, 'g-sit')],
     ['Origem', segmentado(pool.ORIGENS.map(([v, r]) => ({ id: v, rotulo: r })), it.origem, 'g-orig')],
   ];
+  const conf = it.dia ? campoConflito(it.dia, it.rede, it.pos) : null;
+  if (conf) campos.push(conf);
   if (reps) campos.push(['Repetição', `<ul class="mk-gv-lista">${reps}</ul>`]);
   if (it.avisos?.length) campos.push(['Avisos', `<ul class="mk-gv-lista">${it.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`]);
   if (it.pin) campos.push(['Textos do pin', `${copia('Título', 'titulo', it.pin.titulo)}${copia('Descrição', 'descricao', it.pin.descricao)}${copia('Texto alternativo', 'alt', it.pin.alt)}${copia('Link', 'link', it.pin.link)}${it.pin.tipo === 'video' ? '<p class="mk-mudo">Capa de pin de vídeo: suba com o master limpo do vídeo.</p>' : ''}`]);
@@ -608,6 +641,7 @@ function gavetaPauta(id) {
       ['Dia', campoData('dia', p.dia)],
       ['Encaixe', seletor('enc', opcoesEncaixe(p.dia, (e) => plano.pautaServe(e, p), p.pos != null ? `${pid}|${p.pos}` : ''))],
       ['Situação', segmentado(plano.STATUS_PAUTA.map(([v, r]) => ({ id: v, rotulo: r })), p.status, 'g-psit')],
+      ...(p.dia && campoConflito(p.dia, pid, p.pos) ? [campoConflito(p.dia, pid, p.pos)] : []),
       ...(p.notas ? [['Notas', esc(p.notas)]] : []),
     ],
     acoes: `${p.dia ? acao('Tirar do calendário', { dados: { 'g-acao': 'tirar' } }) : ''}${acao('Banco de pautas', { href: '#/estrategia/pautas' })}`,
@@ -884,6 +918,8 @@ function ligar() {
       desenhar();
       return;
     }
+    const num = t.closest('[data-numero]');
+    if (num) { ui.recorte = ui.recorte === num.dataset.numero ? '' : num.dataset.numero; desenhar(); return; }
     const b = t.closest('button');
     if (b?.dataset.nav !== undefined) { navegar(Number(b.dataset.nav)); desenhar(); return; }
     if (b?.dataset.lote) { baixarLote(b.dataset.lote).catch((err) => { console.warn(err); avisar('Não foi possível baixar o lote.'); }); return; }

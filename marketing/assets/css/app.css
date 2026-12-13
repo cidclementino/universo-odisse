@@ -798,6 +798,12 @@ body:not(.vista-calendario) .calendario { display: none; }
 .mk-cg.is-agendado { background: var(--mk-st-agendado); box-shadow: 0 0 0 1px var(--mk-st-agendado-linha); }
 .mk-cg.is-atraso { background: var(--mk-st-atraso); box-shadow: 0 0 0 1px var(--ui-perigo); }
 .mk-cg.is-lacuna { background: var(--mk-st-lacuna); box-shadow: none; outline: 1px dashed var(--mk-st-lacuna-linha); outline-offset: -1px; }
+/* Conflito de núcleo (regras da Estratégia): contorno ocre por fora do estado; com o número Conflitos ligado, o resto apaga */
+.mk-cg.is-conflito, .mk-ce.is-conflito { outline: 1.5px solid var(--ui-destaque); outline-offset: 1px; }
+.mk-cg.is-apagado, .mk-ce.is-apagado { opacity: .35; }
+.mk-cg__conf { padding: 0 2px 1px; }
+.mk-conflito { margin: 0; line-height: 1.5; }
+.mk-conflito__ir { display: block; margin-top: 4px; }
 .mk-cg.is-vazio { background: var(--mk-st-passado); box-shadow: none; outline: 1px dashed var(--mk-st-passado-linha); outline-offset: -1px; }
 .mk-cg.is-vazio .mk-cg__lacuna, .mk-cg.is-vazio .mk-cg__topo { opacity: .7; }
 .mk-cg__lacuna { min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; padding: 6px; color: var(--ui-texto-3); font-size: 11px; font-weight: 600; }
