@@ -8,7 +8,7 @@
 import { cabecalho, segmentado, secao, lista, bandeja, quando, toque, icone } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://links.odisse.com.br';
-const ASSINATURA = 'https://marca.odisse.com.br/logos/odisse-assinatura-horizontal.svg';
+const ASSINATURA = 'https://marca.odisse.com.br/logos/odisse-estudio-04.svg';
 let assinatura = null;
 const lerAssinatura = () => (assinatura ||= fetch(ASSINATURA).then((r) => (r.ok ? r.text() : '')).then((t) => (/^\s*<svg[\s>]/.test(t) ? t.replace(/<script[\s\S]*?<\/script>/gi, '') : '')).catch(() => ''));
 

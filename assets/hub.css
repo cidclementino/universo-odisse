@@ -92,6 +92,12 @@
 .peca .quadro.mono.selo { padding: 24%; }
 .peca .n { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--u-t-pequeno); margin-top: 6px; }
 .peca .n a { color: var(--u-tinta-2); font-size: 11.5px; }
+.peca .n .peca-rot { color: var(--u-tinta-2); flex: none; }
+.peca .n .peca-nome { flex: 1; min-width: 0; font: inherit; color: var(--u-tinta); background: transparent;
+  border: 1px solid transparent; border-radius: 4px; padding: 2px 4px; margin-left: -5px; }
+.peca .n .peca-nome:hover:not([readonly]) { border-color: var(--u-linha-forte); }
+.peca .n .peca-nome:focus { outline: none; border-color: var(--u-foco); background: var(--u-elevada, #fff); }
+.peca .n .peca-nome[readonly] { cursor: default; }
 .nova-peca { aspect-ratio: 1; width: 100%; border-radius: var(--u-raio-p); border: 1.5px dashed var(--u-linha-forte); background: transparent;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--u-tinta-2);
   font: inherit; font-size: var(--u-t-pequeno); cursor: pointer; }
@@ -217,9 +223,9 @@
 .entrada .erro { margin: 0; padding: 10px 14px; border-radius: var(--u-raio-p); font-size: 13px; background: #F3E1DE; color: var(--u-perigo); }
 .marca-entrada { display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--u-tinta); }
 .marca-entrada .selo { width: 30px; height: 50px; background: currentColor;
-  -webkit-mask: url(https://marca.odisse.com.br/selos/mao.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/selos/mao.svg) center / contain no-repeat; }
+  -webkit-mask: url(https://marca.odisse.com.br/selos/odisse-estudio.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/selos/odisse-estudio.svg) center / contain no-repeat; }
 .marca-entrada .logotipo { width: 117px; height: 25px; background: currentColor;
-  -webkit-mask: url(https://marca.odisse.com.br/logos/logotipo-odisse.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/logos/logotipo-odisse.svg) center / contain no-repeat; }
+  -webkit-mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; }
 @media (max-width: 640px) {
   .linha-cor .principal .sr { position: static; width: auto; height: auto; clip: auto; font-size: 12.5px; margin-left: 8px; }
 }

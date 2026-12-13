@@ -7,6 +7,8 @@
 //
 // Princípios: ids de núcleo e de cor nunca mudam (os sites e o CSS dependem deles); campos que o
 // formulário não conhece são preservados; textos que se traduzem têm a versão `_en` ao lado.
+// Logos e selos: o arquivo é o slot e nunca muda (logos/odisse-<id>.svg, com id = estudio-01, elaia-02…;
+// selos/odisse-<núcleo>.svg). O código dos sites aponta para o arquivo; o nome é só de exibição e se renomeia.
 
 export const txt = (v, max, obrig = false, nome = 'campo') => {
   const s = String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -134,11 +136,17 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
       const vs = v.selo || {};
       out.selo = {
         ...n.selo,
+        nome: txt(vs.nome ?? n.selo.nome, 40, true, `Nome do selo de ${n.nome}`),
         uso: txt(vs.uso ?? n.selo.uso, 160, false, `Uso do selo ${n.selo.nome}`),
         uso_en: txt(vs.uso_en ?? n.selo.uso_en, 160, false, `Uso do selo ${n.selo.nome} (inglês)`),
       };
     }
-    return out; // logos só mudam pelo envio de arquivo (incluirLogo)
+    // logos: só o nome muda aqui, achado pelo slot (id); arquivo, id e mono só mudam pelo envio (incluirLogo)
+    if (n.logos) {
+      const vl = Object.fromEntries((Array.isArray(v.logos) ? v.logos : []).filter((l) => l && l.id).map((l) => [l.id, l]));
+      out.logos = n.logos.map((l) => ({ ...l, nome: txt(vl[l.id]?.nome ?? l.nome, 60, true, `Nome da peça ${l.id}`) }));
+    }
+    return out;
   });
 
   d.atualizado = hoje;
@@ -239,15 +247,15 @@ export function incluirLogo(atual, pedido, svg, hoje = hojeBrasilia()) {
   }
 
   if (pedido.modo !== 'novo') throw new Error('modo desconhecido');
-  const usados = new Set(d.nucleos.flatMap((x) => (x.logos || []).map((l) => l.arquivo)));
-  let i = 1, caminho;
-  do { caminho = `logos/odisse-${n.id}-${String(i).padStart(2, '0')}.svg`; i++; } while (usados.has(caminho));
-  // nome de exibição: o próximo número da série do núcleo (Estúdio 03, Elaia 03…)
-  const prefixo = n.marca_mae ? 'Estúdio' : n.nome.replace(/^Odisse /, '');
-  const nums = n.logos.map((l) => +((l.nome.match(/(\d+)\s*$/) || [])[1] || 0));
+  // slot novo: o número seguinte ao maior já usado no núcleo (um slot nunca é reaproveitado)
+  const nums = n.logos.map((l) => +((String(l.id || '').match(/-(\d+)$/) || [])[1] || 0));
   const prox = String(Math.max(0, ...nums) + 1).padStart(2, '0');
+  const id = `${n.id}-${prox}`;
+  const caminho = `logos/odisse-${id}.svg`;
+  // nome de exibição, se vier em branco: o núcleo e o número do slot (Estúdio 06, Elaia 03…)
+  const prefixo = n.marca_mae ? 'Estúdio' : n.nome.replace(/^Odisse /, '');
   const nome = txt(pedido.nome || `${prefixo} ${prox}`, 60, true, 'Nome da peça');
-  n.logos.push(mono ? { nome, arquivo: caminho, mono: true } : { nome, arquivo: caminho });
+  n.logos.push(mono ? { id, nome, arquivo: caminho, mono: true } : { id, nome, arquivo: caminho });
   d.atualizado = hoje;
   return { dados: d, caminho, nome };
 }

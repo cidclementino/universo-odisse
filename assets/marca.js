@@ -38,18 +38,23 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
 
   // ---- peças -------------------------------------------------------------
 
-  function peca({ caminho, nome, mono }) {
+  // Cada peça mora num slot (o arquivo, fixo: é o que os sites usam); o nome se renomeia aqui, no campo
+  // embaixo da peça, e vai junto com o resto ao salvar. k: caminho do nome no odisse.json.
+  function peca({ caminho, nome, mono, k, rotulo = '' }) {
     const quadro = mono
       ? `<div class="quadro mono"><span class="mascara" style="--m:url('${esc(src(caminho))}')"></span></div>`
       : `<div class="quadro"><img src="${esc(src(caminho))}" alt="${esc(nome)}" loading="lazy"></div>`;
-    return `<div class="peca">${quadro}<div class="n"><span>${esc(nome)}</span><a href="${esc(src(caminho))}" download>baixar</a></div></div>`;
+    const slot = caminho.replace(/^(logos|selos)\/odisse-/, '').replace(/\.svg$/, '');
+    return `<div class="peca">${quadro}<div class="n">${rotulo ? `<span class="peca-rot">${rotulo}</span>` : ''}
+      <input type="text" class="peca-nome" data-k="${esc(k)}" value="${esc(nome)}" aria-label="Nome da peça ${esc(slot)}" maxlength="${rotulo ? 40 : 60}"${en() ? ' readonly' : ''}>
+      <a href="${esc(src(caminho))}" download title="Slot ${esc(slot)}: o endereço não muda quando o nome muda">baixar</a></div></div>`;
   }
 
   const novaPeca = (n) => `<button type="button" class="nova-peca" data-acao="logo" data-nucleo="${esc(n.id)}">${MAIS}Enviar logo</button>`;
 
   function pecas(n) {
-    const lista = (n.logos || []).map((l) => peca({ caminho: l.arquivo, nome: l.nome, mono: l.mono }));
-    if (n.selo) lista.push(peca({ caminho: n.selo.arquivo, nome: 'Selo ' + n.selo.nome, mono: true }).replace('class="quadro mono"', 'class="quadro mono selo"'));
+    const lista = (n.logos || []).map((l) => peca({ caminho: l.arquivo, nome: l.nome, mono: l.mono, k: `nucleos.${n.id}.logos.${l.id}.nome` }));
+    if (n.selo) lista.push(peca({ caminho: n.selo.arquivo, nome: n.selo.nome, mono: true, k: `nucleos.${n.id}.selo.nome`, rotulo: 'Selo' }).replace('class="quadro mono"', 'class="quadro mono selo"'));
     return `<div class="pecas-grade">${lista.join('')}${novaPeca(n)}</div>`;
   }
 

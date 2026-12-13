@@ -28,10 +28,15 @@ ok(dados.nucleos.filter((n) => n.marca_mae).map((n) => n.id).join() === 'estudio
 ok(dados.nucleos.map((n) => n.sigla).join() === 'OE,OA,OO,EL', 'siglas OE, OA, OO, EL');
 ok(dados.nucleos.map((n) => n.selo.nome).join() === 'Mão,Roda,Flor,Sol', 'selos com os nomes do manual');
 const svgs = {};
+// slots: o arquivo segue o id (logos) ou o núcleo (selo); é o que os sites usam e nunca muda
+for (const n of dados.nucleos) {
+  for (const l of n.logos) ok(l.id && l.id.startsWith(n.id + '-') && l.arquivo === `logos/odisse-${l.id}.svg`, `slot ${l.id} → ${l.arquivo}`);
+  ok(n.selo.arquivo === `selos/odisse-${n.id}.svg`, `selo de ${n.id} no slot`);
+}
 for (const n of dados.nucleos) for (const l of [...n.logos, n.selo]) { svgs[l.arquivo] = await ler(l.arquivo); ok(svgs[l.arquivo].includes('<svg'), `existe ${l.arquivo}`); }
 ok(dados.paleta.find((p) => p.id === 'ambar').funcao === 'Luz do duotone da Elaia', 'âmbar com a função do manual');
 ok(gerarCss(css, dados) === css, 'CSS já bate com o odisse.json (nada a reescrever)');
-ok(ehMono(svgs['logos/logotipo-odisse.svg']), 'logotipo é de uma cor');
+ok(ehMono(svgs['logos/odisse-estudio-01.svg']), 'logotipo (Estúdio 01) é de uma cor');
 ok(!ehMono(svgs['logos/odisse-elaia-01.svg']), 'Elaia 01 tem cores próprias');
 for (const t of Object.values(svgs)) validarSvg(t);
 ok(true, 'todos os SVGs da marca passam na conferência');
@@ -90,13 +95,27 @@ const cor = '<svg viewBox="0 0 10 10"><path fill="#3F4B57" d="M0 0h10v10z"/></sv
 const n1 = incluirLogo(dados, { nucleo: 'elaia', modo: 'novo' }, cor, '2026-11-14');
 ok(n1.caminho === 'logos/odisse-elaia-03.svg' && n1.nome === 'Elaia 03', `novo na Elaia: ${n1.caminho} · ${n1.nome}`);
 const n2 = incluirLogo(dados, { nucleo: 'estudio', modo: 'novo' }, mono, '2026-11-14');
-ok(n2.caminho === 'logos/odisse-estudio-01.svg' && n2.nome === 'Estúdio 03', `novo no Estúdio: ${n2.caminho} · ${n2.nome}`);
+ok(n2.caminho === 'logos/odisse-estudio-06.svg' && n2.nome === 'Estúdio 06' && n2.dados.nucleos[0].logos.at(-1).id === 'estudio-06', `novo no Estúdio: ${n2.caminho} · ${n2.nome}`);
+const n3 = incluirLogo(n2.dados, { nucleo: 'estudio', modo: 'novo', nome: 'Monograma' }, mono, '2026-11-14');
+ok(n3.caminho === 'logos/odisse-estudio-07.svg' && n3.nome === 'Monograma', 'nome escolhido não muda o slot');
 ok(n2.dados.nucleos[0].logos.at(-1).mono === true, 'peça de uma cor marcada como mono');
 const s1 = incluirLogo(dados, { nucleo: 'arquitetos', modo: 'substituir', alvo: 'logos/odisse-arquitetos-01.svg' }, cor);
 ok(s1.caminho === 'logos/odisse-arquitetos-01.svg' && s1.dados.nucleos[1].logos.length === 1, 'substituir mantém o caminho');
-const s2 = incluirLogo(dados, { nucleo: 'estudio', modo: 'substituir', alvo: 'selos/mao.svg' }, mono);
-ok(s2.caminho === 'selos/mao.svg', 'substituir o selo');
-falha(() => incluirLogo(dados, { nucleo: 'estudio', modo: 'substituir', alvo: 'selos/mao.svg' }, cor), 'uma cor', 'selo colorido recusado');
+const s2 = incluirLogo(dados, { nucleo: 'estudio', modo: 'substituir', alvo: 'selos/odisse-estudio.svg' }, mono);
+ok(s2.caminho === 'selos/odisse-estudio.svg', 'substituir o selo');
+falha(() => incluirLogo(dados, { nucleo: 'estudio', modo: 'substituir', alvo: 'selos/odisse-estudio.svg' }, cor), 'uma cor', 'selo colorido recusado');
+
+// renomear: só o nome muda; slot, arquivo e a ordem ficam
+const rn = structuredClone(dados);
+rn.nucleos[0].logos.find((l) => l.id === 'estudio-01').nome = 'Logotipo';
+rn.nucleos[0].logos.find((l) => l.id === 'estudio-01').arquivo = 'logos/outro.svg';
+rn.nucleos[3].selo.nome = 'Sol nascente';
+const r9 = aplicar(dados, rn, dados.atualizado);
+const l9 = r9.nucleos[0].logos.find((l) => l.id === 'estudio-01');
+ok(l9.nome === 'Logotipo' && l9.arquivo === 'logos/odisse-estudio-01.svg', 'renomear a peça não mexe no arquivo');
+ok(r9.nucleos[3].selo.nome === 'Sol nascente' && r9.nucleos[3].selo.arquivo === 'selos/odisse-elaia.svg', 'renomear o selo não mexe no arquivo');
+ok(r9.nucleos[0].logos.map((l) => l.id).join() === dados.nucleos[0].logos.map((l) => l.id).join(), 'a ordem das peças fica');
+falha(() => { const x = structuredClone(dados); x.nucleos[0].logos[0].nome = ' '; aplicar(dados, x); }, 'obrigatório', 'nome em branco recusado');
 falha(() => incluirLogo(dados, { nucleo: 'estudio', modo: 'substituir', alvo: 'logos/odisse-elaia-01.svg' }, cor), 'peça deste núcleo', 'substituir peça de outro núcleo recusado');
 
 console.log('\ntudo certo');
