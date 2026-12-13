@@ -45,7 +45,7 @@ const LinhaNos = (() => {
   const NIVEIS = ['cheio', 'reduzido', 'minimo'];
   const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const esc = escHtml; // base/v1/cliente.js
   const dm = (t) => { const d = new Date(t); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
   const fds = (t) => { const w = new Date(t).getUTCDay(); return w === 0 || w === 6; };
   const CHEV = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 5.5 7 8.5 10 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';

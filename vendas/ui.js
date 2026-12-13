@@ -1,7 +1,7 @@
 // ==========================================================================
 // Peças comuns das telas do comercial (Funil e Contatos): listas fixas,
 // formatos, painel lateral, busca de contatos, CEP e avisos.
-// Depende de store.js (Universo, escHtml, centavos) e comercial.js (Comercial).
+// Depende de /base/v1/cliente.js (Universo, escHtml, centavos) e comercial.js (Comercial).
 // ==========================================================================
 
 const TIPOS_INTERACAO = [

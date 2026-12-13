@@ -762,7 +762,7 @@ const Emissor = (() => {
       apagarRasc(PPT);
       emitindo = false;
       try { sessionStorage.setItem('vendas:contrato-emitido', codigo); } catch (_) { /* segue */ }
-      try { localStorage.removeItem('vendas:copia:contratos:pagina'); } catch (_) { /* segue */ }
+      apagarCopia('contratos:pagina');
       location.hash = '#contratos';
     } catch (x) {
       console.error(x);

@@ -23,6 +23,8 @@ function isAuthenticated() {
 
 function logout() {
   localStorage.removeItem(AUTH_SENHA_KEY);
+  // cópias locais das leituras (base/v1/cliente.js e assets/memoria.js)
+  try { Object.keys(localStorage).filter((k) => k.startsWith('universo:copia:')).forEach((k) => localStorage.removeItem(k)); } catch (_) { /* sem armazenamento */ }
 }
 
 // A API recusou a senha (trocada no servidor, por exemplo): sai e volta ao login.

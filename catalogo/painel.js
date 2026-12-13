@@ -15,6 +15,7 @@
 // campos simples. O desenho é sempre o da biblioteca; mudou a biblioteca, mudaram todas as páginas.
 // Abre com a última cópia guardada neste navegador e confere a nuvem por baixo.
 
+import { esc } from '/base/v2/componentes.js';
 import {
   TIPOS, GRUPOS, tipoDe, CAMPOS_PAGINA, novoBloco, limparPagina, desenharBloco, desenharPagina, urlImagem, SLUG, RESERVADOS,
 } from 'https://servicos.odisse.com.br/assets/lp/blocos.js';
@@ -62,7 +63,6 @@ const IC = {
 const alca = (nome) => `<button type="button" class="caixa alca" data-alca aria-label="Arrastar ${esc(nome)} (setas para mudar a ordem)" title="Arraste para mudar a ordem">${IC.alca}</button>`;
 
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch { return padrao; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };

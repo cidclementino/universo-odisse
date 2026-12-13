@@ -6,7 +6,7 @@
 //   document.head.appendChild(s);
 // Aqui: carrega o CSS da v2 (e a ponte v1 → v2), põe o conteúdo da página num contêiner (que fica no documento,
 // porque as páginas procuram os elementos por id) e monta a casca em volta dele (base/v2/componentes.js).
-// O "Sair" da base do menu apaga a senha do Universo e volta à entrada. A casca montada fica em window.universoCasca
+// O "Sair" da base do menu apaga a senha do Universo e as cópias locais e volta à entrada. A casca montada fica em window.universoCasca
 // (marcar, contar, arvore), avisada pelo evento 'universo:casca'.
 (() => {
   const eu = document.currentScript;
@@ -27,7 +27,11 @@
     const casca = await montarCasca({
       conteudo,
       atual: item,
-      aoSair: () => { try { localStorage.removeItem('universo:senha'); } catch (_) { /* segue */ } location.href = '/#/'; },
+      aoSair: () => {
+        // a senha e as cópias locais das leituras (assets/memoria.js, base/v1/cliente.js)
+        try { Object.keys(localStorage).filter((k) => k === 'universo:senha' || k.startsWith('universo:copia:')).forEach((k) => localStorage.removeItem(k)); } catch (_) { /* segue */ }
+        location.href = '/#/';
+      },
     });
     // para a ferramenta que troca de item do menu conforme a rota (ex.: Marketing: Publicações, Calendário, Estratégia)
     window.universoCasca = casca;

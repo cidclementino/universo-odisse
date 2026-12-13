@@ -2,9 +2,10 @@
 // Regras: um eixo só; uma cor por série; texto sempre em tinta, nunca na cor da série;
 // toda marca tem dica ao passar o mouse.
 
+import { esc } from '/base/v2/componentes.js';
 export const NF = new Intl.NumberFormat('pt-BR');
 const NFc = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
-export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export { esc };
 export const n = (v) => (v == null || !Number.isFinite(v) ? '—' : NF.format(Math.round(v)));
 export const nc = (v) => (v == null || !Number.isFinite(v) ? '—' : Math.abs(v) < 10000 ? NF.format(Math.round(v)) : NFc.format(v));
 export const pct = (v, casas = 1) => (v == null || !Number.isFinite(v) ? '—' : (v * 100).toFixed(casas).replace('.', ',') + '%');

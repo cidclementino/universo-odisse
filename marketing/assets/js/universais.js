@@ -8,6 +8,7 @@
 // Combinações e estilos de texto têm valores de fábrica aqui; os editados na página Padrões (padroes.js) entram por
 // cima com aplicarPadroes(), que também gera o CSS de cores e textos (<style id="padroes-cards">).
 
+import { esc } from '/base/v2/componentes.js';
 import { mao } from './marks.js';
 import { NUCLEOS } from './nucleos.js';
 
@@ -237,7 +238,6 @@ export const temDiagrama = (card) => varianteDe(card).pecas.some((p) => p.diagra
 // ---------------------------------------------------------------------------
 // Desenho
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const pos = (p) => `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;`;
 const pad3 = (n) => String(n).padStart(3, '0');
 const SETA = '<svg class="c2-seta" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><path d="M0 5h14.5M10.5 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';

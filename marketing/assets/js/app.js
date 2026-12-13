@@ -21,12 +21,11 @@ import {
   ehV2, SISTEMA, FORMATOS, COMBINACOES, TEXTOS, universaisDo, SEQUENCIA, CARD_NOVO, cardV2, universalDe, varianteDe, codigoV2,
   corDe, slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2, esquemaV2,
 } from './universais.js';
-import { abas, cabecalho, segmentado, secao, bandeja, lista, etiqueta, quando, acao, link, icone, medidor, gaveta } from '/base/v2/componentes.js';
+import { abas, cabecalho, segmentado, secao, bandeja, lista, etiqueta, quando, acao, link, icone, medidor, gaveta, esc } from '/base/v2/componentes.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VERSAO = 5; // 5: só o sistema v2 (universais); as publicações anteriores ficam arquivadas, como registro
 const LARG = 1080;
 /** 7.5 → "7,5 s" */

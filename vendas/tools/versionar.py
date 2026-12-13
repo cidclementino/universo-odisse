@@ -19,13 +19,24 @@ def hash_de(nome):
     return hashlib.sha1((RAIZ / nome).read_bytes()).hexdigest()[:10]
 
 
+# Peças comuns do Universo (/base/v1/telas.css, /base/v1/cliente.js…): o hash vem do arquivo na raiz do repositório.
+BASE = re.compile(r'''(?P<a>(?:src|href)=["'])(?P<arq>/base/[\w\-/]+\.(?:js|css))(?:\?v=[0-9a-f]+)?(?P<b>["'])''')
+REPO = RAIZ.parent
+
+
 def trocar(texto):
     def sub(m):
         arq = m.group('arq')
         if arq in NUNCA or not (RAIZ / arq).is_file():
             return m.group(0)
         return f"{m.group('a')}{arq}?v={hash_de(arq)}{m.group('b')}"
-    return REF.sub(sub, texto)
+
+    def sub_base(m):
+        p = REPO / m.group('arq').lstrip('/')
+        if not p.is_file():
+            return m.group(0)
+        return f"{m.group('a')}{m.group('arq')}?v={hashlib.sha1(p.read_bytes()).hexdigest()[:10]}{m.group('b')}"
+    return BASE.sub(sub_base, REF.sub(sub, texto))
 
 
 def main():

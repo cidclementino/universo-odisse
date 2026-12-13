@@ -20,7 +20,7 @@ const MP = (() => {
   const EXEMPLO = { projeto: 'OA-AAAA-000 · Nome do projeto', cliente: 'Nome do cliente', endereco: 'Endereço do imóvel', etapa: 'Etapa',
     cartao: 'Entrega ou evento', data: 'dd/mm/aaaa', responsavel: 'Responsável' };
   const nome = (lista, id) => (lista.find((x) => x[0] === id) || [id, id])[1];
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const esc = escHtml; // base/v1/cliente.js
   const colunasDe = (c) => (c.tipo === 'pessoas' ? ['Nome', 'Papel', 'Contato'] : (c.colunas && c.colunas.length ? c.colunas : ['Coluna 1', 'Coluna 2']));
   const fmtData = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').reverse().join('/') : v);
 

@@ -1,8 +1,12 @@
 // ==========================================================================
-// Universo — banco de dados comum (contatos, oportunidades, propostas, PDFs).
-// O navegador fala só com o Worker do vendas (/u/v1/…, com a senha do vendas),
-// que repassa à API de dados do Universo. Erros vêm como { erro, ... } e viram
-// UniversoErro com .status e .dados (ex.: 409 possivel_duplicado traz .dados.candidatos).
+// Universo › base/v1/cliente.js — o que o vendas e o projetos têm em comum nas telas antigas (v1):
+// cliente da API de dados, cópias locais e formatos. Script comum (não módulo), carregado depois de
+// config.js (CONFIG.workerUrl, o Worker de cada ferramenta) e de auth.js (cabecalhosAuth, senhaRecusada).
+//
+// Universo — banco de dados comum (contatos, oportunidades, propostas, projetos, PDFs).
+// O navegador fala só com o Worker da ferramenta (/u/v1/…, com a senha da equipe), que repassa à
+// API de dados do Universo. Erros vêm como { erro, ... } e viram UniversoErro com .status e .dados
+// (ex.: 409 possivel_duplicado traz .dados.candidatos).
 // ==========================================================================
 
 class UniversoErro extends Error {
@@ -57,6 +61,21 @@ const Universo = (() => {
     propostas: (params) => chamar('GET', `comercial/propostas?${qs(params)}`),
     // resposta crua (imagens: foto e rubrica da Equipe)
     bruto: (caminho) => chamar('GET', caminho, null, { bruto: true }),
+    // Leitura com cópia local: chama aoChegar já com a cópia (se houver) e de novo quando a resposta do
+    // Universo chega, se ela mudou. soNovo: ignora a cópia (depois de gravar algo).
+    async lerComCache(caminho, aoChegar, { soNovo = false } = {}) {
+      const guardado = soNovo ? null : lerCopia(caminho);
+      if (guardado) aoChegar(guardado);
+      try {
+        const novo = await chamar('GET', caminho);
+        gravarCopia(caminho, novo);
+        if (!guardado || !igualJson(guardado, novo)) aoChegar(novo);
+        return novo;
+      } catch (e) {
+        if (guardado) return guardado;   // sem rede: fica a cópia
+        throw e;
+      }
+    },
 
     // Sobe um arquivo (PDF da proposta, contrato…) e devolve o registro já com o conteúdo enviado.
     async enviarArquivo(blob, campos) {
@@ -78,13 +97,18 @@ const Universo = (() => {
 //   const r = await comCopia('painel', () => Universo.painel(), (novo) => { …redesenha… });
 //   comCopia(chave, buscar, aoMudar, { fresco: true })  → depois de gravar algo: espera o servidor
 // ==========================================================================
-const COPIA_P = 'vendas:copia:';
+// Mesmo lugar e formato das cópias do hub (assets/memoria.js): 'universo:copia:' + { v, em, d }.
+const COPIA_P = 'universo:copia:';
+const COPIA_V = 1;
 function lerCopia(chave) {
-  try { const x = JSON.parse(localStorage.getItem(COPIA_P + chave) || 'null'); return x ? x.d : null; } catch (_) { return null; }
+  try { const x = JSON.parse(localStorage.getItem(COPIA_P + chave) || 'null'); return x && x.v === COPIA_V ? x.d : null; } catch (_) { return null; }
 }
 function gravarCopia(chave, d) {
-  try { localStorage.setItem(COPIA_P + chave, JSON.stringify({ em: Date.now(), d })); } catch (_) { /* cheio: segue sem cópia */ }
+  try { localStorage.setItem(COPIA_P + chave, JSON.stringify({ v: COPIA_V, em: Date.now(), d })); } catch (_) { /* cheio: segue sem cópia */ }
 }
+function apagarCopia(chave) { try { localStorage.removeItem(COPIA_P + chave); } catch (_) { /* segue */ } }
+// Cópias do jeito antigo (antes de dez/2026: 'vendas:copia:' e 'cache:'): saem na primeira abertura.
+try { Object.keys(localStorage).filter((k) => k.startsWith('vendas:copia:') || k.startsWith('cache:')).forEach((k) => localStorage.removeItem(k)); } catch (_) { /* segue */ }
 const igualJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 async function comCopia(chave, buscar, aoMudar, { fresco = false } = {}) {
   const c = fresco ? null : lerCopia(chave);

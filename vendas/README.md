@@ -5,6 +5,7 @@ Funil, Contatos, Propostas, Contratos e Referências de preço. Desde 24/11/2026
 continua no repositório `odisse-orcamentos`, que também mantém vendas.odisse.com.br redirecionando para cá.
 
 - `topo.js` põe a página dentro da casca do Universo e acende o item do menu.
+- O cliente da API (`Universo`), as cópias locais e `escHtml`/`centavos` vêm de `/base/v1/cliente.js`, comum com o projetos.
 - `auth.js` usa a senha do Universo (`universo:senha`); sem ela, leva à entrada do Universo e volta para a página.
 - Antes de cada commit que mude JS/CSS: `python3 vendas/tools/versionar.py` (o workflow *Conferir páginas* cobra).
 - CUB mensal: workflow *Vendas — atualizar CUB* (dias 8 e 15), grava `vendas/data/cub.json`.

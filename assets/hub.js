@@ -9,13 +9,12 @@
 import { criarFerramentas, aplicarTextos, textosGuardados, configCanais } from './ferramentas.js';
 import { criarInicio, contagensDe, arvoreDe } from './inicio.js';
 import { lerCopia, gravarCopia } from './memoria.js';
-import { montarCasca, abas } from '../base/v2/componentes.js';
+import { montarCasca, abas, esc } from '../base/v2/componentes.js';
 
 const MARCA = 'https://marca.odisse.com.br/';
 const API = 'https://universo-hub.reservaprojectbasework.workers.dev';
 const vista = document.getElementById('vista');
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let MAPA = null;   // ferramentas.json
 let ODISSE = null; // odisse.json da marca
@@ -303,6 +302,7 @@ async function abrirHub() {
 
 function sair() {
   senha.gravar('');
+  try { Object.keys(localStorage).filter((k) => k.startsWith('universo:copia:')).forEach((k) => localStorage.removeItem(k)); } catch {} // cópias locais das leituras
   history.replaceState(null, '', location.pathname + location.search + '#/');
   location.reload(); // volta à tela de entrada, sem o menu
 }
