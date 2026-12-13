@@ -139,7 +139,7 @@ function filtros(sub) {
 // ---------------------------------------------------------------------------
 // Conexão
 
-const RETORNO = 'https://universo-odisse.reservaprojectbasework.workers.dev/api/instagram/retorno';
+const RETORNO = 'https://marketing-odisse.reservaprojectbasework.workers.dev/api/instagram/retorno';
 
 function telaConexao(est) {
   const app = est.app || {};

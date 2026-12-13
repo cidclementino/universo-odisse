@@ -9,7 +9,7 @@
 // wrangler.toml), sem as senhas delas. Cada parte vem ou falha sozinha: { erro } no lugar dos dados.
 //   radar       (RADAR → radar-odisse)        novidades(hoje): concursos, terrenos, licitações e contratos
 //                                              que entraram hoje (primeira coleta, Brasília)
-//   marketing   (MARKETING → universo-odisse)  resumo(hoje): publicações de hoje e atrasadas
+//   marketing   (MARKETING → marketing-odisse)  resumo(hoje): publicações de hoje e atrasadas
 //   balanco     (R2, kpis/ultimo.json)         último balanço mensal, nos 10 dias seguintes ao fechamento
 //   credenciais (D1)                           documentos vencidos e não substituídos: o aviso
 //                                              fica até a substituição

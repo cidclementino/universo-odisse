@@ -43,5 +43,5 @@ entrypoint = "Universo"
 
 [[services]]
 binding = "MARKETING"
-service = "universo-odisse" # Worker do marketing.odisse (nome antigo; renomear para marketing-odisse)
+service = "marketing-odisse" # Worker do marketing (repo marketing-odisse; até dez/2026 se chamava universo-odisse)
 entrypoint = "Universo"

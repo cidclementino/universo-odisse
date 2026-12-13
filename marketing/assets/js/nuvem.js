@@ -3,7 +3,7 @@
 
 const CHAVE = 'universo-nuvem';
 export const URL_PADRAO = (() => {
-  try { return localStorage.getItem('universo-api') || 'https://universo-odisse.reservaprojectbasework.workers.dev'; } catch { return 'https://universo-odisse.reservaprojectbasework.workers.dev'; }
+  try { return localStorage.getItem('universo-api') || 'https://marketing-odisse.reservaprojectbasework.workers.dev'; } catch { return 'https://marketing-odisse.reservaprojectbasework.workers.dev'; }
 })();
 
 // O Marketing mora no Universo (universo.odisse.com.br/marketing/) e a senha é a do Universo

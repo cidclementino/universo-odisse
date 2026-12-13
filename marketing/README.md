@@ -9,7 +9,7 @@ aquele repo guarda a **API** (Worker + KV), descrita no README dele.
   menu lateral recolhe sozinho e volta ao sair, sem gravar a escolha.
 - **Entrada:** a senha do Universo (`localStorage 'universo:senha'`, a mesma `UNIVERSO_SENHA` do Worker). Sem
   senha, guarda o endereço em `sessionStorage 'universo:volta'` e vai ao Início para entrar.
-- **API:** `universo-odisse.…workers.dev` (repo marketing-odisse). O Worker importa `assets/js/grade.js`
+- **API:** `marketing-odisse.…workers.dev` (repo marketing-odisse). O Worker importa `assets/js/grade.js`
   daquele repo: mudou a grade aqui, mude lá também.
 - **Versões:** `python3 marketing/tools/versionar.py` antes de cada commit que mude JS ou CSS (import map e `?v=`
   no index.html). O service worker (`sw.js`, cache `marketing-estatico`) só vale para esta pasta.
