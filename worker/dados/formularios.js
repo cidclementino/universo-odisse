@@ -348,7 +348,7 @@ async function publicar(env, ferramenta, f, aux) {
 // cria ou atualiza a casca ao publicar. Sem ele, o formulário abre em f.odisse.com.br/?f=<slug>.
 
 const REPO_PAGINAS = 'cidclementino/formularios-odisse';
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function htmlCasca(slug, retrato) {
   const titulo = retrato.titulo || 'Formulário';
@@ -1098,7 +1098,7 @@ export async function rotina(env, agora = new Date()) {
     if (!porForm.has(r.formulario_id)) porForm.set(r.formulario_id, []);
     porForm.get(r.formulario_id).push(r);
   }
-  for (const [fid, rs] of porForm) {
+  for (const [, rs] of porForm) {
     const para = emailsDe(rs[0].avisar_emails);
     const marcar = () => env.DB.prepare(`UPDATE respostas SET avisado_em = ? WHERE id IN (${rs.map(() => '?').join(',')})`)
       .bind(iso, ...rs.map((r) => r.id)).run();

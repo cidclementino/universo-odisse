@@ -80,9 +80,6 @@ export class SemVideo extends Error {
   }
 }
 
-/** Este navegador gera o MP4? (para avisar antes) */
-export const suportado = async (w = 1080, h = 1440) => !!(await configuracao(w, h));
-
 /**
  * Um quadro por canvas, cada um parado `segundos`, em corte seco. Cada troca de imagem é quadro-chave.
  * Devolve um Blob video/mp4.

@@ -43,10 +43,6 @@ export async function atualizarDaNuvem() {
   } catch { return false; }
 }
 
-/** Mostra uma edição sem gravar (a página Padrões chama a cada mudança). */
-export function previsualizar(p) { aplicarPadroes(p); }
-/** O estado em edição, a partir do que está aplicado. */
-export const emUso = () => diferenca();
 /** Há diferença entre o aplicado e o gravado? */
 export const pendente = () => JSON.stringify(diferenca()) !== JSON.stringify(gravado);
 

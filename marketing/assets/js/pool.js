@@ -12,8 +12,6 @@ import * as nuvem from './nuvem.js';
 export const STATUS = [['pronto', 'No pool'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
 export const ORIGENS = [['acervo', 'Acervo'], ['fluxo', 'Fluxo contínuo'], ['imprensa', 'Imprensa']];
 export const REDES = [['pinterest', 'Pinterest'], ['instagram', 'Instagram']];
-/** Ritmo do Pinterest (estratégia, seção 06): de 1 a 3 pins por dia. */
-export const RITMO_MAX = 3;
 
 const CHAVE = 'pool';
 const INTERVALO = 60 * 1000;
