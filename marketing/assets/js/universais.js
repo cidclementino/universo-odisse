@@ -243,14 +243,14 @@ const pad3 = (n) => String(n).padStart(3, '0');
 const SETA = '<svg class="c2-seta" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><path d="M0 5h14.5M10.5 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 
 /** Cabeçalho: mão (Estúdio 02) + ODISSE / NÚCLEO / ARTEFATO / TÍTULO / CÓDIGO / P001 — 008 →
- *  No último card a seta gira 180°. Nos pins não há contagem. */
+ *  No último card a seta gira 180°; com um card só, não há seta. Nos pins não há contagem. */
 function cabecalho(pub, indice, total) {
   const g = pub?.globais || {};
   const nuc = NUCLEOS[pub?.nucleo]?.nome || '';
   const partes = ['Odisse', nuc, g.artefato, pub?.titulo, g.codigo].map((x) => String(x ?? '').trim()).filter(Boolean).map(esc);
   let txt = partes.join(' / ');
   if (!ehPin(pub)) {
-    const seta = SETA.replace('c2-seta', indice === total - 1 ? 'c2-seta volta' : 'c2-seta');
+    const seta = total <= 1 ? '' : SETA.replace('c2-seta', indice === total - 1 ? 'c2-seta volta' : 'c2-seta');
     txt += ` / <b>P${pad3(indice + 1)} — ${pad3(total)}${seta}</b>`;
   }
   return `<div class="c2-cab">${mao(30)}<div class="c2-ident">${txt}</div></div>`;
