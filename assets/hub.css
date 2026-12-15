@@ -1098,7 +1098,7 @@ span.bol-fonte + .bol-caixa, .bol-titulo + .bol-caixa { margin-left: auto; }
 .mc-esq-amostra p { margin: 0; }
 .mc-esq-amostra .sec { color: var(--ts); font-size: 14px; margin-top: -8px; }
 .mc-esq-tit { font: 800 30px/1.15 var(--odisse-fonte-titulo, var(--ui-fonte)); text-transform: uppercase; }
-.mc-esq-acento { align-self: flex-start; padding: 10px 20px; border-radius: 6px; background: var(--ac); color: var(--sa); font-weight: 700; }
+.mc-esq-acento { align-self: flex-start; padding: 10px 20px; border-radius: var(--odisse-raio-botao); background: var(--ac); color: var(--sa); font-weight: 700; }
 .mc-esq-contorno { border-top: 1px solid var(--ct); margin-top: auto; }
 .mc-esq-pares { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 14px; }
 .mc-esq-pares > div { height: 96px; border-radius: 8px; padding: 12px 14px; box-sizing: border-box; display: flex; align-items: flex-end; }
@@ -1120,6 +1120,7 @@ span.bol-fonte + .bol-caixa, .bol-titulo + .bol-caixa { margin-left: auto; }
 .mc-estilos b { display: block; font-size: 13px; font-weight: 600; }
 .mc-estilos small, .mc-estilos li > span { font-size: 12px; line-height: 1.45; color: var(--ui-texto-3); }
 .mc-estilos p { margin: 0; overflow-wrap: anywhere; }
+.mc-estilos .mc-bt { display: inline-block; padding: 12px 24px; border-radius: var(--odisse-raio-botao); background: var(--ui-acao); color: var(--ui-papel); }
 
 @media (max-width: 1240px) {
   .pf-sede { grid-template-columns: 2fr 1fr 1fr; }

@@ -246,8 +246,8 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       <ul class="mc-estilos">${(t.estilos || []).map((e) => {
         const [menor, maior] = e.corpo || [16, 16];
         return `<li><div><b>${esc(e.nome)}</b><small>${esc(e.uso)}</small></div>
-          <p style="font:${Number(e.peso)} clamp(${Number(menor)}px, 3vw, ${Number(maior)}px)/${Number(e.entrelinha)}% '${esc(e.fonte)}', var(--ui-fonte);letter-spacing:${Number(e.espacamento || 0) / 100}em;${e.caixa_alta ? 'text-transform:uppercase' : ''}">${esc(e.amostra)}</p>
-          <span>${esc(e.fonte)} ${Number(e.peso)}<br>${menor === maior ? menor : `${menor} a ${maior}`} px</span></li>`;
+          <p style="font:${Number(e.peso)} clamp(${Number(menor)}px, 3vw, ${Number(maior)}px)/${Number(e.entrelinha)}% '${esc(e.fonte)}', var(--ui-fonte);letter-spacing:${Number(e.espacamento || 0) / 100}em;${e.caixa_alta ? 'text-transform:uppercase' : ''}">${e.id === 'botao' ? `<span class="mc-bt">${esc(e.amostra)}</span>` : esc(e.amostra)}</p>
+          <span>${esc(e.fonte)} ${Number(e.peso)}<br>${menor === maior ? menor : `${menor} a ${maior}`} px${e.id === 'botao' ? `<br>Cantos boleados, ${esc(getComputedStyle(document.documentElement).getPropertyValue('--odisse-raio-botao').trim().replace('px', ' px'))}` : ''}</span></li>`;
       }).join('')}</ul>`).join('')) });
   }
 
