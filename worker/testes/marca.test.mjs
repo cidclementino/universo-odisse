@@ -31,7 +31,7 @@ const svgs = {};
 // slots: o arquivo segue o id (logos) ou o núcleo (selo); é o que os sites usam e nunca muda
 for (const n of dados.nucleos) {
   for (const l of n.logos) ok(l.id && l.id.startsWith(n.id + '-') && l.arquivo === `logos/odisse-${l.id}.svg`, `slot ${l.id} → ${l.arquivo}`);
-  ok(n.selo.arquivo === `selos/odisse-${n.id}.svg`, `selo de ${n.id} no slot`);
+  if (n.selo) ok(n.selo.arquivo === `selos/odisse-${n.id}.svg`, `selo de ${n.id} no slot`); // núcleo novo pode ainda não ter selo
 }
 for (const n of dados.nucleos) for (const l of [...n.logos, n.selo].filter(Boolean)) { svgs[l.arquivo] = await ler(l.arquivo); ok(svgs[l.arquivo].includes('<svg'), `existe ${l.arquivo}`); }
 ok(dados.paleta.length === 10 && dados.paleta.find((p) => p.principal).id === 'azul', 'dez cores, com o Azul como principal');
