@@ -36,12 +36,12 @@
 //   POST /api/marca/logo <- { sha, nucleo, atribuicao, nome?, svg }
 //                       -> { dados, sha, commit, caminho }. O SVG é conferido (só desenho) e entra no
 //                       mesmo commit que atualiza a lista de logos do núcleo no odisse.json.
-// Depois de cada gravação da Marca, o hub pede a publicação do odisse.com.br (pedirSite). Trocar o selo do
-// Estúdio ou a paleta refaz também o favicon.svg.
+// Depois de cada gravação da Marca, o hub pede a publicação do odisse.com.br (pedirSite). Trocar o avatar
+// do Estúdio ou a paleta refaz também o favicon.svg.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { api } from './dados/api.js';
-import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, gerarFavicon, seloMae, FAVICON } from './marca.js';
+import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, gerarFavicon, avatarMae, FAVICON } from './marca.js';
 import { inicio, publicar } from './inicio.js';
 import { lerPastas, gravarPastas } from './pastas.js';
 import { lerKpis, lerBalanco, gravarMetas, fecharMes, rotina } from './kpis.js';
@@ -230,7 +230,7 @@ export default {
             const novoCss = gerarCss(css, novo);
             if (novoCss !== css) arquivos.push({ caminho: CSS, texto: novoCss });
           }
-          if (lista.includes('paleta')) arquivos.push({ caminho: FAVICON, texto: gerarFavicon(await lerTexto(env, seloMae(novo)), novo) });
+          if (lista.includes('paleta') && avatarMae(novo)) arquivos.push({ caminho: FAVICON, texto: gerarFavicon(await lerTexto(env, avatarMae(novo)), novo) });
           const g = await gravarVarios(env, `Dados: ${lista.join(', ')} (pelo Universo)`, arquivos);
           if (g.conflito) return json({ error: 'conflito', ...(await lerMarca(env)) }, 409);
           pedirSite(env, ctx, 'universo:marca');
@@ -251,7 +251,7 @@ export default {
         try {
           svg = validarSvg(corpo.svg);
           r = incluirLogo(atual.dados, corpo, svg);
-          if (r.caminho === seloMae(r.dados)) favicon = gerarFavicon(svg, r.dados);
+          if (r.caminho === avatarMae(r.dados)) favicon = gerarFavicon(svg, r.dados);
         } catch (e) { return erro(e.message, 422); }
         const g = await gravarVarios(env, `Logo: ${r.nome} (${r.caminho}) (pelo Universo)`, [
           { caminho: r.caminho, texto: svg },

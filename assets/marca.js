@@ -25,11 +25,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   // salvos: os esquemas como estão na marca, para marcar o que mudou e poder voltar
   const abrir = (dados, sha) => ({ dados: structuredClone(dados), sha, salvos: structuredClone(dados.esquemas || []) });
   const paleta = (d) => Object.fromEntries((d.paleta || []).map((p) => [p.id, p]));
-  const escura = (hex) => {
-    const n = parseInt(String(hex || '#FFFFFF').slice(1), 16);
-    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 0.3;
-  };
   const contraste = (a, b) => {
     const L = (hex) => {
       const n = parseInt(hex.slice(1), 16);
@@ -67,6 +62,11 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   // A atribuição (logo principal, assinatura horizontal, selo…) é fixa e vem de `atribuicoes` no odisse.json: dita quantos logos
   // cada núcleo precisa ter e o endereço que os sites usam. O nome é livre.
 
+  // Na tela da marca, fundo e forma vêm do esquema principal do núcleo; sem esquema escolhido, o primeiro da lista.
+  const esquemaDe = (d, n, qual = 'principal') => (d.esquemas || []).find((e) => e.id === n.esquemas?.[qual]);
+  const doisTons = (d, e) => (e ? `background:${hexDe(paleta(d), e.fundo)};color:${hexDe(paleta(d), e.texto)}` : '');
+  const tonsDe = (d, n) => doisTons(d, esquemaDe(d, n) || d.esquemas?.[0]);
+  const esquemasDe = (d, n) => [...new Set([esquemaDe(d, n) || d.esquemas?.[0], esquemaDe(d, n, 'secundario')])].filter(Boolean);
   const desenho = (p) => (p.mono ? `<span class="mascara" style="--m:url('${esc(src(p.arquivo))}')"></span>` : `<img src="${esc(src(p.arquivo))}" alt="">`);
   const pecasDe = (n) => (edicao.dados.atribuicoes || []).map((a) => {
     const p = a.id === 'selo' ? n.selo && { ...n.selo, mono: true, selo: true, k: `nucleos.${n.id}.selo.nome` }
@@ -78,15 +78,14 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     ? `<button type="button" class="mc-logo is-falta" data-acao="logo" data-nucleo="${esc(n.id)}" data-atribuicao="${esc(p.atr.id)}">
       <span class="mc-logo__quadro">+ Enviar</span><span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small>Falta</small></span></button>`
     : `<button type="button" class="mc-logo" data-peca="${esc(p.arquivo)}">
-      <span class="mc-logo__quadro${p.mono ? ' is-mono' : ''}${p.selo ? ' is-selo' : ''}">${desenho(p)}</span>
+      <span class="mc-logo__quadro${p.mono ? ' is-mono' : ''}${p.selo ? ' is-selo' : ''}" style="${tonsDe(edicao.dados, n)}">${desenho(p)}</span>
       <span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small data-nome>${esc(p.nome)}</small></span></button>`)).join('')}</div>`;
 
   function abrirPeca(arquivo) {
     const n = edicao.dados.nucleos.find((x) => pecasDe(x).some((p) => p.arquivo === arquivo));
-    const p = pecasDe(n).find((x) => x.arquivo === arquivo), P = paleta(edicao.dados);
-    const fundos = p.mono ? ['branco', 'bege', 'azul', 'azul-escuro'].filter((id) => P[id]) : [];
+    const p = pecasDe(n).find((x) => x.arquivo === arquivo), fundos = esquemasDe(edicao.dados, n);
     const g = gaveta.abrir({ etiqueta: `<span class="ui-etq">${esc(n.nome)}</span>`, titulo: p.atr.nome, texto: p.atr.uso,
-      corpo: `<div class="mc-pv${fundos.length ? '' : ' is-uma'}">${fundos.length ? fundos.map((id) => `<div style="background:${esc(P[id].valor)};color:${escura(P[id].valor) ? '#FBF8F1' : '#141414'}">${desenho(p)}</div>`).join('') : `<div>${desenho(p)}</div>`}</div>
+      corpo: `<div class="mc-pv${fundos.length > 1 ? '' : ' is-uma'}">${fundos.map((e) => `<div style="${doisTons(edicao.dados, e)}">${desenho(p)}</div>`).join('')}</div>
         <label class="u-campo mc-campo"><span>Nome</span><input type="text" data-k="${esc(p.k)}" value="${esc(p.nome)}" maxlength="${p.selo ? 40 : 60}"></label>
         <div class="u-campo mc-campo"><span>Endereço</span><div class="mc-copiar"><code>${esc(MARCA.replace('https://', '') + p.arquivo)}</code><button type="button" class="ui-acao" data-copiar="${esc(MARCA + p.arquivo)}">Copiar</button></div></div>`,
       acoes: `<a class="ui-botao-largo" href="${esc(src(p.arquivo))}" download="${esc(p.arquivo.split('/').pop())}" data-baixar>Baixar SVG</a>
@@ -229,6 +228,8 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const P = paleta(edicao.dados);
     cx.innerHTML = esquemasHtml(edicao.dados, P);
     raiz.querySelectorAll('[data-amostra]').forEach((i) => { const e = edicao.dados.esquemas.find((x) => x.id === i.dataset.amostra); if (e) i.style.cssText = varsEsquema(P, e); });
+    const n = nucleos().find((x) => x.id === nucleo) || nucleos()[0];
+    raiz.querySelectorAll('[data-nucleos] [data-peca] .mc-logo__quadro').forEach((q) => { q.style.cssText = tonsDe(edicao.dados, n); });
     if (foco) cx.querySelector(foco)?.focus({ preventScroll: true });
   }
 
@@ -322,6 +323,91 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   const coresDo = (svg) => [...new Set([...String(svg).matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b(?![\w-])/gi)]
     .map((m) => '#' + (m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1]).toUpperCase()))];
   const ehMono = (svg) => /currentColor/i.test(svg) && coresDo(svg).length === 0;
+
+  // Ajusta o SVG enviado para a forma seguir a cor do esquema: o fundo que cobre o quadro sai, a cor do desenho vira
+  // currentColor e o que estava na cor do fundo (o rosto dos selos) fica vazado, por uma máscara. Anota em data-caixa a
+  // caixa do desenho sem as margens, que o favicon usa. Sem fundo, uma segunda cor só é vazada quando está toda dentro da
+  // primeira. Com mais cores, ou com gradiente, estampa ou efeito, o arquivo fica como veio.
+  // Devolve { svg, ajuste: 'cor' | 'fundo' | 'vazado' | o motivo de não ter ajustado }.
+  function ajustarSvg(texto) {
+    const doc = new DOMParser().parseFromString(String(texto).replace(/<!DOCTYPE[^>]*>/i, ''), 'image/svg+xml'), svg = doc.documentElement;
+    const como = (ajuste) => ({ svg: texto, ajuste });
+    if (svg.localName !== 'svg' || doc.querySelector('parsererror')) return como('Não foi possível ler as cores');
+    if (svg.querySelector('mask')) return como(ehMono(texto) ? 'cor' : 'Tem máscara');
+    if (svg.querySelector('pattern,filter')) return como('Tem estampa ou efeito');
+    const num = (k) => parseFloat(svg.getAttribute(k)) || 0;
+    const vb = (svg.getAttribute('viewBox') || `0 0 ${num('width')} ${num('height')}`).trim().split(/[\s,]+/).map(Number);
+    const [X, Y, L, A] = vb;
+    if (!(L > 0 && A > 0)) return como('Sem viewBox');
+
+    // medir e ler as cores numa cópia fora da tela, com 1 unidade = 1 px e os estilos do arquivo isolados da página
+    const casa = document.createElement('div'); casa.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;color:rgb(1,2,3)';
+    const copia = document.importNode(svg, true); copia.removeAttribute('class');
+    copia.setAttribute('viewBox', vb.join(' ')); copia.setAttribute('style', `position:absolute;left:0;top:0;max-width:none;width:${L}px;height:${A}px;overflow:visible`);
+    casa.attachShadow({ mode: 'open' }).append(copia); document.body.append(casa);
+    const originais = [...svg.querySelectorAll('*')], formas = [], fixos = [];
+    const pinta = (c) => c !== 'none' && !/^rgba\(.*,\s*0\)$/.test(c);
+    try {
+      const r0 = copia.getBoundingClientRect();
+      [...copia.querySelectorAll('*')].forEach((el, i) => {
+        if (!(el instanceof SVGGraphicsElement)) return;
+        const c = getComputedStyle(el), o = originais[i];
+        // o que vinha das classes do arquivo passa para a própria forma, porque o <style> sai
+        const fixo = { 'fill-rule': ['nonzero', c.fillRule], 'clip-rule': ['nonzero', c.clipRule], 'clip-path': ['none', c.clipPath], opacity: ['1', c.opacity], display: ['inline', c.display === 'none' ? 'none' : 'inline'],
+          'stroke-width': ['1px', c.strokeWidth], 'stroke-linecap': ['butt', c.strokeLinecap], 'stroke-linejoin': ['miter', c.strokeLinejoin], 'stroke-miterlimit': ['4', c.strokeMiterlimit], 'stroke-dasharray': ['none', c.strokeDasharray],
+          'font-family': ['', el.matches('text,tspan') ? c.fontFamily : ''], 'font-size': ['', el.matches('text,tspan') ? c.fontSize : ''], 'font-weight': ['', el.matches('text,tspan') ? c.fontWeight : ''] };
+        fixos.push([o, Object.entries(fixo).filter(([k, [padrao, v]]) => v !== padrao && !(k.startsWith('stroke') && c.stroke === 'none')).map(([k, [, v]]) => [k, v.replace(/^url\("(#.*)"\)$/, 'url($1)')])]);
+        if (!el.matches('path,rect,circle,ellipse,polygon,polyline,line,text,use') || el.closest('defs,clipPath,symbol,marker')) return;
+        const r = el.getBoundingClientRect(), fill = pinta(c.fill) ? c.fill : null, stroke = pinta(c.stroke) && parseFloat(c.strokeWidth) > 0 ? c.stroke : null;
+        if (c.display === 'none' || !(fill || stroke) || !(r.width || r.height)) return;
+        const m = el.getScreenCTM()?.inverse(), canto = (x, y) => m && el.isPointInFill?.(new DOMPoint(r0.left + x, r0.top + y).matrixTransform(m));
+        formas.push({ o, fill, stroke, cores: [fill, stroke].filter(Boolean), x: r.left - r0.left, y: r.top - r0.top, x2: r.right - r0.left, y2: r.bottom - r0.top,
+          cobre: !!fill && !formas.length && [[.01, .01], [.99, .01], [.01, .99], [.99, .99]].every(([a, b]) => canto(a * L, b * A)) });
+      });
+    } finally { casa.remove(); }
+    if (!formas.length) return como('Sem formas com cor');
+
+    // tons quase iguais (#000 e #141414, #FFF e Branco) contam como a mesma cor
+    const vistas = [], rgb = (c) => c.match(/[\d.]+/g).map(Number);
+    const mesma = (c) => {
+      if (!c || c.startsWith('url')) return c;
+      const igual = vistas.find((v) => Math.hypot(...[0, 1, 2].map((k) => rgb(v)[k] - rgb(c)[k])) < 36);
+      if (!igual) vistas.push(c);
+      return igual || c;
+    };
+    for (const f of formas) { f.fill = mesma(f.fill); f.stroke = mesma(f.stroke); f.cores = [f.fill, f.stroke].filter(Boolean); }
+    const cores = [...new Set(formas.flatMap((f) => f.cores))];
+    if (cores.some((c) => c.startsWith('url'))) return como('Tem gradiente');
+    const fundo = cores.length > 1 && formas[0].cobre ? formas[0] : null, resto = fundo ? formas.slice(1) : formas;
+    const tintas = [...new Set(resto.flatMap((f) => f.cores))].filter((c) => c !== fundo?.fill);
+    const tinta = tintas[0], cheias = resto.filter((f) => f.cores.includes(tinta));
+    const dentro = (f) => cheias.some((g) => f.x >= g.x && f.y >= g.y && f.x2 <= g.x2 && f.y2 <= g.y2);
+    if (tintas.length > 2 || (tintas.length === 2 && (fundo || !resto.filter((f) => !f.cores.includes(tinta)).every(dentro)))) return como(`O desenho tem ${tintas.length} cores`);
+    const vazado = resto.some((f) => f.cores.some((c) => c !== tinta));
+
+    for (const [o, lista] of fixos) {
+      for (const k of ['class', 'style', 'fill', 'stroke']) o.removeAttribute(k);
+      for (const [k, v] of lista) o.setAttribute(k, v);
+    }
+    const cor = (c) => (!c ? 'none' : !vazado ? 'currentColor' : c === tinta ? 'white' : 'black');
+    for (const f of formas) { f.o.setAttribute('fill', cor(f.fill)); if (f.stroke) f.o.setAttribute('stroke', cor(f.stroke)); }
+    if (fundo) { const pai = fundo.o.parentNode; fundo.o.remove(); if (pai !== svg && !pai.children.length) pai.remove(); }
+    svg.querySelectorAll('style,metadata,title,desc').forEach((e) => e.remove());
+    svg.querySelectorAll('defs').forEach((e) => { if (!e.children.length) e.remove(); });
+    for (const k of ['class', 'style', 'fill', 'stroke']) svg.removeAttribute(k);
+    svg.setAttribute('fill', 'currentColor');
+    if (vazado) {
+      const ns = 'http://www.w3.org/2000/svg', quadro = { x: X, y: Y, width: L, height: A };
+      const id = 'vazado-' + [...String(texto)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36); // um por desenho: vários convivem na mesma página
+      const por = (nome, atrs) => { const e = doc.createElementNS(ns, nome); for (const [k, v] of Object.entries(atrs)) e.setAttribute(k, v); return e; };
+      const mascara = por('mask', { id, maskUnits: 'userSpaceOnUse', ...quadro }); mascara.append(...svg.childNodes);
+      svg.append(mascara, por('rect', { ...quadro, mask: `url(#${id})` }));
+    }
+    const n = (v) => +v.toFixed(2), x = Math.min(...cheias.map((f) => f.x)), y = Math.min(...cheias.map((f) => f.y));
+    svg.setAttribute('data-caixa', [x + X, y + Y, Math.max(...cheias.map((f) => f.x2)) - x, Math.max(...cheias.map((f) => f.y2)) - y].map(n).join(' '));
+    const saida = new XMLSerializer().serializeToString(svg).replace(/\n\s*\n/g, '\n');
+    return ehMono(saida) ? { svg: saida, ajuste: vazado ? 'vazado' : fundo ? 'fundo' : 'cor' } : como('Tem cores que não dá para ajustar');
+  }
   const proporcao = (svg) => {
     const vb = String(svg).match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
     return vb ? [+vb[1], +vb[2]] : null;
@@ -338,13 +424,11 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const url = temSvg ? URL.createObjectURL(new Blob([envio.svg], { type: 'image/svg+xml' })) : '';
     if (dialogoHtml.url) URL.revokeObjectURL(dialogoHtml.url);
     dialogoHtml.url = url;
-    const fundos = [...['branco', 'bege', 'azul'].map((id) => [P[id]?.nome, P[id]?.valor]).filter(([, v]) => v), ['Transparência', null]];
-    const previa = fundos.map(([rot, cor]) => {
-      const tinta = cor && escura(cor) ? '#FBF8F1' : '#141414';
+    const previa = [...esquemasDe(d, n), null].map((e) => {
       const desenho = !temSvg ? '' : mono
-        ? `<span class="mascara" style="--m:url('${url}');color:${tinta}"></span>`
+        ? `<span class="mascara" style="--m:url('${url}')"></span>`
         : `<img src="${url}" alt="">`;
-      return `<div class="pv"><div class="pv-q${cor ? '' : ' xadrez'}" style="${cor ? `background:${cor}` : ''}">${desenho}</div><span>${esc(rot)}</span></div>`;
+      return `<div class="pv"><div class="pv-q${e ? '' : ' xadrez'}" style="${doisTons(d, e)}">${desenho}</div><span>${esc(e ? e.nome : 'Transparência')}</span></div>`;
     }).join('');
 
     const conferencia = [];
@@ -354,7 +438,8 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       const pr = proporcao(envio.svg);
       if (pr) conferencia.push(Math.abs(pr[0] - pr[1]) < 0.5 ? ['ok', `Proporção quadrada (${pr[0]} × ${pr[1]})`] : ['info', `Proporção ${pr[0]} × ${pr[1]} (não quadrada)`]);
       else conferencia.push(['erro', 'Sem viewBox: exporte de novo com viewBox']);
-      if (mono) conferencia.push(['ok', 'Uma cor só (currentColor): assume a cor do fundo']);
+      if (mono) conferencia.push(['ok', envio.ajuste === 'cor' ? 'A forma segue a cor do esquema' : envio.ajuste === 'fundo' ? 'Fundo retirado; a forma segue a cor do esquema' : 'A forma segue a cor do esquema; a segunda cor ficou vazada']);
+      else if (!ruim) conferencia.push(['info', `${envio.ajuste}: mantém as cores do arquivo`]);
       const fora = coresDo(envio.svg).filter((h) => !Object.values(P).some((p) => p.valor.toUpperCase() === h));
       for (const h of fora) {
         const perto = Object.values(P).sort((a, b) => distancia(a.valor, h) - distancia(b.valor, h))[0];
@@ -365,7 +450,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       aviso: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5A2B" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>',
       info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6773" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
       erro: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A4473B" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
-    if (temSvg && !mono && envio.atribuicao === 'selo') conferencia.push(['erro', 'O selo precisa ser de uma cor só (currentColor)']);
+    if (temSvg && !mono && envio.atribuicao === 'selo') conferencia.push(['erro', 'O selo precisa ser de uma cor só']);
     const bloqueado = !temSvg || conferencia.some(([t]) => t === 'erro');
     const atr = d.atribuicoes.find((a) => a.id === envio.atribuicao), novo = envio.novo;
 
@@ -412,7 +497,8 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
 
   async function lerArquivo(f) {
     if (f.size > 512 * 1024) { toque('Arquivo grande demais (máximo 512 KB)'); return; }
-    envio.svg = await f.text(); envio.nomeArquivo = f.name;
+    const texto = await f.text(), r = svgSeguroLocal(texto) ? { svg: texto, ajuste: '' } : ajustarSvg(texto);
+    envio.svg = r.svg; envio.ajuste = r.ajuste; envio.nomeArquivo = f.name;
     redesenharDialogo();
   }
 
@@ -420,7 +506,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     let r;
     try { r = await api('/api/marca'); } catch { r = { status: 0 }; }
     if (r.status !== 200) { toque(r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : 'Não foi possível falar com o servidor do Universo.'); return; }
-    Object.assign(envio, { nucleo, svg: '', nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
+    Object.assign(envio, { nucleo, svg: '', ajuste: '', nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
     const n = r.dados.nucleos.find((x) => x.id === nucleo), a = r.dados.atribuicoes.find((x) => x.id === atribuicao);
     envio.novo = atribuicao === 'selo' ? !n.selo : !(n.logos || []).some((l) => l.atribuicao === atribuicao);
     if (envio.novo) envio.nome = `${n.nome.replace(/^Odisse /, '')} ${a.nome.toLowerCase()}`;

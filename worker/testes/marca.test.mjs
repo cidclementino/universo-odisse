@@ -4,7 +4,7 @@
 // lê os arquivos do repositório marca-odisse no GitHub.
 import fs from 'node:fs';
 import path from 'node:path';
-import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, ehMono, coresDoSvg, gerarFavicon, seloMae } from '../marca.js';
+import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, ehMono, coresDoSvg, gerarFavicon, avatarMae } from '../marca.js';
 
 const RAIZ = process.argv[2] || path.resolve(decodeURIComponent(new URL('../../../marca-odisse', import.meta.url).pathname));
 const LOCAL = fs.existsSync(path.join(RAIZ, 'odisse.json'));
@@ -44,18 +44,20 @@ for (const e of dados.esquemas) {
 for (const st of dados.tipografia[0].estilos) ok(css.includes(`[data-estilo="${st.id}"]`), `estilo ${st.id}`);
 ok(gerarCss(css, dados) === css, 'CSS já bate com o odisse.json (nada a reescrever)');
 ok(ehMono(svgs['logos/odisse-estudio-01.svg']), 'logotipo (Estúdio 01) é de uma cor');
-ok(!ehMono(svgs['logos/odisse-elaia-01.svg']), 'Elaia 01 tem cores próprias');
+ok(!ehMono('<svg viewBox="0 0 1 1"><path fill="#204263" d="M0 0"/></svg>'), 'SVG com cor escrita tem cores próprias');
 for (const t of Object.values(svgs)) validarSvg(t);
 ok(true, 'todos os SVGs da marca passam na conferência');
 
-// ---- favicon: o selo do Estúdio em Branco sobre a cor principal
-ok(seloMae(dados) === 'selos/odisse-estudio.svg', 'selo da marca-mãe');
+// ---- favicon: a forma do avatar do Estúdio em Branco sobre a cor principal
+ok(avatarMae(dados) === 'logos/odisse-estudio-02.svg', 'avatar da marca-mãe');
 {
-  const fav = gerarFavicon(svgs[seloMae(dados)], dados);
-  ok(fav.includes('fill="#204263"') && fav.includes('fill="#FBF8F1"') && fav.includes('scale(0.07639) translate(-540 -540)'), 'favicon com as cores da paleta e o selo centrado');
+  const azul = dados.paleta.find((p) => p.principal).valor, branco = dados.paleta.find((p) => p.id === 'branco').valor;
+  const fav = gerarFavicon('<svg viewBox="0 0 1080 1080" data-caixa="340 190 400 700" fill="currentColor"><path d="M340 190h400v700H340z"/></svg>', dados);
+  ok(fav.includes(`fill="${azul}"`) && fav.includes(`fill="${branco}"`) && fav.includes('scale(0.07857) translate(-540 -540)'), 'favicon com as cores da paleta e o desenho centrado pela caixa');
   validarSvg(fav);
-  const outro = gerarFavicon('<svg viewBox="0 0 100 50"><path fill="currentColor" d="M0 0h100v50H0z"/></svg>', dados);
-  ok(outro.includes('scale(0.55) translate(-50 -25)'), 'favicon acompanha um selo de outra proporção');
+  ok(gerarFavicon('<svg viewBox="0 0 100 50"><path fill="currentColor" d="M0 0h100v50H0z"/></svg>', dados).includes('scale(0.55) translate(-50 -25)'), 'sem a caixa, vale o viewBox');
+  ok(gerarFavicon('<svg viewBox="0 0 128 128"><path fill="#204263" d="M0 0h9"/><path fill="#EBCF9E" d="M0 0h9"/></svg>', dados).includes('scale(0.5) translate(-64 -64)'), 'avatar com cores próprias ocupa o favicon inteiro');
+  validarSvg(gerarFavicon(svgs[avatarMae(dados)], dados));
 }
 
 // ---- aplicar: o arquivo inteiro de volta não muda nada
