@@ -326,7 +326,7 @@ li.eq-item.alvo-depois { box-shadow: 0 3px 0 var(--odisse-ocre, #BB8248); }
 .modelo-txt b { font-size: 15px; font-weight: 650; }
 .modelo-txt .u-apoio { font-size: 12.5px; }
 .modelo-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
-.barra-salvar[hidden] { display: none; }
+.barra-salvar[hidden], .ui-painel form [hidden] { display: none; }
 
 /* ---- Marca: ficha no sistema de caixas da Empresa e da Equipe ---- */
 .edicao.eq-ficha .eq-col > .c { margin-bottom: 14px; }
