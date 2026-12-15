@@ -1,5 +1,5 @@
 // PDF da resposta do cliente (0038): montado no navegador com jsPDF + autotable (as mesmas bibliotecas das propostas,
-// em /vendas/pdf.js) e a Inter embutida. Carrega só quando um PDF vai ser feito. Desenho: Formulários › "O PDF (A4)".
+// em /vendas/pdf.js). A Public Sans, as cores (esquema principal do Estúdio) e o logo vêm da marca. Carrega só quando um PDF vai ser feito.
 // Devolve { blob, sha256 }: sha256 = assinatura do conteúdo da resposta (formulário, publicação e dados), impressa no
 // rodapé para conferência.
 import { exibir } from '../worker/dados/formatos.js';
@@ -7,7 +7,6 @@ import { exibir } from '../worker/dados/formatos.js';
 const LIBS = [
   ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf],
   ['https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', () => window.jspdf?.jsPDF?.API?.autoTable],
-  ['/vendas/fonts-inter.js?v=31c6429b0b', () => typeof INTER_REGULAR_B64 !== 'undefined'], // eslint-disable-line no-undef
 ];
 let preparando = null;
 const script = (src) => new Promise((ok, erro) => {
@@ -20,7 +19,36 @@ const preparar = () => (preparando ||= (async () => { for (const [src, pronto] o
 
 const SO_EXIBICAO = ['secao', 'paragrafo'];
 const W = 595.28, H = 841.89, ME = 48, MD = 48, LARG = W - ME - MD;
-const TINTA = [46, 48, 54], SUAVE = [91, 103, 115], LINHA = [231, 235, 239], ARDOSIA = [63, 75, 87], BANDEJA = [242, 244, 246];
+
+// ---- marca: fonte, cores e logo, lidos uma vez
+const MARCA = 'https://marca.odisse.com.br/';
+const pegar = async (caminho) => { const r = await fetch(MARCA + caminho); if (!r.ok) throw new Error(`não foi possível ler a marca (${caminho})`); return r; };
+const base64 = async (caminho) => {
+  const b = new Uint8Array(await (await pegar(caminho)).arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+};
+let daMarca = null;
+const lerMarca = () => (daMarca ||= (async () => {
+  const [d, normal, negrito] = await Promise.all([pegar('odisse.json').then((r) => r.json()), base64('v1/fontes/public-sans-400.ttf'), base64('v1/fontes/public-sans-700.ttf')]);
+  const mae = d.nucleos.find((n) => n.marca_mae), e = d.esquemas.find((x) => x.id === mae.esquemas.principal);
+  // a cor de um papel sobre o papel branco da folha: a opacidade do papel, vezes `forca`, já misturada
+  const cor = (papel, forca = 1) => {
+    const v = e[papel], o = (v.opacidade ?? 100) / 100 * forca, h = parseInt(d.paleta.find((p) => p.id === (v.cor || v)).valor.slice(1), 16);
+    return [h >> 16, (h >> 8) & 255, h & 255].map((c) => Math.round(c * o + 255 * (1 - o)));
+  };
+  const cores = { texto: cor('texto'), secundario: cor('texto_secundario'), contorno: cor('contorno', 0.6), superficie: cor('superficie', 0.3) };
+  // o logo principal, na cor do texto, em PNG de 4×
+  const svg = new DOMParser().parseFromString(await (await pegar(mae.logos.find((l) => l.atribuicao === 'principal').arquivo)).text(), 'image/svg+xml').documentElement;
+  const [, , vl, va] = svg.getAttribute('viewBox').trim().split(/[\s,]+/).map(Number), alt = 15, larg = alt * vl / va;
+  svg.setAttribute('width', larg * 4); svg.setAttribute('height', alt * 4); svg.setAttribute('color', `rgb(${cores.texto})`);
+  const img = new Image();
+  await new Promise((ok, erro) => { img.onload = ok; img.onerror = erro; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)); });
+  const tela = Object.assign(document.createElement('canvas'), { width: Math.round(larg * 4), height: alt * 4 });
+  tela.getContext('2d').drawImage(img, 0, 0, tela.width, tela.height);
+  return { normal, negrito, cores, estudio: [d.nome_completo, `${d.endereco.cidade}, ${d.endereco.uf}`], logo: { png: tela.toDataURL('image/png'), larg, alt } };
+})().catch((e) => { daMarca = null; throw e; }));
 
 async function sha256(texto) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
@@ -32,25 +60,22 @@ const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2
 // r: a resposta (com dados e arquivos); campos: do retrato que ela respondeu; ctx: GET respostas/:id/pdf;
 // lerArquivo(id) → Blob (para a assinatura); versao: o número deste PDF
 export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) {
-  await preparar();
+  const [marca] = await Promise.all([lerMarca(), preparar()]);
+  const { texto: TINTA, secundario: SUAVE, contorno: LINHA, superficie: BANDEJA } = marca.cores;
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  /* global INTER_REGULAR_B64, INTER_BOLD_B64 */
-  let fonte = 'helvetica';
-  if (typeof INTER_REGULAR_B64 !== 'undefined') {
-    doc.addFileToVFS('Inter-Regular.ttf', INTER_REGULAR_B64); doc.addFont('Inter-Regular.ttf', 'Inter', 'normal');
-    doc.addFileToVFS('Inter-Bold.ttf', INTER_BOLD_B64); doc.addFont('Inter-Bold.ttf', 'Inter', 'bold');
-    fonte = 'Inter';
-  }
+  const fonte = 'PublicSans';
+  doc.addFileToVFS('PublicSans-400.ttf', marca.normal); doc.addFont('PublicSans-400.ttf', fonte, 'normal');
+  doc.addFileToVFS('PublicSans-700.ttf', marca.negrito); doc.addFont('PublicSans-700.ttf', fonte, 'bold');
   const f = (peso = 'normal', tam = 9.5, cor = TINTA) => { doc.setFont(fonte, peso); doc.setFontSize(tam); doc.setTextColor(...cor); };
   const assinatura = await sha256(JSON.stringify({ resposta: r.id, formulario: ctx.formulario.id, publicacao: r.publicacao, dados: r.dados }));
   const BASE = H - 64; // onde o corpo para, acima do rodapé
   let y = 0;
 
   const desenharTopo = () => {
-    f('bold', 12, TINTA); doc.text('ODISSE', ME, 52, { charSpace: 2.2 });
-    f('normal', 7.5, SUAVE); doc.text(['Odisse, Estúdio de Arquitetura e Design', 'João Pessoa, PB'], W - MD, 46, { align: 'right' });
-    doc.setDrawColor(...ARDOSIA); doc.setLineWidth(1.1); doc.line(ME, 66, W - MD, 66);
+    doc.addImage(marca.logo.png, 'PNG', ME, 39, marca.logo.larg, marca.logo.alt, 'logo', 'FAST');
+    f('normal', 7.5, SUAVE); doc.text(marca.estudio, W - MD, 46, { align: 'right' });
+    doc.setDrawColor(...TINTA); doc.setLineWidth(0.8); doc.line(ME, 66, W - MD, 66);
   };
   const topo = () => { desenharTopo(); y = 90; };
   const cabe = (alt) => { if (y + alt > BASE) { doc.addPage(); topo(); } };
@@ -74,7 +99,7 @@ export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) 
       [r.enviada_em ? dataHora(r.enviada_em).slice(-5) : '', r.atualizado_em && r.estado === 'concluida' ? dataHora(r.atualizado_em).slice(-5) : ''].filter(Boolean).join(' · ')],
   ];
   const cw = LARG / 4;
-  doc.setFillColor(...BANDEJA); doc.roundedRect(ME, y, LARG, 50, 4, 4, 'F');
+  doc.setFillColor(...BANDEJA); doc.rect(ME, y, LARG, 50, 'F');
   cols.forEach(([rot, val, sub], i) => {
     const x = ME + 10 + i * cw;
     f('normal', 6.8, SUAVE); doc.text(rot, x, y + 14);
@@ -96,12 +121,12 @@ export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) 
       const linhas = Array.isArray(v) ? v : [];
       if (!linhas.length) continue;
       cabe(40);
-      f('bold', 8.5, TINTA); doc.text(c.rotulo || '', ME, y + 4); y += 10;
+      y += 10; f('bold', 8.5, TINTA); doc.text(c.rotulo || '', ME, y + 4); y += 10;
       doc.autoTable({
         startY: y, margin: { left: ME, right: MD, top: 90, bottom: H - BASE },
         head: [c.colunas.map((k) => k.rotulo)], body: linhas.map((l) => c.colunas.map((k) => exibir(k, l[k.id]) || '—')),
         styles: { font: fonte, fontSize: 8, textColor: TINTA, cellPadding: { top: 4, bottom: 4, left: 0, right: 8 }, lineColor: LINHA, lineWidth: { bottom: 0.6 } },
-        headStyles: { font: fonte, fontStyle: 'normal', fontSize: 7, textColor: SUAVE, fillColor: false, lineWidth: { bottom: 0.8 }, lineColor: [211, 217, 223] },
+        headStyles: { font: fonte, fontStyle: 'normal', fontSize: 7, textColor: SUAVE, fillColor: false, lineWidth: { bottom: 0.8 }, lineColor: LINHA },
         theme: 'plain', didDrawPage: (d) => { if (d.pageNumber > 1) desenharTopo(); },
       });
       y = doc.lastAutoTable.finalY + 12;

@@ -366,9 +366,10 @@ export function htmlCasca(slug, retrato) {
 <meta property="og:type" content="website">
 <meta property="og:url" content="${URL_PUBLICA}/${esc(slug)}/">
 <link rel="icon" href="https://marca.odisse.com.br/favicon/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css">
 <link rel="stylesheet" href="/assets/formulario.css">
 </head>
-<body data-slug="${esc(slug)}">
+<body data-slug="${esc(slug)}" data-esquema="${retrato.fundo === 'azul' ? 'azul' : 'branco'}" data-estilo="corpo">
 <main id="formulario" aria-live="polite"></main>
 <script type="module" src="/assets/formulario.js"></script>
 </body>

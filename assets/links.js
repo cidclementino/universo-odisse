@@ -1,6 +1,6 @@
 // Estúdio › Links (#/links): o editor da página de links do Odisse (links.odisse.com.br, no lugar do Linktree).
 //
-// Como nos formulários: a folha à esquerda é a página como ela sai (fundo Papel ou Azul, assinatura da Marca, o
+// Como nos formulários: a folha à esquerda é a página como ela sai (esquema Branco ou Azul, assinatura da Marca, o
 // destaque, seções e links, cartões com capa 16:9); clique num item para editá-lo no painel. O que se muda é o
 // rascunho, gravado sozinho; "Publicar alterações" põe no ar. Aba Cliques: visitas e cliques por link.
 // Servidor: worker/dados/links.js. Página pública: repositório links-odisse.
@@ -8,9 +8,12 @@
 import { cabecalho, segmentado, secao, lista, bandeja, quando, toque, icone } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://links.odisse.com.br';
-const ASSINATURA = 'https://marca.odisse.com.br/logos/odisse-estudio-04.svg';
+const MARCA = 'https://marca.odisse.com.br/';
 let assinatura = null;
-const lerAssinatura = () => (assinatura ||= fetch(ASSINATURA).then((r) => (r.ok ? r.text() : '')).then((t) => (/^\s*<svg[\s>]/.test(t) ? t.replace(/<script[\s\S]*?<\/script>/gi, '') : '')).catch(() => ''));
+// a assinatura horizontal do Estúdio, achada na marca pela atribuição
+const lerAssinatura = () => (assinatura ||= fetch(MARCA + 'odisse.json').then((r) => r.json())
+  .then((d) => fetch(MARCA + d.nucleos.find((n) => n.marca_mae).logos.find((l) => l.atribuicao === 'assinatura_horizontal').arquivo))
+  .then((r) => (r.ok ? r.text() : '')).then((t) => (/^\s*<svg[\s>]/.test(t) ? t.replace(/<script[\s\S]*?<\/script>/gi, '') : '')).catch(() => ''));
 
 export function criarLinks({ esc, api, apiBinario }) {
   let pagina = null;
@@ -107,15 +110,15 @@ export function criarLinks({ esc, api, apiBinario }) {
     const s = x.id === sel ? ' is-sel' : '';
     const fora = foraDoPrazo(x) ? ' is-fora' : '';
     const ferr = `<span class="lk-ferr"><button type="button" class="lk-ic" data-mover="-1" data-id="${esc(x.id)}" aria-label="Subir"${i === 0 ? ' disabled' : ''}>${icone('acima', 14)}</button><button type="button" class="lk-ic" data-mover="1" data-id="${esc(x.id)}" aria-label="Descer"${i === itens.length - 1 ? ' disabled' : ''}>${icone('baixo', 14)}</button></span>`;
-    if (x.tipo === 'secao') return `<div class="lk-it lk-sec${s}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-sec__t"><i></i>${esc(x.texto || 'Seção')}</span>${ferr}</div>`;
-    if (x.destaque) return `<div class="lk-it lk-dest${s}${fora}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-dest__b">${esc(x.texto || 'Destaque')} →</span>${ferr}</div>`;
-    const prazo = foraDoPrazo(x) ? `<small>${x.de && x.de > hojeBR() ? `entra em ${x.de.split('-').reverse().join('/')}` : 'fora do ar'}</small>` : '';
+    if (x.tipo === 'secao') return `<div class="lk-it lk-sec${s}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-sec__t" data-estilo="titulo-secao">${esc(x.texto || 'Seção')}</span>${ferr}</div>`;
+    if (x.destaque) return `<div class="lk-it lk-dest${s}${fora}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-dest__b" data-estilo="botao">${esc(x.texto || 'Destaque')} →</span>${ferr}</div>`;
+    const prazo = foraDoPrazo(x) ? `<small data-estilo="apoio">${x.de && x.de > hojeBR() ? `entra em ${x.de.split('-').reverse().join('/')}` : 'fora do ar'}</small>` : '';
     const capa = x.imagem ? `<span class="lk-capa"${urlImagem(x.imagem) ? ` style="background-image:url('${esc(urlImagem(x.imagem))}')"` : ''}></span>` : '';
-    return `<div class="lk-it lk-lnk${x.imagem ? ' is-cartao' : ''}${s}${fora}" data-it="${esc(x.id)}" tabindex="0">${capa}<span class="lk-lnk__l"><span>${esc(x.texto || 'Link sem texto')}${x.explicacao ? `<small>${esc(x.explicacao)}</small>` : ''}${prazo}</span><span aria-hidden="true">↗</span></span>${ferr}</div>`;
+    return `<div class="lk-it lk-lnk${x.imagem ? ' is-cartao' : ''}${s}${fora}" data-it="${esc(x.id)}" tabindex="0">${capa}<span class="lk-lnk__l"><span>${esc(x.texto || 'Link sem texto')}${x.explicacao ? `<small data-estilo="apoio">${esc(x.explicacao)}</small>` : ''}${prazo}</span><span aria-hidden="true">↗</span></span>${ferr}</div>`;
   }
 
   function folha() {
-    return `<div class="lk-folha" data-fundo="${textos.fundo === 'azul' ? 'azul' : 'claro'}">
+    return `<div class="lk-folha" data-estilo="corpo" data-esquema="${textos.fundo === 'azul' ? 'azul' : 'branco'}">
       <a class="lk-assin" data-assinatura href="https://www.odisse.com.br" target="_blank" rel="noopener" aria-label="Odisse">ODISSE</a>
       <p class="lk-apoio">${esc(textos.apoio) || '<span class="lk-vazio">Linha de apoio (opcional)</span>'}</p>
       <div class="lk-itens">${itens.length ? itens.map(itemFolha).join('') : '<p class="lk-vazio">Nenhum link ainda.</p>'}</div>
@@ -130,7 +133,7 @@ export function criarLinks({ esc, api, apiBinario }) {
     const x = itens.find((y) => y.id === sel);
     if (!x) {
       return `<div class="lk-p"><div class="lk-p__cab"><h3 class="lk-p__tit">Página</h3></div>
-        <div class="lk-p__linha"><span class="lk-p__rot">Fundo</span>${segmentado([{ id: 'claro', rotulo: 'Papel' }, { id: 'azul', rotulo: 'Azul' }], textos.fundo, 'lk-fundo', 'Fundo')}</div>
+        <div class="lk-p__linha"><span class="lk-p__rot">Fundo</span>${segmentado([{ id: 'claro', rotulo: 'Branco' }, { id: 'azul', rotulo: 'Azul' }], textos.fundo, 'lk-fundo', 'Fundo')}</div>
         ${linha('Linha de apoio', `<input data-pg="apoio" value="${esc(textos.apoio)}" maxlength="200" placeholder="Projetos, pesquisa e publicações.">`, 'Fica logo abaixo da assinatura da Marca.')}
         <p class="lk-p__apoio">Clique num link da folha para editá-lo. A base da página traz sozinha as redes do <code>odisse.json</code> da Marca.</p></div>`;
     }

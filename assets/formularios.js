@@ -317,31 +317,31 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const podeMais = !prontas.length || c.acrescentar;
       const vazias = (n) => Array.from({ length: n }, () => '<span></span>').join('');
       return `<div class="fx-tab${prontas.length ? ' fx-tab--prontas' : ''}" style="--colunas:${Math.max(cols.length, 1)}">
-        <div class="fx-tab__cab">${cols.map((k, j) => `<input data-col="${j}" value="${esc(k.rotulo || '')}" placeholder="Coluna ${j + 1}" aria-label="Nome da coluna ${j + 1}">`).join('')}${prontas.length ? '<span></span>' : ''}</div>
+        <div class="fx-tab__cab">${cols.map((k, j) => `<input data-estilo="apoio" data-col="${j}" value="${esc(k.rotulo || '')}" placeholder="Coluna ${j + 1}" aria-label="Nome da coluna ${j + 1}">`).join('')}${prontas.length ? '<span></span>' : ''}</div>
         ${prontas.length ? prontas.map((p, i) => `<div class="fx-tab__linha is-pronta"><input data-lin="${i}" value="${esc(p)}" placeholder="Linha ${i + 1}" aria-label="Nome da linha ${i + 1}">${vazias(Math.max(cols.length - 1, 0))}
           <button type="button" class="fx-op__tirar" data-q="lin-tirar" data-lin-i="${i}" aria-label="Tirar a linha ${i + 1}">${icone('fechar', 12, 2.2)}</button></div>`).join('')
           : `<div class="fx-tab__linha">${vazias(cols.length)}</div>`}
-        <div class="fx-tab__pe">${podeMais ? `<span class="fx-tab__nota">${t === 'pessoas' ? 'Adicionar pessoa' : 'Adicionar linha'}</span>` : '<span class="fx-tab__aviso">Só estas linhas</span>'}
-          <span class="fx-tab__acoes">${t === 'tabela' && prontas.length < 50 ? `<button type="button" data-q="lin-mais">${icone('mais', 12, 2.2)}Linha</button>` : ''}
-          ${cols.length < 8 ? `<button type="button" data-q="col-mais">${icone('mais', 12, 2.2)}Coluna</button>` : ''}</span></div></div>`;
+        <div class="fx-tab__pe">${podeMais ? `<span class="fx-bt" data-estilo="botao">${t === 'pessoas' ? 'Adicionar pessoa' : 'Adicionar linha'}</span>` : '<span class="fx-tab__aviso" data-estilo="apoio">Só estas linhas</span>'}
+          <span class="fx-tab__acoes">${t === 'tabela' && prontas.length < 50 ? `<button type="button" data-estilo="apoio" data-q="lin-mais">${icone('mais', 12, 2.2)}Linha</button>` : ''}
+          ${cols.length < 8 ? `<button type="button" data-estilo="apoio" data-q="col-mais">${icone('mais', 12, 2.2)}Coluna</button>` : ''}</span></div></div>`;
     }
     if (t === 'texto_longo') return '<div class="fx-falso is-alto">Resposta longa</div>';
     if (t === 'tabela' || t === 'pessoas') return `<div class="fx-falso is-alto">${t === 'pessoas' ? 'Uma pessoa por linha' : 'Um item por linha'}</div>`;
     if (t === 'arquivo') {
       const det = [c.tipos_arquivo?.length ? c.tipos_arquivo.map((x) => x.toUpperCase()).join(', ') : 'qualquer formato', `até ${c.max_mb || 20} MB`, (c.max || 1) > 1 ? `até ${c.max} arquivos` : null].filter(Boolean).join(', ');
-      return `<div class="fx-falso is-arquivo"><span>Escolher arquivo</span><small>${esc(det)}</small></div>`;
+      return `<div class="fx-falso is-arquivo"><span class="fx-bt" data-estilo="botao">Escolher arquivo</span><small data-estilo="apoio">${esc(det)}</small></div>`;
     }
     if (t === 'escolha' || t === 'marcar') {
       // as opções se escrevem na própria folha: Enter cria a próxima, Backspace na vazia apaga, colar uma lista cria várias
       const ops = c.opcoes || [];
       if (t === 'marcar' && !ops.length) {
         return `<ul class="fx-ops is-edicao"><li><i></i><span class="fx-op__sim">Sim</span></li>
-          <li class="fx-op__mais"><button type="button" data-q="op-mais">${icone('mais', 12, 2.2)}Transformar em lista de opções</button></li></ul>`;
+          <li class="fx-op__mais"><button type="button" data-estilo="apoio" data-q="op-mais">${icone('mais', 12, 2.2)}Transformar em lista de opções</button></li></ul>`;
       }
       return `<ul class="fx-ops is-edicao">${ops.map((o, i) => `<li><i></i>
           <input data-op="${i}" value="${esc(o)}" placeholder="Opção ${i + 1}" aria-label="Opção ${i + 1}">
           <button type="button" class="fx-op__tirar" data-q="op-tirar" data-op-i="${i}" aria-label="Tirar a opção ${i + 1}">${icone('fechar', 12, 2.2)}</button></li>`).join('')}
-        <li class="fx-op__mais"><button type="button" data-q="op-mais">${icone('mais', 12, 2.2)}Adicionar opção</button></li></ul>`;
+        <li class="fx-op__mais"><button type="button" data-estilo="apoio" data-q="op-mais">${icone('mais', 12, 2.2)}Adicionar opção</button></li></ul>`;
     }
     return '';
   }
@@ -349,14 +349,14 @@ export function criarFormularios({ esc, api, apiBinario }) {
   const valoresDe = (se) => (typeof se.valor === 'boolean' ? [] : Array.isArray(se.valor) ? se.valor : [se.valor]).map(String);
   function textoLogica(c) {
     if (!c.se) return '';
-    if (Array.isArray(c.se.valor) && !c.se.valor.length) return '<p class="fx-q__logica">Marque no painel quais respostas mostram esta pergunta. Até lá, aparece sempre.</p>';
+    if (Array.isArray(c.se.valor) && !c.se.valor.length) return '<p class="fx-q__logica" data-estilo="apoio">Marque no painel quais respostas mostram esta pergunta. Até lá, aparece sempre.</p>';
     const alvo = campos.find((x) => x.id === c.se.campo);
     const ops = (alvo?.opcoes || []).map((o) => o.trim()).filter(Boolean);
     const sumiram = valoresDe(c.se).filter((v) => ops.length && !ops.includes(v));
     const quebrada = !alvo || sumiram.length;
-    if (quebrada) return `<p class="fx-q__logica is-quebrada">${esc(alvo ? `Esta pergunta depende de “${sumiram.join('” e “')}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
+    if (quebrada) return `<p class="fx-q__logica is-quebrada" data-estilo="apoio">${esc(alvo ? `Esta pergunta depende de “${sumiram.join('” e “')}”, que não existe mais em “${alvo.rotulo || alvo.id}”. Ajuste no painel.` : 'Esta pergunta depende de uma pergunta que foi excluída. Ajuste no painel.')}</p>`;
     const v = typeof c.se.valor === 'boolean' ? 'marcada' : `“${Array.isArray(c.se.valor) ? c.se.valor.join(c.se.todas ? '” e “' : '” ou “') : c.se.valor}”`;
-    return `<p class="fx-q__logica">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} ${c.se.todas ? 'tiver marcadas' : 'for'} ${esc(v)}</p>`;
+    return `<p class="fx-q__logica" data-estilo="apoio">Aparece quando ${esc(`“${alvo.rotulo || alvo.id}”`)} ${c.se.todas ? 'tiver marcadas' : 'for'} ${esc(v)}</p>`;
   }
 
   function bloco(c, i) {
@@ -369,16 +369,16 @@ export function criarFormularios({ esc, api, apiBinario }) {
       <button type="button" class="fx-ic" data-q="excluir" aria-label="Excluir">${icone('excluir', 15)}</button></div>`;
     let miolo;
     if (t === 'secao') {
-      miolo = `<textarea class="fx-q__secao fx-linha" data-campo="rotulo" rows="1" placeholder="Título da seção" aria-label="Título da seção">${esc(c.rotulo || '')}</textarea>
-        <textarea class="fx-q__ajuda fx-linha" data-campo="ajuda" rows="1" placeholder="Texto de apoio (opcional)" aria-label="Texto de apoio">${esc(c.ajuda || '')}</textarea>`;
+      miolo = `<textarea class="fx-q__secao fx-linha" data-estilo="titulo-secao" data-campo="rotulo" rows="1" placeholder="Título da seção" aria-label="Título da seção">${esc(c.rotulo || '')}</textarea>
+        <textarea class="fx-q__ajuda fx-linha" data-estilo="apoio" data-campo="ajuda" rows="1" placeholder="Texto de apoio (opcional)" aria-label="Texto de apoio">${esc(c.ajuda || '')}</textarea>`;
     } else if (t === 'paragrafo') {
       miolo = `<textarea class="fx-q__para" data-campo="texto" rows="2" placeholder="Escreva o texto que aparece aqui" aria-label="Texto">${esc(c.texto || '')}</textarea>`;
     } else if (t === 'consentimento') {
-      miolo = `<textarea class="fx-q__termo" data-campo="texto" rows="2" placeholder="O termo: para que os dados servem e por quanto tempo ficam guardados" aria-label="Termo">${esc(c.texto || '')}</textarea>
+      miolo = `<textarea class="fx-q__termo" data-estilo="apoio" data-campo="texto" rows="2" placeholder="O termo: para que os dados servem e por quanto tempo ficam guardados" aria-label="Termo">${esc(c.texto || '')}</textarea>
         <div class="fx-q__aceite"><i></i><textarea class="fx-linha" data-campo="rotulo" rows="1" placeholder="Li e aceito a política de privacidade" aria-label="Texto do aceite">${esc(c.rotulo || '')}</textarea>${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>`;
     } else {
       miolo = `<div class="fx-q__rot"><textarea class="fx-linha" data-campo="rotulo" rows="1" placeholder="Escreva a pergunta" aria-label="Pergunta">${esc(c.rotulo || '')}</textarea>${c.obrig ? '<span class="fx-q__obrig" title="Obrigatória">*</span>' : ''}</div>
-        <textarea class="fx-q__ajuda fx-linha" data-campo="ajuda" rows="1" placeholder="Explicação (opcional)" aria-label="Explicação">${esc(c.ajuda || '')}</textarea>
+        <textarea class="fx-q__ajuda fx-linha" data-estilo="apoio" data-campo="ajuda" rows="1" placeholder="Explicação (opcional)" aria-label="Explicação">${esc(c.ajuda || '')}</textarea>
         ${previa(c)}`;
     }
     return `<div class="fx-q is-${t}${sel ? ' is-sel' : ''}" data-k="${c._k}" tabindex="-1">
@@ -390,18 +390,20 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   const inserir = (i) => `<div class="fx-ins" data-ins="${i}"><button type="button" data-q="inserir" data-pos="${i}" aria-label="Inserir pergunta aqui">${icone('mais', 13, 2.2)}</button></div>`;
 
+  // o fundo guardado no formulário ('claro' ou 'azul') → o esquema da marca
+  const esquemaDe = (fundo) => (fundo === 'azul' ? 'azul' : 'branco');
   function folha() {
     const f = form();
-    return `<div class="fx-folha" data-folha data-fundo="${textos.fundo === 'azul' ? 'azul' : 'claro'}">
-      <textarea class="fx-folha__titulo fx-linha" data-texto="titulo" rows="1" placeholder="${esc(f.nome)}" aria-label="Título na página">${esc(textos.titulo)}</textarea>
-      <textarea class="fx-folha__abertura" data-texto="descricao" rows="2" placeholder="Abertura: o que é, para quem, até quando" aria-label="Abertura">${esc(textos.descricao)}</textarea>
+    return `<div class="fx-folha" data-folha data-estilo="corpo" data-esquema="${esquemaDe(textos.fundo)}">
+      <textarea class="fx-folha__titulo fx-linha" data-estilo="titulo-pagina" data-texto="titulo" rows="1" placeholder="${esc(f.nome)}" aria-label="Título na página">${esc(textos.titulo)}</textarea>
+      <textarea class="fx-folha__abertura" data-estilo="introducao" data-texto="descricao" rows="2" placeholder="Abertura: o que é, para quem, até quando" aria-label="Abertura">${esc(textos.descricao)}</textarea>
       <div class="fx-folha__perguntas" data-lista>
         ${campos.length ? inserir(0) + campos.map((c, i) => bloco(c, i) + inserir(i + 1)).join('') : '<p class="fx-vazio">Nenhuma pergunta ainda.</p>'}
       </div>
-      <div class="fx-folha__mais"><button type="button" class="fx-adicionar" data-q="inserir" data-pos="${campos.length}">${icone('mais', 14, 2)}Adicionar pergunta</button></div>
-      <div class="fx-folha__enviar"><span>Enviar</span></div>
+      <div class="fx-folha__mais"><button type="button" class="fx-bt fx-adicionar" data-estilo="botao" data-q="inserir" data-pos="${campos.length}">${icone('mais', 14, 2)}Adicionar pergunta</button></div>
+      <div class="fx-folha__enviar"><span class="fx-bt is-forte" data-estilo="botao">Enviar</span></div>
       <div class="fx-folha__final">
-        <span class="fx-folha__nota">Depois de enviar</span>
+        <span class="fx-folha__nota" data-estilo="apoio">Depois de enviar</span>
         <textarea data-texto="texto_final" rows="2" placeholder="Recebemos sua resposta. Obrigado." aria-label="Depois de enviar">${esc(textos.texto_final)}</textarea>
       </div>
     </div>`;
@@ -420,7 +422,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         <h2 class="fx-p__tit">Página</h2>
         <div class="fx-p__linha"><span class="fx-p__rot">Fundo</span>
           <div class="fx-fundos" role="radiogroup" aria-label="Fundo da página">
-            ${[['claro', 'Claro'], ['azul', 'Azul']].map(([v, r]) => `<button type="button" role="radio" class="fx-fundo is-${v}" data-fundo-op="${v}" aria-checked="${textos.fundo === v}">${r}</button>`).join('')}
+            ${[['claro', 'Branco'], ['azul', 'Azul']].map(([v, r]) => `<button type="button" role="radio" class="fx-fundo" data-esquema="${esquemaDe(v)}" data-fundo-op="${v}" aria-checked="${textos.fundo === v}">${r}</button>`).join('')}
           </div></div>
         <p class="fx-p__apoio">Escreva direto na folha: título, abertura, perguntas e o texto depois do envio. Clique numa pergunta para ver o tipo, as opções e quando ela aparece.</p>
         ${linha('Confirmação por e-mail', `<select data-pg="confirmar_campo"><option value="">Não enviar</option>${emails.map((e) => `<option value="${esc(e.id)}"${textos.confirmar_campo === e.id ? ' selected' : ''}>Para o e-mail em “${esc(e.rotulo || e.id)}”</option>`).join('')}</select>`,
@@ -1447,7 +1449,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const fo = ev.target.closest('[data-fundo-op]');
       if (fo) {
         textos.fundo = fo.dataset.fundoOp;
-        pagina.querySelector('[data-folha]')?.setAttribute('data-fundo', textos.fundo);
+        pagina.querySelector('[data-folha]')?.setAttribute('data-esquema', esquemaDe(textos.fundo));
         pagina.querySelectorAll('[data-fundo-op]').forEach((b) => b.setAttribute('aria-checked', String(b === fo)));
         return mudou();
       }

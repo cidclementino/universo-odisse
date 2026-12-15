@@ -17,7 +17,7 @@
 
 import { esc } from '/base/v2/componentes.js';
 import {
-  TIPOS, GRUPOS, tipoDe, CAMPOS_PAGINA, novoBloco, limparPagina, desenharBloco, desenharPagina, urlImagem, SLUG, RESERVADOS,
+  TIPOS, GRUPOS, tipoDe, CAMPOS_PAGINA, novoBloco, limparPagina, desenharBloco, desenharPagina, urlImagem, SLUG, RESERVADOS, cartaoServico, marca, lerMarca,
 } from 'https://servicos.odisse.com.br/assets/lp/blocos.js';
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -473,10 +473,10 @@ const PAGINA_EXEMPLO = { formulario: '/formulario/', chamada: 'Quero Solicitar u
 function docMini(tipoId, dados, pagina) {
   let html = desenharBloco({ tipo: tipoId, dados: dados || tipoDe(tipoId).exemplo }, { pagina: pagina || PAGINA_EXEMPLO, api: API, vazias: true });
   if (tipoId === 'abertura-servicos') {
-    const c = (t) => `<a class="lp-servico sem-imagem"><div class="lp-servico-veu"></div><div class="lp-servico-txt"><h3>${t}</h3><p>Texto curto do serviço.</p><span class="lp-servico-cta">Ver projeto →</span></div></a>`;
+    const c = (t) => cartaoServico({ link: '#', titulo: t, texto: 'Texto curto do serviço.', chamada: 'Ver projeto' }, '');
     html = html.replace('data-grid-servicos></div>', `data-grid-servicos style="--colunas:3">${c('Projeto Residencial')}${c('Interiores')}${c('Planejador da obra')}</div>`);
   }
-  return `<!doctype html><html><head><base href="${SITE}/"><link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css"><link rel="stylesheet" href="/assets/lp/blocos.css"><style>html,body{overflow:hidden;pointer-events:none}.lp-tela{min-height:900px}</style></head><body class="lp">${html}</body></html>`;
+  return `<!doctype html><html><head><base href="${SITE}/"><link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css"><link rel="stylesheet" href="/assets/lp/blocos.css"><style>html,body{overflow:hidden;pointer-events:none}.lp-tela{min-height:900px}</style></head><body class="lp" data-esquema="${marca.principal}">${html}</body></html>`;
 }
 function miniatura(tipoId, dados, pagina) {
   return `<div class="mini"><iframe tabindex="-1" aria-hidden="true" loading="lazy" srcdoc="${esc(docMini(tipoId, dados, pagina))}"></iframe></div>`;
@@ -690,7 +690,7 @@ function desenharCriacao() {
       <div id="escolhaBlocos" ${c.base ? 'hidden' : ''}>
         <div class="u-rotulo previa-rotulo">Módulos (<span id="nEscolha">${c.escolha.size}</span> escolhidos; a ordem pode mudar depois)</div>
         ${vitrineTipos((t) => `<label class="tipo-cartao escolhivel${c.escolha.has(t.id) ? ' marcado' : ''}"><input type="checkbox" value="${t.id}" ${c.escolha.has(t.id) ? 'checked' : ''}>
-          ${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">fundo ardósia</span>' : ''}</span><span class="tipo-desc">${esc(t.desc)}</span></label>`, (t) => t.id !== 'abertura-servicos')}
+          ${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">esquema secundário</span>' : ''}</span><span class="tipo-desc">${esc(t.desc)}</span></label>`, (t) => t.id !== 'abertura-servicos')}
       </div>
       <div class="rodape-acoes"><button type="button" class="u-botao forte" id="btCriar">Criar landing page</button></div>
     </section>`;
@@ -785,10 +785,10 @@ async function abrirPrevia(slug) {
     const { pagina } = await api(`/api/admin/previa/${encodeURIComponent(slug)}`, { cache: 'no-store' });
     // o grid de serviços (bloco Abertura com serviços) sai do catálogo, como o site faz
     const noGrid = catalogo.produtos.filter((p) => p.situacao === 'no-ar' && p.noSite && p.publico.titulo && p.publico.link).map((p) => p.publico);
-    const cartao = (p) => { const u = urlImagem(p.imagem, API); return `<a href="${esc(p.link)}" class="lp-servico${u ? '' : ' sem-imagem'}">${u ? `<div class="lp-servico-fundo" style="background-image:url('${esc(u)}')"></div>` : ''}<div class="lp-servico-veu"></div><div class="lp-servico-txt"><h3>${esc(p.titulo)}</h3>${p.texto ? `<p>${esc(p.texto)}</p>` : ''}<span class="lp-servico-cta">${esc(p.chamada)} <span class="seta">→</span></span></div></a>`; };
+    const cartao = (p) => cartaoServico(p, urlImagem(p.imagem, API));
     const corpo = desenharPagina(pagina, { api: API })
       .replace('data-grid-servicos></div>', `data-grid-servicos style="--colunas:${Math.min(noGrid.length, 4) || 1}">${noGrid.map(cartao).join('')}</div>`);
-    const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${SITE}/"><title>Prévia · ${esc(pagina.titulo || slug)}</title><link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css"><link rel="stylesheet" href="/assets/lp/blocos.css"></head><body class="lp"><main id="lp"><div class="lp-aviso-previa">Prévia do rascunho — ainda não publicado</div>${corpo}</main></body></html>`;
+    const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${SITE}/"><title>Prévia · ${esc(pagina.titulo || slug)}</title><link rel="stylesheet" href="https://marca.odisse.com.br/v1/marca.css"><link rel="stylesheet" href="/assets/lp/blocos.css"></head><body class="lp" data-esquema="${marca.principal}"><main id="lp"><div class="lp-aviso-previa">Prévia do rascunho — ainda não publicado</div>${corpo}</main></body></html>`;
     aba.location.replace(URL.createObjectURL(new Blob([doc], { type: 'text/html' })));
   } catch (e) {
     aba.document.body.innerHTML = `<p style="padding:48px;font:15px/1.5 Inter,sans-serif">Não consegui abrir a prévia: ${esc(e.message)}</p>`;
@@ -829,7 +829,7 @@ function modulo(b) {
       ${alca(t.nome)}
       <button type="button" class="mod-mini" data-alterna tabindex="-1" aria-hidden="true">${miniatura(t.id, b.dados, ed.rascunho)}</button>
       <h3 class="bloco-h"><button type="button" class="bloco-alterna" aria-expanded="${!fechado}">${esc(t.nome)}<small>${esc(resumoBloco(b))}</small></button></h3>
-      ${t.escuro ? '<span class="etq">fundo ardósia</span>' : ''}
+      ${t.escuro ? '<span class="etq">esquema secundário</span>' : ''}
       <button type="button" class="caixa" data-bloco-acao="tira" data-uid="${b.uid}" aria-label="Tirar módulo" title="Tirar módulo">${IC.fechar}</button>
       <button type="button" class="caixa bloco-seta" data-alterna aria-label="Recolher ou abrir">${IC.baixo}</button>
     </div>
@@ -863,7 +863,7 @@ function desenharEditor() {
     </section>
     <section class="secao notas">
       <div><h3 class="u-rotulo">Como funciona</h3><p>Cada módulo é um padrão da biblioteca. Aqui se escolhem os módulos e a ordem (arrastando pela alça) e se preenchem os textos e as imagens; a página não é editada diretamente. <b>Salvar</b> guarda o rascunho; <b>Ver prévia</b> mostra o rascunho como vai sair; <b>Publicar</b> põe no ar.</p></div>
-      <div><h3 class="u-rotulo">Fundo ardósia</h3><p>Autoria, Números e Chamada final ficam sobre ardósia. Módulos ardósia vizinhos se juntam numa faixa só, emendada no rodapé.</p></div>
+      <div><h3 class="u-rotulo">Esquema secundário</h3><p>Autoria, Números e Chamada final usam o esquema secundário do Arquitetos. Módulos vizinhos se juntam numa faixa só, emendada no rodapé.</p></div>
       <div><h3 class="u-rotulo">Botões de contato</h3><p>O formulário e o WhatsApp vêm do Bloco <b>Página</b>. Sem formulário, o WhatsApp vira o botão principal. A conversão do Google Ads conta os cliques no WhatsApp de qualquer módulo.</p></div>
     </section>`;
   ligarMinis($('#montador'));
@@ -927,7 +927,7 @@ function abrirEscolhaBloco(posicao = null) {
   $('#dlgBlocosCorpo').innerHTML = vitrineTipos((t) => {
     const bloqueado = t.topo && temTopo;
     return `<button type="button" class="tipo-cartao${bloqueado ? ' bloqueado' : ''}" data-novo-bloco="${t.id}" ${bloqueado ? 'disabled' : ''}>
-      ${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">fundo ardósia</span>' : ''}</span>
+      ${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">esquema secundário</span>' : ''}</span>
       <span class="tipo-desc">${bloqueado ? 'A página já tem um módulo de topo.' : esc(t.desc)}</span></button>`;
   }, (t) => ed.id === 'inicio' || t.id !== 'abertura-servicos');
   ligarMinis($('#dlgBlocosCorpo'));
@@ -941,12 +941,12 @@ function desenharBiblioteca() {
   $('#pagina').innerHTML = `
     <div class="cabecalho"><h1 class="u-titulo">Biblioteca de módulos</h1><div class="cab-acoes"><span class="u-apoio">${TIPOS.length} módulos</span></div></div>
     <div class="aviso" id="avisoGeral" hidden></div>
-    ${vitrineTipos((t) => `<div class="tipo-cartao estatico">${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">fundo ardósia</span>' : ''}${t.topo ? ' <span class="etq pessego">topo</span>' : ''}</span>
+    ${vitrineTipos((t) => `<div class="tipo-cartao estatico">${miniatura(t.id)}<span class="tipo-nome">${esc(t.nome)}${t.escuro ? ' <span class="etq">esquema secundário</span>' : ''}${t.topo ? ' <span class="etq pessego">topo</span>' : ''}</span>
       <span class="tipo-desc">${esc(t.desc)}</span>
       <span class="tipo-campos">${t.campos.map((c) => esc(c.rotulo)).join(' · ')}</span></div>`)}
     <section class="secao notas">
       <div><h3 class="u-rotulo">A raiz das páginas</h3><p>Toda landing page do servicos é uma lista destes módulos com os seus textos e imagens. O desenho de cada módulo mora num lugar só (<b>assets/lp/blocos.js</b> e <b>blocos.css</b> no repositório servicos-odisse): mudou ali, mudaram todas as páginas na mesma hora.</p></div>
-      <div><h3 class="u-rotulo">Marca</h3><p>Núcleo Arquitetos: fundo papel, painel areia, véu ardósia, selo Roda; Inter; tinta ardósia. Ocre só nos números grandes e nos marcadores. Os seis pontos laterais acompanham a tela, como no odisse.com.br.</p></div>
+      <div><h3 class="u-rotulo">Marca</h3><p>Cores, textos, logos e contatos vêm da Marca: esquema principal do Arquitetos na página e o secundário na abertura e no fim.</p></div>
       <div><h3 class="u-rotulo">Módulo novo</h3><p>Um padrão novo (ex.: depoimentos, tabela de preços) entra na biblioteca a pedido, com os campos e o desenho, e fica disponível para todas as páginas.</p></div>
     </section>`;
   ligarMinis($('#pagina'));
@@ -1224,6 +1224,8 @@ function ligar() {
 }
 
 ligar();
+// esquemas e logos do Arquitetos para as miniaturas; se a marca demorar, valem os últimos conhecidos da biblioteca
+await Promise.race([lerMarca().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
 const guardada = lerSenha();
 if (guardada) entrar(guardada);
 else irParaEntrada();
