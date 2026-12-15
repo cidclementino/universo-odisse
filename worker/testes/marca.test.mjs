@@ -34,7 +34,14 @@ for (const n of dados.nucleos) {
   ok(n.selo.arquivo === `selos/odisse-${n.id}.svg`, `selo de ${n.id} no slot`);
 }
 for (const n of dados.nucleos) for (const l of [...n.logos, n.selo]) { svgs[l.arquivo] = await ler(l.arquivo); ok(svgs[l.arquivo].includes('<svg'), `existe ${l.arquivo}`); }
-ok(dados.paleta.find((p) => p.id === 'ambar').funcao === 'Luz do duotone da Elaia', 'âmbar com a função do manual');
+ok(dados.paleta.length === 10 && dados.paleta.find((p) => p.principal).id === 'azul', 'dez cores, com o Azul como principal');
+// os esquemas e o CSS falam das mesmas cores
+const idsCor = new Set(dados.paleta.map((p) => p.id));
+for (const e of dados.esquemas) {
+  const usadas = [e.fundo, e.texto, e.superficie, e.acento, e.sobre_acento, e.texto_secundario.cor, e.contorno.cor, e.sobreposicao.cor];
+  ok(usadas.every((c) => idsCor.has(c)) && css.includes(`[data-esquema="${e.id}"] {\n  --fundo: var(--odisse-${e.fundo}); --texto: var(--odisse-${e.texto});`), `esquema ${e.id}`);
+}
+for (const st of dados.tipografia[0].estilos) ok(css.includes(`[data-estilo="${st.id}"]`), `estilo ${st.id}`);
 ok(gerarCss(css, dados) === css, 'CSS já bate com o odisse.json (nada a reescrever)');
 ok(ehMono(svgs['logos/odisse-estudio-01.svg']), 'logotipo (Estúdio 01) é de uma cor');
 ok(!ehMono(svgs['logos/odisse-elaia-01.svg']), 'Elaia 01 tem cores próprias');
@@ -48,37 +55,31 @@ ok(JSON.stringify(igual) === JSON.stringify(dados), 'reenviar igual preserva o a
 
 // formulário antigo (sem paleta nem campos novos) não apaga nada
 const antigo = structuredClone(dados);
-delete antigo.paleta; delete antigo.papeis;
+delete antigo.paleta; delete antigo.esquemas; delete antigo.tipografia;
 antigo.nucleos = antigo.nucleos.map(({ id, nome, conteudo }) => ({ id, nome, conteudo }));
 const r0 = aplicar(dados, antigo, dados.atualizado);
 ok(JSON.stringify(r0) === JSON.stringify(dados), 'formulário antigo preserva paleta, cores, selos e logos');
 
 // paleta e cores
 const m = structuredClone(dados);
-m.paleta.find((p) => p.id === 'ambar').valor = '#eec390';
-m.paleta.find((p) => p.id === 'ambar').funcao_en = 'Light of the Elaia duotone';
-m.nucleos.find((n) => n.id === 'elaia').cores.painel = 'ambar';
+m.paleta.find((p) => p.id === 'azul-claro').valor = '#c2cdd8';
+m.paleta.find((p) => p.id === 'azul').nome = 'Outro nome';
 m.nucleos.find((n) => n.id === 'elaia').conteudo_en = 'Essays and podcast';
-m.papeis.fundo = 'nevoa';
-m.paleta.find((p) => p.id === 'ardosia').nome = 'Outro nome';
 m.nucleos[0].sigla = 'XX';
+m.esquemas[0].fundo = 'roxo';
 const r1 = aplicar(dados, m, '2026-11-14');
-ok(r1.paleta.find((p) => p.id === 'ambar').valor === '#EEC390', 'valor da cor em maiúsculas');
-ok(r1.paleta.find((p) => p.id === 'ardosia').nome === 'Ardósia', 'nome da cor não muda');
+ok(r1.paleta.find((p) => p.id === 'azul-claro').valor === '#C2CDD8', 'valor da cor em maiúsculas');
+ok(r1.paleta.find((p) => p.id === 'azul').nome === 'Azul', 'nome da cor não muda');
 ok(r1.nucleos[0].sigla === 'OE', 'sigla não muda');
-ok(mudancas(dados, r1).join() === 'núcleos,paleta,papéis das cores', 'mudanças: ' + mudancas(dados, r1).join());
+ok(JSON.stringify(r1.esquemas) === JSON.stringify(dados.esquemas), 'esquemas passam intactos');
+ok(mudancas(dados, r1).join() === 'núcleos,paleta', 'mudanças: ' + mudancas(dados, r1).join());
 const css1 = gerarCss(css, r1);
-ok(css1.includes('--odisse-ambar:   #EEC390;'), 'CSS: valor novo do âmbar');
-ok(css1.includes('--odisse-elaia-painel:     var(--odisse-ambar);'), 'CSS: painel da Elaia');
-ok(css1.includes('--odisse-fundo: var(--odisse-nevoa);'), 'CSS: papel de fundo');
+ok(/--odisse-azul-claro:\s+#C2CDD8;/.test(css1) && /--odisse-azul:\s+#204263;/.test(css1), 'CSS: muda o azul-claro e não mexe no azul');
 ok(css1.split('\n').length === css.split('\n').length, 'CSS: mesma estrutura');
 
 const ruim = structuredClone(dados);
 ruim.paleta[0].valor = 'azul';
 falha(() => aplicar(dados, ruim), 'código da cor', 'cor inválida recusada');
-const ruim2 = structuredClone(dados);
-ruim2.nucleos[1].cores.veu = 'roxo';
-falha(() => aplicar(dados, ruim2), 'paleta', 'cor de núcleo fora da paleta recusada');
 
 // ---- SVG
 falha(() => validarSvg('<svg viewBox="0 0 1 1"><script>alert(1)</script></svg>'), 'scripts', 'script recusado');

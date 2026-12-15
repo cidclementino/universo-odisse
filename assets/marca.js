@@ -4,8 +4,6 @@
 
 const NOMES_REDES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', substack: 'Substack' };
 const NOMES_SITES = { institucional: 'Site institucional', projetos: 'Landing pages', herma: 'Herma', objetos: 'Loja' };
-const NOMES_CORES = { fundo: 'Fundo', painel: 'Painel', veu: 'Véu' };
-const NOMES_PAPEIS = { fundo: 'Fundo', tinta: 'Tinta', tinta_sobre_escuro: 'Tinta sobre escuro' };
 const CADEADO = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const MAIS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
@@ -78,13 +76,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     return `<div class="c${largo ? ' largo' : ''}${travado ? ' travado' : ''}"><label for="${id}">${esc(rotulo)}${marca}</label>${ctrl}${orig}${dica ? `<small>${esc(dica)}</small>` : ''}</div>`;
   }
 
-  function seletorCor(k, rotulo, atual, P) {
-    const id = 'c-' + k.replace(/[^a-z0-9]/gi, '-');
-    return `<div class="c${en() ? ' travado' : ''}"><label for="${id}">${esc(rotulo)}${en() ? ` <span class="trava">${CADEADO}igual nas duas línguas</span>` : ''}</label>
-      <div class="sel-cor"><i style="background:${esc(P[atual]?.valor)}"></i><select id="${id}" data-k="${esc(k)}"${en() ? ' disabled' : ''}>
-      ${Object.values(P).map((p) => `<option value="${esc(p.id)}"${p.id === atual ? ' selected' : ''}>${esc(p.nome)} · ${esc(p.valor)}</option>`).join('')}</select></div></div>`;
-  }
-
   // Ficha da Marca: o mesmo sistema de caixas da Empresa e da Equipe. Sempre editável; a barra de
   // salvar aparece quando algo muda. Uma caixa por núcleo (a marca-mãe primeiro) e uma de paleta e tipografia.
   function edicaoHtml() {
@@ -98,16 +89,13 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
         ...(ehMae ? Object.keys(d.sites || {}).filter((k) => !sitesNuc.has(k)) : n.sites || []).map((k) => inp(`sites.${k}`, NOMES_SITES[k] || k, d.sites[k], { tipo: 'url' })),
         ...(ehMae ? Object.keys(d.redes || {}).filter((k) => !redesNuc.has(k)) : n.redes || []).map((k) => inp(`redes.${k}`, NOMES_REDES[k] || k, d.redes[k], { tipo: 'url' })),
       ].join('');
-      const pintura = P[n.cores?.painel]?.valor || '#E6E8EB';
       return `<section class="u-cartao eq-sec mc-nucleo">
-        <div class="eq-sec-cab"><h2 class="u-subtitulo"><span class="mc-amostra" style="background:${esc(pintura)}"></span>${esc(n.nome)}</h2>
+        <div class="eq-sec-cab"><h2 class="u-subtitulo">${esc(n.nome)}</h2>
           <span class="mc-etqs"><span class="etq">${esc(n.sigla || '')}</span>${ehMae ? '<span class="etq etq--ok">marca-mãe</span>' : ''}</span></div>
         <div class="eq-tres">
           <div class="eq-col">${inp(`nucleos.${n.id}.nome`, 'Nome', n.nome)}
             ${inp(`nucleos.${n.id}.conteudo`, 'Conteúdo', n.conteudo, { trad: true, area: true })}
             ${n.selo ? inp(`nucleos.${n.id}.selo.uso`, `Uso do selo ${n.selo.nome}`, n.selo.uso, { trad: true, area: true }) : ''}</div>
-          <div class="eq-col"><span class="u-rotulo mc-rot">Cores</span>
-            ${Object.entries(n.cores || {}).map(([k, id]) => seletorCor(`nucleos.${n.id}.cores.${k}`, NOMES_CORES[k] || k, id, P)).join('')}</div>
           <div class="eq-col"><span class="u-rotulo mc-rot">${ehMae ? 'Sites e redes da marca' : 'Canais do núcleo'}</span>
             ${canais || '<p class="u-apoio">Usa os canais da marca-mãe.</p>'}</div>
         </div>
@@ -122,30 +110,26 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       <section class="u-cartao eq-sec"><div class="eq-sec-cab"><h2 class="u-subtitulo">Paleta</h2>
           <span class="u-apoio">O nome da cor é fixo (os sites leem --odisse-&lt;nome&gt;)</span></div>
         <div class="linhas-cor">
-          <div class="linha-cor cab"><span></span><span>Cor</span><span>Valor</span><span>Função</span><span>Principal</span></div>
+          <div class="linha-cor cab"><span></span><span>Cor</span><span>Valor</span><span>Paletas</span><span>Principal</span></div>
           ${(d.paleta || []).map((p) => {
-            const fk = en() ? `paleta.${p.id}.funcao_en` : `paleta.${p.id}.funcao`;
-            const fv = en() ? (p.funcao_en || '') : (p.funcao || '');
             return `<div class="linha-cor" data-cor="${esc(p.id)}">
               <i class="amostra-viva" style="background:${esc(p.valor)}"></i>
               <b>${esc(p.nome)}</b>
               <div class="valor-cor"><input type="color" aria-label="Escolher ${esc(p.nome)}" value="${esc(p.valor.toLowerCase())}"${en() ? ' disabled' : ''}>
                 <input type="text" aria-label="Código de ${esc(p.nome)}" data-k="paleta.${esc(p.id)}.valor" value="${esc(p.valor)}"${en() ? ' readonly' : ''}></div>
-              <div><input type="text" aria-label="Função de ${esc(p.nome)}" data-k="${fk}" value="${esc(fv)}"${en() && !fv ? ' class="vazio" placeholder="Sem tradução ainda"' : ''}>
-                ${en() && p.funcao ? `<span class="orig">PT · ${esc(p.funcao)}</span>` : ''}</div>
+              <span class="u-apoio">${(p.paletas || []).length > 1 ? 'Paletas ' + p.paletas.join(' e ') : 'Paleta ' + (p.paletas || [1]).join('')}</span>
               <label class="principal"><input type="checkbox" data-k="paleta.${esc(p.id)}.principal"${p.principal ? ' checked' : ''}${en() ? ' disabled' : ''}><span class="sr">Principal</span></label>
               <small class="contraste">${contrasteTexto(p.valor, P)}</small>
             </div>`;
           }).join('')}
         </div></section>
 
-      <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Papéis e tipografia</h2>
-        <div class="eq-tres">
-          ${Object.entries(d.papeis || {}).map(([k, id]) => `<div class="eq-col">${seletorCor(`papeis.${k}`, NOMES_PAPEIS[k] || k, id, P)}</div>`).join('')}
-        </div>
-        <div class="mc-tipo"><span class="u-rotulo">Inter</span>
-          <div class="g">Arquitetura e design entre memória e potencialidade</div>
-          <div class="pesos"><span style="font-weight:300">Leve 300</span><span>Regular 400</span><span style="font-weight:500">Médio 500</span><span style="font-weight:600">Seminegrito 600</span><span style="font-weight:700">Negrito 700</span></div></div>
+      <section class="u-cartao eq-sec"><div class="eq-sec-cab"><h2 class="u-subtitulo">Esquemas e tipografia</h2>
+          <a class="u-apoio" href="${MARCA}#esquemas" target="_blank" rel="noopener">Ver na página da marca</a></div>
+        <p class="u-apoio">${(d.esquemas || []).map((e) => esc(e.nome)).join(', ')}.</p>
+        <div class="mc-tipo"><span class="u-rotulo">Coda e Public Sans</span>
+          <div class="g" style="font:800 28px/1.15 var(--odisse-fonte-titulo);letter-spacing:0;text-transform:uppercase">Arquitetura e design entre memória e potencialidade</div>
+          <div class="pesos"><span>Public Sans 400</span><span style="font-weight:700">Public Sans 700</span></div></div>
       </section>
 
       <div class="barra-salvar" data-barra${sujo || aviso ? '' : ' hidden'}>
@@ -159,10 +143,9 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
 
   function contrasteTexto(valor, P) {
     if (!/^#[0-9A-F]{6}$/i.test(valor)) return '';
-    const papel = P.papel?.valor || '#FAFAF7', ardosia = P.ardosia?.valor || '#3F4B57';
-    const a = contraste(valor, papel), b = contraste(valor, ardosia);
+    const a = contraste(valor, P.branco?.valor || '#FBF8F1'), b = contraste(valor, P.azul?.valor || '#204263');
     const f = (x) => x.toFixed(1).replace('.', ',');
-    return `sobre papel ${f(a)}:1 · com ardósia ${f(b)}:1`;
+    return `com Branco ${f(a)}:1 · com Azul ${f(b)}:1`;
   }
 
   // caminho "nucleos.elaia.cores.painel" -> valor (nucleos e paleta são listas com id)
@@ -273,11 +256,9 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const url = temSvg ? URL.createObjectURL(new Blob([envio.svg], { type: 'image/svg+xml' })) : '';
     if (dialogoHtml.url) URL.revokeObjectURL(dialogoHtml.url);
     dialogoHtml.url = url;
-    const painel = P[n.cores?.painel]?.valor || '#E3D9C6', veu = P[n.cores?.veu]?.valor || '#3F4B57';
-    const fundos = [['Papel · fundo', P.papel?.valor || '#FAFAF7'], [`${P[n.cores?.painel]?.nome || 'Painel'} · painel`, painel],
-      [`${P[n.cores?.veu]?.nome || 'Véu'} · véu`, veu], ['Transparência', null]];
+    const fundos = [...['branco', 'bege', 'azul'].map((id) => [P[id]?.nome, P[id]?.valor]).filter(([, v]) => v), ['Transparência', null]];
     const previa = fundos.map(([rot, cor]) => {
-      const tinta = cor && escura(cor) ? '#FAFAF7' : '#3F4B57';
+      const tinta = cor && escura(cor) ? '#FBF8F1' : '#141414';
       const desenho = !temSvg ? '' : mono
         ? `<span class="mascara" style="--m:url('${url}');color:${tinta}"></span>`
         : `<img src="${url}" alt="">`;
@@ -435,12 +416,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
           linha.querySelector('.contraste').textContent = contrasteTexto(v, paleta(edicao.dados));
         }
       }
-      const sel = ev.target.closest('.sel-cor select');
-      if (sel) sel.previousElementSibling.style.background = paleta(edicao.dados)[sel.value]?.valor || '';
-    });
-    el.addEventListener('change', (ev) => {
-      const sel = ev.target.closest('.sel-cor select');
-      if (sel) sel.previousElementSibling.style.background = paleta(edicao.dados)[sel.value]?.valor || '';
     });
   }
 

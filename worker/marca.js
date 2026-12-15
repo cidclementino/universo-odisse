@@ -1,7 +1,7 @@
 // Marca: regras puras (sem rede), usadas pelo Worker e pelos testes.
 //   aplicar(atual, novo)       -> odisse.json validado (o formulário do hub manda o arquivo inteiro)
 //   mudancas(antes, depois)    -> o que mudou, para a mensagem do commit
-//   gerarCss(css, dados)       -> marca.css com os valores da paleta, dos papéis e das cores por núcleo
+//   gerarCss(css, dados)       -> marca.css com os valores da paleta (os esquemas apontam para ela)
 //   validarSvg(texto)          -> o SVG enviado, conferido (ou erro com o motivo)
 //   incluirLogo(dados, pedido) -> { dados, caminho } com a peça nova ou substituída
 //
@@ -34,7 +34,7 @@ const hex = (v, nome) => {
   const s = String(v ?? '').trim().toUpperCase();
   const curto = s.match(/^#([0-9A-F])([0-9A-F])([0-9A-F])$/);
   if (curto) return '#' + curto.slice(1).map((c) => c + c).join('');
-  if (!/^#[0-9A-F]{6}$/.test(s)) throw new Error(`${nome}: use o código da cor, ex. #3F4B57`);
+  if (!/^#[0-9A-F]{6}$/.test(s)) throw new Error(`${nome}: use o código da cor, ex. #204263`);
   return s;
 };
 
@@ -92,30 +92,14 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
     for (const k of Object.keys(d[grupo])) d[grupo][k] = link(vindo[k], `${grupo}.${k}`);
   }
 
-  // paleta: id e nome fixos (viram variáveis do CSS); valor, função e "principal" mudam
+  // paleta: id, nome e paletas fixos (viram variáveis do CSS); valor e "principal" mudam.
+  // Os esquemas e a tipografia passam intactos: o formulário ainda não os edita.
   if (Array.isArray(d.paleta)) {
     const vindas = Object.fromEntries((novo.paleta || []).map((p) => [p.id, p]));
     d.paleta = d.paleta.map((p) => {
       const v = vindas[p.id] || p;
-      return {
-        ...p,
-        valor: hex(v.valor ?? p.valor, `Cor ${p.nome}`),
-        principal: !!(v.principal ?? p.principal),
-        funcao: txt(v.funcao ?? p.funcao, 160, false, `Função de ${p.nome}`),
-        funcao_en: txt(v.funcao_en ?? p.funcao_en, 160, false, `Função de ${p.nome} (inglês)`),
-      };
+      return { ...p, valor: hex(v.valor ?? p.valor, `Cor ${p.nome}`), principal: !!(v.principal ?? p.principal) };
     });
-  }
-  const ids = new Set((d.paleta || []).map((p) => p.id));
-  const corDaPaleta = (v, padrao, nome) => {
-    const id = String(v ?? padrao ?? '');
-    if (ids.size && !ids.has(id)) throw new Error(`${nome}: escolha uma cor da paleta`);
-    return id;
-  };
-
-  if (d.papeis) {
-    const vindos = novo.papeis || {};
-    d.papeis = Object.fromEntries(Object.entries(d.papeis).map(([k, v]) => [k, corDaPaleta(vindos[k], v, `Papel ${k}`)]));
   }
 
   // núcleos: ids e siglas fixos (os sites e os códigos dependem deles)
@@ -128,10 +112,6 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
       conteudo: txt(v.conteudo ?? n.conteudo, 120, false, `Conteúdo de ${n.nome}`),
     };
     if ('conteudo_en' in n || 'conteudo_en' in v) out.conteudo_en = txt(v.conteudo_en ?? n.conteudo_en, 120, false, `Conteúdo de ${n.nome} (inglês)`);
-    if (n.cores) {
-      const vc = v.cores || {};
-      out.cores = Object.fromEntries(Object.entries(n.cores).map(([k, id]) => [k, corDaPaleta(vc[k], id, `${n.nome}: ${({ fundo: 'fundo', painel: 'painel', veu: 'véu' })[k] || k}`)]));
-    }
     if (n.selo) {
       const vs = v.selo || {};
       out.selo = {
@@ -157,7 +137,7 @@ export function mudancas(antes, depois) {
   const out = [];
   const nomes = { nome: 'nome', nome_completo: 'nome completo', nome_completo_en: 'nome em inglês', descricao: 'descrição',
     descricao_en: 'descrição em inglês', fundadores: 'fundadores', contato: 'contato', endereco: 'endereço',
-    redes: 'redes', sites: 'sites', nucleos: 'núcleos', paleta: 'paleta', papeis: 'papéis das cores', textos: 'textos de apresentação' };
+    redes: 'redes', sites: 'sites', nucleos: 'núcleos', paleta: 'paleta', textos: 'textos de apresentação' };
   for (const [k, n] of Object.entries(nomes)) if (JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) out.push(n);
   return out;
 }
@@ -167,16 +147,6 @@ export function gerarCss(css, dados) {
   let s = css;
   for (const p of dados.paleta || []) {
     s = s.replace(new RegExp(`(--odisse-${p.id}:\\s*)#[0-9A-Fa-f]{3,8}(\\s*;)`), `$1${p.valor}$2`);
-  }
-  const papel = { fundo: 'fundo', tinta: 'tinta', tinta_sobre_escuro: 'tinta-sobre-escuro' };
-  for (const [k, id] of Object.entries(dados.papeis || {})) {
-    if (!papel[k]) continue;
-    s = s.replace(new RegExp(`(--odisse-${papel[k]}:\\s*)var\\(--odisse-[a-z]+\\)(\\s*;)`), `$1var(--odisse-${id})$2`);
-  }
-  for (const n of dados.nucleos || []) {
-    for (const [k, id] of Object.entries(n.cores || {})) {
-      s = s.replace(new RegExp(`(--odisse-${n.id}-${k}:\\s*)var\\(--odisse-[a-z]+\\)(\\s*;)`), `$1var(--odisse-${id})$2`);
-    }
   }
   return s;
 }
