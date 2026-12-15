@@ -116,8 +116,8 @@ const SO_PUBLICAS = "(t.categoria NOT IN ('imagem', 'video') OR t.publica = 1)";
 
 // Empresa sem os dados bancários (0027): o que marketing e site enxergam.
 const EMPRESA_PUBLICA = ['nome', 'nome_completo', 'nome_completo_en', 'razao_social', 'cnpj', 'inscricao_municipal', 'registro_cau',
-  'inscricao_estadual', 'capital_social', 'responsavel_tecnico_id', 'fundacao', 'email', 'telefone', 'logradouro', 'bairro', 'cidade',
-  'uf', 'cep', 'caixa_postal', 'texto_curto', 'texto_curto_en', 'texto_medio', 'texto_medio_en', 'texto_longo', 'texto_longo_en'];
+  'inscricao_estadual', 'capital_social', 'responsavel_tecnico_id', 'fundacao', 'email', 'telefone', 'whatsapp', 'logradouro', 'bairro', 'cidade',
+  'uf', 'cep', 'caixa_postal', 'texto_curto', 'texto_curto_en', 'texto_medio', 'texto_medio_en', 'texto_longo', 'texto_longo_en', 'foto_id'];
 
 export const TABELAS = {
   organizacoes: {
@@ -298,6 +298,7 @@ export const TABELAS = {
       fundacao: T('texto', { max: 10, rotulo: 'Fundação' }),
       email: T('texto', { max: 120, rotulo: 'E-mail' }),
       telefone: T('texto', { max: 40, rotulo: 'Telefone' }),
+      whatsapp: T('texto', { max: 40, rotulo: 'WhatsApp' }), // 0040: separado do telefone
       logradouro: T('texto', { max: 200, rotulo: 'Logradouro, número e sala' }),
       bairro: T('texto', { max: 80, rotulo: 'Bairro' }),
       cidade: T('texto', { max: 80, rotulo: 'Cidade' }),
@@ -310,6 +311,7 @@ export const TABELAS = {
       texto_medio_en: T('textoLongo', { max: 900, rotulo: 'Texto médio (inglês)' }),
       texto_longo: T('textoLongo', { max: 4000, rotulo: 'Texto longo' }),
       texto_longo_en: T('textoLongo', { max: 4000, rotulo: 'Texto longo (inglês)' }),
+      foto_id: T('ref', { prefixos: ['arq'], rotulo: 'Foto do estúdio' }), // 0040: a imagem da página Sobre
       // 0027: dados bancários para o pagamento dos contratos (marketing e site não enxergam)
       banco: T('texto', { max: 80, rotulo: 'Banco' }),
       agencia: T('texto', { max: 20, rotulo: 'Agência' }),
@@ -364,7 +366,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),

@@ -14,11 +14,10 @@
 // A Início pede para abrir a Gaveta de substituição guardando { id } em sessionStorage ('credenciais:abrir').
 
 import { lerCopia, gravarCopia } from './memoria.js';
-import { numeros } from '../base/v2/componentes.js';
+import { numeros, cabecalho, secao, bandeja, link } from '../base/v2/componentes.js';
 
 const COPIA = 'credenciais:quadro';
 const PENDENTE = 'credenciais:abrir';
-const RECOLHIDOS = 'credenciais:recolhidos';
 const EMPRESA = 'emp_odisse';
 
 const SVG = {
@@ -42,7 +41,6 @@ export function criarCredenciais({ esc, api, apiBinario, toque }) {
   const montados = new Set();         // { el, lugar, dono } desenhados nas páginas
   let pagina = null;                  // raiz da página Credenciais, quando aberta
   let gav = null;                     // estado da Gaveta
-  let recolhidos = new Set((() => { try { return JSON.parse(localStorage.getItem(RECOLHIDOS) || '[]'); } catch { return []; } })());
 
   const cat = (tipo) => Q?.catalogo.find((c) => c.tipo === tipo);
   const hoje = () => Q?.hoje || hojeBR();
@@ -130,13 +128,13 @@ export function criarCredenciais({ esc, api, apiBinario, toque }) {
       if (!deste.length && exigido(c, dono)) {
         linhas.push(`<button type="button" class="cre-linha is-falta" data-cre="novo" data-tipo="${c.tipo}" data-dono="${esc(dono || '')}">
             <span class="cre-caixa is-mais" aria-hidden="true">+</span>
-            <span class="cre-txt"><b>${esc(c.nome)}</b><small>Registrar</small></span>
+            <span class="cre-txt"><b>${esc(c.nome)}</b></span>
             <span class="cre-etqs"><span class="ini-etq atencao">falta</span></span><span class="cre-acoes"></span></button>`);
       } else if (!deste.length || c.varios) {
         extras.push(`<button type="button" class="cre-mais" data-cre="novo" data-tipo="${c.tipo}" data-dono="${esc(dono || '')}">+ ${esc(deste.length ? 'Mais um: ' + c.nome : c.nome)}</button>`);
       }
     }
-    return `<div class="cre-lista">${linhas.join('') || '<p class="cre-vazio">Nenhum documento registrado.</p>'}</div>
+    return `<div class="cre-lista">${linhas.join('') || '<p class="cre-vazio">Nenhum documento.</p>'}</div>
       ${extras.length ? `<div class="cre-extras">${extras.join('')}</div>` : ''}`;
   }
 
@@ -171,14 +169,6 @@ export function criarCredenciais({ esc, api, apiBinario, toque }) {
   function aoClicar(ev) {
     const b = ev.target.closest('[data-cre]');
     if (!b) {
-      const r = ev.target.closest('[data-cre-recolher]');
-      if (r) {
-        const k = r.dataset.creRecolher;
-        recolhidos.has(k) ? recolhidos.delete(k) : recolhidos.add(k);
-        try { localStorage.setItem(RECOLHIDOS, JSON.stringify([...recolhidos])); } catch {}
-        desenharPagina();
-        pagina?.querySelector(`.bol-caixa[data-cre-recolher="${k}"]`)?.focus();
-      }
       return;
     }
     ev.preventDefault();
@@ -402,29 +392,15 @@ export function criarCredenciais({ esc, api, apiBinario, toque }) {
     return t;
   }
 
-  function cabBloco(id, titulo, extra = '', link = null) {
-    const aberto = !recolhidos.has(id);
-    return `<div class="bol-cab">
-        <button type="button" class="bol-titulo" data-cre-recolher="${id}" aria-expanded="${aberto}"><h2>${esc(titulo)}</h2>${extra}</button>
-        ${link ? `<a class="bol-fonte" href="${esc(link[1])}">${esc(link[0])}<i>${SVG.ir}</i></a>` : ''}
-        <button type="button" class="bol-caixa" data-cre-recolher="${id}" aria-label="${aberto ? 'Recolher' : 'Abrir'} ${esc(titulo)}">
-          <span class="bol-seta${aberto ? ' aberta' : ''}" aria-hidden="true">${SVG.seta}</span></button>
-      </div>`;
-  }
-
   const contaTxt = (p) => {
     const n = p.vencidos.length + p.vencem.length + p.faltam.length;
-    return `<span class="bol-conta">${n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atenção` : 'tudo em dia'}</span>`;
+    if (!n && !p.emDia) return '';
+    return `<span class="ui-quando${n ? ' is-atencao' : ''}">${n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atenção` : 'Em dia'}</span>`;
   };
 
   function blocoLugar(lugar) {
-    const id = 'l:' + lugar;
     const dono = lugar === 'projeto' ? null : EMPRESA;
-    const nome = Q.lugares[lugar].nome;
-    return `<section class="bol-bloco cre-bloco${recolhidos.has(id) ? ' fechado' : ''}">
-        ${cabBloco(id, nome, contaTxt(pendencias(lugar, dono)))}
-        ${recolhidos.has(id) ? '' : `<div class="cre-corpo">${lista(lugar, dono)}</div>`}
-      </section>`;
+    return secao({ titulo: Q.lugares[lugar].nome, lado: contaTxt(pendencias(lugar, dono)), corpo: bandeja(lista(lugar, dono)) });
   }
 
   // nas outras páginas: só o que pede atenção, com o caminho até lá
@@ -435,78 +411,50 @@ export function criarCredenciais({ esc, api, apiBinario, toque }) {
       <button type="button" class="u-botao cre-mini${estado(i) === 'vencido' ? ' cre-urgente' : ''}" data-cre="substituir" data-id="${esc(i.id)}">${SVG.trocar}Substituir</button></span></div>`;
   }
   const linhaFalta = (c, dono) => `<button type="button" class="cre-linha is-falta" data-cre="novo" data-tipo="${c.tipo}" data-dono="${esc(dono)}">
-      <span class="cre-caixa is-mais" aria-hidden="true">+</span><span class="cre-txt"><b>${esc(c.nome)}</b><small>Registrar</small></span>
+      <span class="cre-caixa is-mais" aria-hidden="true">+</span><span class="cre-txt"><b>${esc(c.nome)}</b></span>
       <span class="cre-etqs"><span class="ini-etq atencao">falta</span></span><span class="cre-acoes"></span></button>`;
   const pendentesHtml = (p, dono) => [...p.vencidos.map((i) => linhaPendente(i)), ...p.vencem.map((i) => linhaPendente(i)),
     ...p.faltam.map((c) => linhaFalta(c, dono))].join('');
   const emDiaTxt = (p) => `<p class="cre-emdia">${p.emDia ? `${p.emDia} ${p.emDia === 1 ? 'documento em dia' : 'documentos em dia'}` : 'Nenhum documento em dia ainda'}</p>`;
 
   function blocoEmpresa() {
-    const id = 'o:empresa';
     const ps = ['constituicao', 'sede'].map((l) => [l, pendencias(l, EMPRESA)]);
     const tudo = { vencidos: [], vencem: [], faltam: [], emDia: 0 };
     for (const [, p] of ps) { tudo.vencidos.push(...p.vencidos); tudo.vencem.push(...p.vencem); tudo.faltam.push(...p.faltam); tudo.emDia += p.emDia; }
     const corpo = ps.map(([l, p]) => {
       const h = pendentesHtml(p, EMPRESA);
-      return h ? `<div class="bol-sub">${esc(Q.lugares[l].nome)}</div><div class="cre-lista">${h}</div>` : '';
+      return h ? `<div class="ui-lista__grupo">${esc(Q.lugares[l].nome)}</div><div class="cre-lista">${h}</div>` : '';
     }).join('');
-    return `<section class="bol-bloco cre-bloco${recolhidos.has(id) ? ' fechado' : ''}">
-        ${cabBloco(id, 'Empresa', contaTxt(tudo), ['Abrir Empresa', '#/empresa'])}
-        ${recolhidos.has(id) ? '' : `<div class="cre-corpo">${corpo}${emDiaTxt(tudo)}</div>`}
-      </section>`;
+    return secao({ titulo: 'Empresa', lado: contaTxt(tudo) + link('Abrir Empresa', '#/empresa'), corpo: bandeja(corpo || emDiaTxt(tudo)) });
   }
 
   function blocoEquipe() {
-    const id = 'o:equipe';
     const tudo = { vencidos: [], vencem: [], faltam: [], emDia: 0 };
     const corpo = Q.equipe.map((e) => {
       const p = pendencias('equipe', e.id);
       tudo.vencidos.push(...p.vencidos); tudo.vencem.push(...p.vencem); tudo.faltam.push(...p.faltam); tudo.emDia += p.emDia;
       const h = pendentesHtml(p, e.id);
-      return `<a class="bol-sub cre-sub-link" href="#/equipe/${esc(e.id)}">${esc(e.nome)}<span>${h ? '' : 'em dia · '}abrir a ficha${SVG.ir}</span></a>
+      return `<a class="ui-lista__grupo cre-sub-link" href="#/equipe/${esc(e.id)}">${esc(e.nome)}<span>${h ? '' : 'Em dia, '}abrir a ficha${SVG.ir}</span></a>
         ${h ? `<div class="cre-lista">${h}</div>` : ''}`;
     }).join('');
-    return `<section class="bol-bloco cre-bloco${recolhidos.has(id) ? ' fechado' : ''}">
-        ${cabBloco(id, 'Equipe', contaTxt(tudo), ['Abrir Equipe', '#/equipe'])}
-        ${recolhidos.has(id) ? '' : `<div class="cre-corpo">${corpo || '<p class="cre-vazio">Ninguém ativo na equipe.</p>'}${emDiaTxt(tudo)}</div>`}
-      </section>`;
+    return secao({ titulo: 'Equipe', lado: contaTxt(tudo) + link('Abrir Equipe', '#/equipe'), corpo: bandeja(corpo || '<p class="cre-vazio">Ninguém ativo na equipe.</p>') });
   }
 
   function desenharPagina() {
     if (!pagina?.isConnected) return;
-    const lado = Q?.hoje ? `Hoje, ${dataBr(Q.hoje)}` : '';
-    const cab = `<div class="cab"><h1 class="u-titulo">Credenciais</h1>${lado ? `<div class="lado u-apoio">${esc(lado)}</div>` : ''}</div>`;
+    const cab = cabecalho('Credenciais');
     if (!Q) { pagina.innerHTML = cab + '<p class="u-apoio cre-carregando">Carregando…</p>'; return; }
     const t = contas();
     const y = window.scrollY;
     pagina.innerHTML = cab + `
       ${numeros([
-        { rotulo: 'Vencidos', valor: t.vencidos, apoio: t.vencidos ? 'substitua para o aviso sair' : 'nenhum', tom: t.vencidos ? 'problema' : '' },
+        { rotulo: 'Vencidos', valor: t.vencidos, apoio: t.vencidos ? 'substitua' : 'nenhum', tom: t.vencidos ? 'problema' : '' },
         { rotulo: 'Vencem em breve', valor: t.vencem, apoio: `nos próximos ${Q.aviso_dias} dias` },
-        { rotulo: 'Faltando', valor: t.faltam, apoio: 'exigidos e não registrados' },
+        { rotulo: 'Faltando', valor: t.faltam, apoio: 'exigidos em edital' },
         { rotulo: 'Em dia', valor: t.emDia, apoio: 'válidos ou sem validade' },
       ], { estatico: true })}
-      <section class="cre-sec">
-        <h2 class="cre-sec__titulo">Aqui</h2>
-        <div class="blocos-fluxo cre-fluxo">${['regularidade', 'economico', 'cadastros', 'projeto'].map(blocoLugar).join('')}</div>
-      </section>
-      <section class="cre-sec">
-        <h2 class="cre-sec__titulo">Nas outras páginas</h2>
-        <div class="blocos-fluxo cre-fluxo">${blocoEmpresa()}${blocoEquipe()}</div>
-      </section>
-      <section class="pas-notas">
-        <div><h3 class="u-rotulo">Onde mora cada documento</h3>
-          <p><b>Empresa</b>: constituição e registros (contrato social, CNPJ, inscrições, CAU da PJ) e a sede (alvará, comprovante).
-          <b>Equipe</b>: o registro no conselho, as CATs, diplomas, currículo, vínculo, procuração e identidade, na ficha de cada pessoa.
-          <b>Aqui</b>: o que é da empresa mas vence ou depende de fora (certidões, balanço, cadastros) e, por ora, os atestados e RRTs dos projetos.</p>
-          <p>Declarações de cada edital (art. 63, equipe técnica, visita) saem da Emissão de documentos avulsos; inscrição e anonimato de concurso ficam no <code>00-adm</code> do projeto.</p></div>
-        <div><h3 class="u-rotulo">Validade e aviso</h3>
-          <p>Documento com validade mostra até quando vale; a partir de ${Q.aviso_dias} dias antes, aparece como “vence em”. <b>Vencido, ele avisa na Início</b>, e o aviso só sai quando o documento é substituído (ou arquivado, se deixou de ser preciso).</p>
-          <p>Substituir registra o novo e arquiva o anterior. A validade de um documento vencido não se edita.</p></div>
-        <div><h3 class="u-rotulo">Faltando</h3>
-          <p>Conta só os documentos que todo edital costuma pedir. Na equipe, só para quem tem registro no conselho. Opcionais e “mais um” (CAT, balanço de outro exercício, outro portal) ficam nas etiquetas tracejadas do fim de cada lista.</p>
-          <p>Senhas de portais nunca entram no Universo: registre só que a conta existe.</p></div>
-      </section>`;
+      <div class="cre-colunas"><div>${['regularidade', 'economico'].map(blocoLugar).join('')}${blocoEmpresa()}</div>
+        <div>${['cadastros', 'projeto'].map(blocoLugar).join('')}${blocoEquipe()}</div></div>`;
     window.scrollTo(0, y);
   }
 

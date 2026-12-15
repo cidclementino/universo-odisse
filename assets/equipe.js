@@ -9,6 +9,7 @@
 // conferência; nos documentos, a prévia mostra a caixa do lugar dela e o PNG entra só na emissão.
 
 import { lerCopia, gravarCopia, apagarCopia, igual, imagemGuardada } from './memoria.js';
+import { secao, bandeja } from '../base/v2/componentes.js';
 
 const SITE = 'https://www.odisse.com.br/images/equipe/';
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR',
@@ -26,7 +27,7 @@ const forma = (item, t) => (item ? (t === 'f' ? item.nome_f : item.nome_m) : '')
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // ---- imagens (mesmo sistema do odisse.com.br: WebP 0,82 ou JPEG 0,86; 2400 / 1200 / 960 pelo lado maior)
-async function reduzir(bmp, max) {
+export async function reduzir(bmp, max) {
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
   const c = document.createElement('canvas');
@@ -38,7 +39,7 @@ async function reduzir(bmp, max) {
   if (!blob || blob.type !== 'image/webp') blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
   return { blob, w, h };
 }
-const sha256 = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
+export const sha256 = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
   .map((b) => b.toString(16).padStart(2, '0')).join('');
 
 // Assinatura: aceita PNG com transparência ou foto/digitalização com fundo claro (o fundo vira transparente);
@@ -185,10 +186,8 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
     raiz.innerHTML = `<div class="cab"><div><h1 class="u-titulo">Equipe</h1></div>
         <div class="acoes-cab"><a class="u-botao" href="#/equipe/cargos">Cargos e títulos</a>
           <a class="u-botao forte" href="#/equipe/nova">+ Pessoa</a></div></div>
-      <section class="bloco"><span class="u-rotulo">Na equipe</span>
-        <div class="eq-grade">${ativos.map(cartao).join('') || '<p class="u-apoio">Ninguém ainda.</p>'}</div></section>
-      ${inativos.length ? `<section class="bloco"><span class="u-rotulo">Já passaram pela equipe</span>
-        <div class="eq-grade">${inativos.map(cartao).join('')}</div></section>` : ''}`;
+      ${secao({ titulo: 'Na equipe', n: ativos.length, corpo: bandeja(`<div class="eq-grade">${ativos.map(cartao).join('') || '<p class="u-apoio">Ninguém ainda.</p>'}</div>`, { cartao: false }) })}
+      ${inativos.length ? `${secao({ titulo: 'Já passaram pela equipe', n: inativos.length, corpo: bandeja(`<div class="eq-grade">${inativos.map(cartao).join('')}</div>`, { cartao: false }) })}` : ''}`;
     preencherFotos(raiz, q.itens);
   }
 
@@ -392,13 +391,13 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
         <h1 class="u-titulo">${esc(pes.nome)}</h1><p class="u-apoio" data-resumo></p></div>
         ${ativo ? '' : `<div class="acoes-cab"><span class="chip">desligado${reg.ate ? ' em ' + esc(dataBr(reg.ate)) : ''}</span></div>`}</div>
       <form class="eq-ficha" autocomplete="off">
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Pessoa, cargo e registro</h2>
+        <section class="ui-secao"><div class="ui-secao__cab"><h2 class="ui-secao__tit">Pessoa, cargo e registro</h2></div><div class="ui-bandeja"><div class="ui-cartao pf-dentro">
           <div class="eq-tres">
             <div class="eq-foto-grande"><span class="eq-foto g" data-foto="${esc(id)}" data-variante="m">${reg.foto_id ? '' : `<i>${esc(iniciais(pes.nome))}</i>`}</span>
               <div class="eq-assin-acoes"><label class="u-botao eq-arquivo">${reg.foto_id ? 'Trocar foto' : 'Enviar foto'}<input type="file" accept="image/*" data-arquivo="foto"></label>
               ${reg.foto_id ? '<button type="button" class="u-botao" data-acao="enquadrar">Enquadrar</button>' : ''}
               ${reg.foto_id ? '' : `<button type="button" class="u-botao" data-acao="foto-site">Trazer do site</button>`}</div>
-              <small class="u-apoio">Ao enviar, você enquadra a foto (zoom e posição). Vai para o acervo, nos três tamanhos do site.</small></div>
+              </div>
             <div class="eq-col">
               <label class="u-campo"><span>Nome</span><input name="nome" value="${esc(pes.nome)}" required></label>
               <label class="u-campo"><span>E-mail</span><input name="email" type="email" value="${esc(pes.email || '')}"></label>
@@ -417,19 +416,18 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
                   ${UFS.map((u) => `<option${reg.registro_uf === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
                 <label class="u-campo"><span>Número de registro</span><input name="registro" value="${esc(reg.registro || '')}" placeholder="A123456-7"></label>
               </div>
-              <small class="u-apoio">Cargos e títulos se editam na lista da página Equipe.</small>
             </div>
-          </div></section>
+          </div></div></div></section>
 
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Documentos</h2>
-          <div data-docs="equipe"></div></section>
+        <section class="ui-secao"><div class="ui-secao__cab"><h2 class="ui-secao__tit">Documentos</h2></div><div class="ui-bandeja"><div class="ui-cartao pf-dentro">
+          <div data-docs="equipe"></div></div></div></section>
 
-        <section class="u-cartao eq-sec" data-contrato><div class="eq-sec-cab"><h2 class="u-subtitulo">Dados para contrato</h2>
-            <button type="button" class="u-botao" data-acao="contrato">Mostrar</button></div>
-          <p class="u-apoio eq-restrito">Dados restritos (CPF, RG, endereço): só aparecem quando pedidos, e cada abertura fica registrada.</p>
-          <div data-contrato-corpo></div></section>
+        <section class="ui-secao" data-contrato><div class="ui-secao__cab"><h2 class="ui-secao__tit">Dados para contrato</h2>
+            <div class="ui-secao__lado"><button type="button" class="ui-acao" data-acao="contrato">Mostrar</button></div></div>
+          <div class="ui-bandeja"><div class="ui-cartao pf-dentro"><p class="u-apoio eq-restrito">CPF, RG e endereço. Cada abertura fica registrada.</p>
+          <div data-contrato-corpo></div></div></div></section>
 
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Assinatura</h2>
+        <section class="ui-secao"><div class="ui-secao__cab"><h2 class="ui-secao__tit">Assinatura</h2></div><div class="ui-bandeja"><div class="ui-cartao pf-dentro">
           <div class="eq-tres">
             <div class="u-campo"><span>Pode assinar</span>${USOS.map(([k, n, ajuda]) =>
               `<label class="eq-check"><input type="checkbox" name="assina" value="${k}"${assina.includes(k) ? ' checked' : ''}> ${n} <small>${ajuda}</small></label>`).join('')}</div>
@@ -439,28 +437,27 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
               <div class="u-campo"><span>Rubrica (iniciais)</span>
                 <div class="eq-assin-acoes"><label class="u-botao eq-arquivo">${reg.assinatura_id ? 'Trocar rubrica' : 'Enviar rubrica'}<input type="file" accept="image/png,image/jpeg,image/webp" data-arquivo="assinatura"></label>
                   ${reg.assinatura_id ? '<button type="button" class="u-botao perigo" data-acao="tirar-assinatura">Tirar</button>' : ''}</div>
-                <small>Sai abaixo da identificação. PNG com fundo transparente, ou foto/digitalização em papel branco (o fundo é tirado aqui).
-                Fica guardada à parte e só entra no PDF na hora de emitir; cada uso fica registrado.</small></div>
+                <small>PNG transparente ou foto em papel branco. Só entra no PDF ao emitir.</small></div>
             </div>
             <div><span class="u-rotulo">Como sai no documento</span>
               <div class="eq-folha"><div data-bloco></div></div>
               <div class="eq-alterna"><label><input type="radio" name="vista-assin" value="emitido" checked> Emitido</label>
                 <label><input type="radio" name="vista-assin" value="previa"> Prévia (caixa)</label></div></div>
-          </div></section>
+          </div></div></div></section>
 
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Site</h2>
+        <section class="ui-secao"><div class="ui-secao__cab"><h2 class="ui-secao__tit">Site</h2></div><div class="ui-bandeja"><div class="ui-cartao pf-dentro">
           <div class="eq-tres">
             <div class="u-campo">${chk('publico', reg.publico, 'Aparece na página Sobre do site')}
               <small>A ordem no site segue a lista de cargos.</small></div>
             <label class="u-campo"><span>Bio <span class="lingua">PT</span></span><textarea name="bio_pt" rows="7" maxlength="2000">${esc(reg.bio_pt || '')}</textarea></label>
             <label class="u-campo"><span>Bio <span class="lingua en">EN</span></span><textarea name="bio_en" rows="7" maxlength="2000">${esc(reg.bio_en || '')}</textarea>
-              <small>Vazia = no site em inglês a pessoa aparece sem bio (em vez do texto em português).</small></label>
-          </div></section>
+              <small>Vazia, o site em inglês mostra a pessoa sem bio.</small></label>
+          </div></div></div></section>
 
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Vínculo e custo</h2>
+        <section class="ui-secao"><div class="ui-secao__cab"><h2 class="ui-secao__tit">Vínculo e custo</h2></div><div class="ui-bandeja"><div class="ui-cartao pf-dentro">
           <div class="eq-tres">
             <label class="u-campo"><span>Custo por hora (R$)</span><input name="custo_hora" inputmode="decimal" value="${reg.custo_hora != null ? (reg.custo_hora / 100).toFixed(2).replace('.', ',') : ''}">
-              <small>Só sócios. Não aparece para o vendas, os fornecedores nem o marketing.</small></label>
+              <small>Só sócios. Não aparece em vendas, fornecedores e marketing.</small></label>
             <label class="u-campo"><span>Na equipe desde</span><input type="date" name="desde" value="${esc(reg.desde || '')}"></label>
             <label class="u-campo"><span>Até</span><input type="date" name="ate" value="${esc(reg.ate || '')}"${ativo ? '' : ' readonly'}>
               <small>${ativo ? 'Preenchida ao desligar.' : 'Data do desligamento.'}</small></label>
@@ -470,7 +467,7 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
                <small class="u-apoio">Preenche “Até” com hoje (ou a data já escrita) e tira a pessoa dos seletores e do banco de horas.
                Horas e documentos antigos continuam com o nome.</small>`
             : `<button type="button" class="u-botao" data-acao="religar">Trazer de volta à equipe</button>
-               <small class="u-apoio">Volta para os seletores e o banco de horas; a data de saída é apagada.</small>`}</div></section>
+               <small class="u-apoio">Volta para os seletores e o banco de horas; a data de saída é apagada.</small>`}</div></div></div></section>
 
         <div class="barra-salvar"><span class="u-apoio" data-estado></span><button class="u-botao forte" type="submit">Salvar</button></div>
       </form>`;

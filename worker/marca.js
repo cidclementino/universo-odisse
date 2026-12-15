@@ -76,8 +76,10 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
   const telefone = txt(c.telefone, 40, true, 'Telefone');
   const digitos = telefone.replace(/\D/g, '');
   if (digitos.length < 10 || digitos.length > 15) throw new Error('Telefone: número incompleto (use +55 DDD número)');
-  // WhatsApp sai do telefone: um número só, sem chance de ficarem diferentes
-  d.contato = { ...d.contato, email, telefone, whatsapp: digitos, whatsapp_link: 'https://wa.me/' + digitos };
+  // WhatsApp: número próprio (0040), guardado só com os dígitos; vazio = os sites não mostram WhatsApp
+  const whatsapp = String(c.whatsapp ?? digitos).replace(/\D/g, '');
+  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) throw new Error('WhatsApp: número incompleto (use +55 DDD número)');
+  d.contato = { ...d.contato, email, telefone, whatsapp, whatsapp_link: whatsapp ? 'https://wa.me/' + whatsapp : '' };
 
   const e = novo.endereco || d.endereco || {};
   d.endereco = {
@@ -127,6 +129,13 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
     });
   }
 
+  // esquema principal e secundário de um núcleo: ids de `esquemas`; vazio = ainda não escolhido
+  const doNucleo = (v, n, nome) => Object.fromEntries(['principal', 'secundario'].map((k) => {
+    const id = String(v?.[k] ?? n?.[k] ?? '');
+    if (id && !(d.esquemas || []).some((e) => e.id === id)) throw new Error(`Esquema de ${nome}: escolha um da lista`);
+    return [k, id];
+  }));
+
   // núcleos: ids e siglas fixos (os sites e os códigos dependem deles)
   const vindos = Object.fromEntries((novo.nucleos || []).map((n) => [n.id, n]));
   d.nucleos = d.nucleos.map((n) => {
@@ -134,25 +143,42 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
     const out = {
       ...n,
       nome: txt(v.nome ?? n.nome, 60, true, `Núcleo ${n.id}`),
-      conteudo: txt(v.conteudo ?? n.conteudo, 120, false, `Conteúdo de ${n.nome}`),
     };
-    if ('conteudo_en' in n || 'conteudo_en' in v) out.conteudo_en = txt(v.conteudo_en ?? n.conteudo_en, 120, false, `Conteúdo de ${n.nome} (inglês)`);
+    // texto do núcleo na página Sobre do site
+    if ('descricao' in n || 'descricao' in v) {
+      out.descricao = txt(v.descricao ?? n.descricao, 400, false, `Descrição de ${n.nome}`);
+      out.descricao_en = txt(v.descricao_en ?? n.descricao_en, 400, false, `Descrição de ${n.nome} (inglês)`);
+    }
+    if (n.esquemas || v.esquemas) out.esquemas = doNucleo(v.esquemas, n.esquemas, n.nome);
     if (n.selo) {
       const vs = v.selo || {};
       out.selo = {
         ...n.selo,
         nome: txt(vs.nome ?? n.selo.nome, 40, true, `Nome do selo de ${n.nome}`),
-        uso: txt(vs.uso ?? n.selo.uso, 160, false, `Uso do selo ${n.selo.nome}`),
-        uso_en: txt(vs.uso_en ?? n.selo.uso_en, 160, false, `Uso do selo ${n.selo.nome} (inglês)`),
       };
     }
-    // logos: só o nome muda aqui, achado pelo slot (id); arquivo, id e mono só mudam pelo envio (incluirLogo)
+    // logos: só o nome muda aqui, achado pelo slot (id); a atribuição é fixa, e arquivo e mono só mudam pelo envio (incluirLogo)
     if (n.logos) {
       const vl = Object.fromEntries((Array.isArray(v.logos) ? v.logos : []).filter((l) => l && l.id).map((l) => [l.id, l]));
       out.logos = n.logos.map((l) => ({ ...l, nome: txt(vl[l.id]?.nome ?? l.nome, 60, true, `Nome da peça ${l.id}`) }));
     }
     return out;
   });
+
+  // núcleo novo: entra sem logos (vão pelo envio, um por atribuição); o link vira um site com a chave dele
+  for (const v of novo.nucleos || []) {
+    if (d.nucleos.some((n) => n.id === v.id)) continue;
+    const nome = txt(v.nome, 60, true, 'Nome do núcleo');
+    if (!/^[a-z][a-z0-9-]{1,30}$/.test(v.id || '')) throw new Error(`${nome}: nome sem letras que sirvam de identificação`);
+    const sigla = txt(v.sigla, 3, true, `Sigla de ${nome}`).toUpperCase();
+    if (!/^[A-Z]{2,3}$/.test(sigla)) throw new Error(`Sigla de ${nome}: duas ou três letras`);
+    if (d.nucleos.some((n) => n.sigla === sigla)) throw new Error(`Sigla de ${nome}: ${sigla} já é de outro núcleo`);
+    const chave = /^[a-z][a-z0-9-]{1,40}$/.test(v.sites?.[0] || '') ? v.sites[0] : `nucleo-${v.id}`;
+    if (!(chave in d.sites)) d.sites = { ...d.sites, [chave]: link(novo.sites?.[chave], `Link de ${nome}`) };
+    d.nucleos.push({ id: v.id, nome, sigla,
+      descricao: txt(v.descricao, 400, false, `Descrição de ${nome}`), descricao_en: txt(v.descricao_en, 400, false, `Descrição de ${nome} (inglês)`),
+      esquemas: doNucleo(v.esquemas, null, nome), sites: [chave], redes: [], logos: [] });
+  }
 
   d.atualizado = hoje;
   return d;
@@ -250,38 +276,33 @@ export function gerarFavicon(selo, dados) {
 `;
 }
 
-// pedido: { nucleo, modo: 'novo'|'substituir', alvo?, nome? }
+// pedido: { nucleo, atribuicao, nome? }
+// O envio é por atribuição (logo principal, assinatura horizontal, selo…), lista fixa em `atribuicoes`: cada núcleo tem
+// no máximo uma peça por atribuição. Se já existe, o arquivo é trocado no mesmo endereço; se falta, nasce o dela.
 export function incluirLogo(atual, pedido, svg, hoje = hojeBrasilia()) {
   const d = structuredClone(atual);
   const n = d.nucleos.find((x) => x.id === pedido.nucleo);
   if (!n) throw new Error('núcleo desconhecido');
-  n.logos = n.logos || [];
+  const atr = (d.atribuicoes || []).find((a) => a.id === pedido.atribuicao);
+  if (!atr) throw new Error('atribuição desconhecida');
   const mono = ehMono(svg);
-
-  if (pedido.modo === 'substituir') {
-    const alvo = String(pedido.alvo || '');
-    const peca = n.logos.find((l) => l.arquivo === alvo);
-    const ehSelo = n.selo?.arquivo === alvo;
-    if (!peca && !ehSelo) throw new Error('escolha uma peça deste núcleo para substituir');
-    if (ehSelo && !mono) throw new Error('o selo precisa ser de uma cor só (currentColor)');
-    if (peca) {
-      if (mono) peca.mono = true; else delete peca.mono;
-      if (pedido.nome) peca.nome = txt(pedido.nome, 60, true, 'Nome da peça');
-    }
-    d.atualizado = hoje;
-    return { dados: d, caminho: alvo, nome: peca ? peca.nome : `Selo ${n.selo.nome}` };
-  }
-
-  if (pedido.modo !== 'novo') throw new Error('modo desconhecido');
-  // slot novo: o número seguinte ao maior já usado no núcleo (um slot nunca é reaproveitado)
-  const nums = n.logos.map((l) => +((String(l.id || '').match(/-(\d+)$/) || [])[1] || 0));
-  const prox = String(Math.max(0, ...nums) + 1).padStart(2, '0');
-  const id = `${n.id}-${prox}`;
-  const caminho = `logos/odisse-${id}.svg`;
-  // nome de exibição, se vier em branco: o núcleo e o número do slot (Estúdio 06, Elaia 03…)
-  const prefixo = n.marca_mae ? 'Estúdio' : n.nome.replace(/^Odisse /, '');
-  const nome = txt(pedido.nome || `${prefixo} ${prox}`, 60, true, 'Nome da peça');
-  n.logos.push(mono ? { id, nome, arquivo: caminho, mono: true } : { id, nome, arquivo: caminho });
+  const curto = n.nome.replace(/^Odisse /, '');
   d.atualizado = hoje;
-  return { dados: d, caminho, nome };
+
+  if (atr.id === 'selo') {
+    if (!mono) throw new Error('o selo precisa ser de uma cor só (currentColor)');
+    n.selo ||= { nome: txt(pedido.nome || `Selo ${curto}`, 40, true, 'Nome do selo'), arquivo: `selos/odisse-${n.id}.svg` };
+    return { dados: d, caminho: n.selo.arquivo, nome: `${curto}, ${atr.nome}` };
+  }
+  n.logos = n.logos || [];
+  let peca = n.logos.find((l) => l.atribuicao === atr.id);
+  if (!peca) {
+    const id = `${n.id}-${atr.id.replace(/_/g, '-')}`;
+    peca = { id, atribuicao: atr.id, nome: txt(pedido.nome || `${curto} ${atr.nome.toLowerCase()}`, 60, true, 'Nome'), arquivo: `logos/odisse-${id}.svg` };
+    n.logos.push(peca);
+    const ordem = d.atribuicoes.map((a) => a.id);
+    n.logos.sort((a, b) => ordem.indexOf(a.atribuicao) - ordem.indexOf(b.atribuicao));
+  }
+  if (mono) peca.mono = true; else delete peca.mono;
+  return { dados: d, caminho: peca.arquivo, nome: `${curto}, ${atr.nome}` };
 }

@@ -33,7 +33,7 @@
 // Mapa de preços (exige a senha da equipe):
 //   GET  /api/precos           -> { em, contratos, concursos } do Radar (ponto de entrada Universo, precos())
 //
-//   POST /api/marca/logo <- { sha, nucleo, modo: 'novo'|'substituir', alvo?, nome?, svg }
+//   POST /api/marca/logo <- { sha, nucleo, atribuicao, nome?, svg }
 //                       -> { dados, sha, commit, caminho }. O SVG é conferido (só desenho) e entra no
 //                       mesmo commit que atualiza a lista de logos do núcleo no odisse.json.
 // Depois de cada gravação da Marca, o hub pede a publicação do odisse.com.br (pedirSite). Trocar o selo do
@@ -243,7 +243,7 @@ export default {
         if (!env.MARCA_GITHUB_TOKEN) return erro('falta o token do GitHub (MARCA_GITHUB_TOKEN) no servidor', 503);
         if (request.method !== 'POST') return erro('método não aceito', 405);
         const corpo = await request.json().catch(() => null);
-        if (!corpo?.sha || !corpo.svg) return erro('envie { sha, nucleo, modo, svg }', 400);
+        if (!corpo?.sha || !corpo.svg) return erro('envie { sha, nucleo, atribuicao, svg }', 400);
         const atual = await lerMarca(env);
         if (atual.sha !== corpo.sha) return json({ error: 'conflito', ...atual }, 409);
 
@@ -253,8 +253,7 @@ export default {
           r = incluirLogo(atual.dados, corpo, svg);
           if (r.caminho === seloMae(r.dados)) favicon = gerarFavicon(svg, r.dados);
         } catch (e) { return erro(e.message, 422); }
-        const acao = corpo.modo === 'substituir' ? 'substitui' : 'acrescenta';
-        const g = await gravarVarios(env, `Logo: ${acao} ${r.nome} (${r.caminho}) (pelo Universo)`, [
+        const g = await gravarVarios(env, `Logo: ${r.nome} (${r.caminho}) (pelo Universo)`, [
           { caminho: r.caminho, texto: svg },
           { caminho: ARQUIVO, texto: JSON.stringify(r.dados, null, 2) + '\n' },
           ...(favicon ? [{ caminho: FAVICON, texto: favicon }] : []),
@@ -273,9 +272,9 @@ export default {
 
 // ---- site (odisse.com.br) -------------------------------------------------
 // A página Sobre do site lê a equipe daqui (equipe/publica). Quando a equipe, os cargos ou os títulos mudam
-// (ou o nome de uma pessoa, pelo hub), pede ao site que regere as páginas estáticas, como o painel do site faz.
+// (ou a foto do estúdio, na Empresa, ou o nome de uma pessoa, pelo hub), pede ao site que regere as páginas estáticas, como o painel do site faz.
 // Ligação: [[services]] SITE_ODISSE → site-odisse, ponto de entrada "Universo" (método gerar).
-const MUDA_O_SITE = /^\/api\/v1\/(equipe|cargos|titulos)(\/|$)/;
+const MUDA_O_SITE = /^\/api\/v1\/(equipe|cargos|titulos|empresa)(\/|$)/;
 function avisarSite(env, ctx, ferramenta, pathname) {
   if (!(MUDA_O_SITE.test(pathname) || (ferramenta === 'hub' && pathname.startsWith('/api/v1/pessoas/')))) return;
   pedirSite(env, ctx, 'universo:equipe');

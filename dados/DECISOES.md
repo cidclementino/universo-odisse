@@ -271,3 +271,13 @@ repositório; rotas versionadas.
 - Links do próprio Odisse levam `origem=links` (formulários, funil, métricas). Visitas e cliques contados por dia,
   sem cookies (aba Cliques).
 
+## Foto do estúdio, WhatsApp e textos do site (0040)
+
+- `empresa.foto_id`: a foto do estúdio, enviada em Perfil › Empresa. O site lê em `empresa/publica` e `empresa/:id/foto`
+  (Worker `site-odisse`, `/img/u-emp_odisse-<arq>`). Sem foto, o site usa a que está guardada nele.
+- `empresa.whatsapp`: número próprio, separado do telefone (começou igual). Vazio = os sites não mostram WhatsApp.
+- Texto longo da Empresa → texto do Sobre. `nucleos[].descricao` e `descricao_en` (odisse.json, Perfil › Marca › Núcleos) → núcleos do
+  Sobre, com o endereço do site ou da rede do núcleo. No painel do site fica só o texto de cada link.
+- Endereços de sites e redes: em Perfil › Canais; o do núcleo, também em Marca › Núcleos (o mesmo valor no odisse.json).
+- Logos por atribuição: a lista fixa `atribuicoes` do odisse.json dita quais logos cada núcleo precisa ter, e é por ela que sites e
+  ferramentas devem achar a peça. O nome é livre; a atribuição não se edita no painel. O selo é a atribuição `selo` (em `nucleos[].selo`).

@@ -8,6 +8,8 @@
 //   GET  equipe/publica                 -> só quem "aparece no site" (nome, cargo PT/EN, bios, foto). Única rota
 //                                          da equipe aberta ao site.
 //   GET  equipe/:id/foto?variante=g|m|s -> a foto (o site só vê a de quem é público).
+//   GET  empresa/publica                -> a foto do estúdio (id e medidas), para o site. 0040
+//   GET  empresa/:id/foto?variante=g|m|s -> a foto do estúdio.
 //   PUT  equipe/:id/assinatura?versao=N -> (só o hub) PNG da assinatura manuscrita, até 2 MB. Vira um arquivo
 //                                          `protegido` no R2; o anterior é arquivado (nada se apaga).
 //   POST equipe/:id/assinatura/remover { versao } -> (só o hub) tira a assinatura da pessoa.
@@ -95,14 +97,17 @@ async function foto(env, ferramenta, id, url, cors, h) {
   if (ferramenta === 'site') {
     if (!(e.publico && e.ativo)) throw new ErroApi(404, 'pessoa não encontrada');
   } else h.exigir('equipe', ferramenta, 'L');
-  if (!e.foto_id) throw new ErroApi(404, 'sem foto');
-  const arq = await env.DB.prepare('SELECT protegido FROM arquivos WHERE id = ?').bind(e.foto_id).first();
+  return servirFoto(env, ferramenta, e.foto_id, url, cors);
+}
+async function servirFoto(env, ferramenta, fotoId, url, cors) {
+  if (!fotoId) throw new ErroApi(404, 'sem foto');
+  const arq = await env.DB.prepare('SELECT protegido FROM arquivos WHERE id = ?').bind(fotoId).first();
   if (!arq || arq.protegido) throw new ErroApi(404, 'sem foto');
   if (!env.ARQUIVOS) throw new ErroApi(503, 'armazenamento de arquivos (R2) ainda não ligado');
   const pedida = url.searchParams.get('variante') || 'g';
   if (!(pedida in VARIANTES)) throw new ErroApi(400, 'variante: g, m ou s');
   for (const v of { s: ['s', 'm', 'g'], m: ['m', 'g'], g: ['g'] }[pedida]) {
-    const obj = await env.ARQUIVOS.get(`arq/${e.foto_id}${VARIANTES[v]}`);
+    const obj = await env.ARQUIVOS.get(`arq/${fotoId}${VARIANTES[v]}`);
     if (!obj) continue;
     return new Response(obj.body, {
       headers: {
@@ -114,6 +119,19 @@ async function foto(env, ferramenta, id, url, cors, h) {
     });
   }
   throw new ErroApi(404, 'conteúdo ainda não enviado');
+}
+
+// Empresa: a foto do estúdio (página Sobre do site). Pública por natureza; os outros campos seguem as regras da tabela.
+async function rotasFotoEmpresa(env, ferramenta, m, id, acao, url, cors, h) {
+  if (m !== 'GET' || !(id === 'publica' || acao === 'foto')) return undefined;
+  if (ferramenta !== 'site') h.exigir('empresa', ferramenta, 'L');
+  if (id === 'publica') {
+    const e = await env.DB.prepare(`SELECT e.id, e.foto_id, a.largura, a.altura FROM empresa e LEFT JOIN arquivos a ON a.id = e.foto_id
+      WHERE e.arquivado_em IS NULL ORDER BY e.criado_em LIMIT 1`).first();
+    return e || {};
+  }
+  const e = await env.DB.prepare('SELECT foto_id FROM empresa WHERE id = ? AND arquivado_em IS NULL').bind(id).first();
+  return servirFoto(env, ferramenta, e?.foto_id, url, cors);
 }
 
 async function carregar(env, id, versao) {
@@ -232,6 +250,7 @@ async function lerAssinatura(env, ferramenta, id, url, cors) {
 
 // Devolve uma Response, um objeto (vira JSON) ou undefined (não é rota da equipe).
 export async function rotasEquipe(env, ferramenta, m, [rota, id, acao, n], corpo, url, request, cors, h) {
+  if (rota === 'empresa' && id) return rotasFotoEmpresa(env, ferramenta, m, id, acao, url, cors, h);
   if (rota !== 'equipe' || !id) return undefined;
   if (id === 'publica' && m === 'GET') {
     if (ferramenta !== 'site') h.exigir('equipe', ferramenta, 'L');

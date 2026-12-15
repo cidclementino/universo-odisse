@@ -2,11 +2,11 @@
 // #/pastas (Estrutura de pastas, em assets/pastas.js), #/acervo (Acervo de imagens, em assets/acervo.js).
 // Tudo vem de dois arquivos: ferramentas.json (aqui) e odisse.json (marca.odisse.com.br).
 // A página Marca mora em assets/marca.js; a página Documentos (#/documentos, aberta pela Biblioteca), em assets/documentos.js;
-// a página Equipe (#/equipe, seção própria da barra), em assets/equipe.js. (assets/ferramentas.js segue com os Canais.)
+// a página Equipe (#/equipe, seção própria da barra), em assets/equipe.js. Canais, em assets/ferramentas.js.
 
 // Só a Início, a casca e os Canais carregam na entrada; cada outra página baixa o seu arquivo quando é aberta
 // (MODULOS, abaixo) e fica guardada para as próximas vezes.
-import { criarFerramentas, aplicarTextos, textosGuardados, configCanais } from './ferramentas.js';
+import { criarCanais, aplicarTextos, textosGuardados } from './ferramentas.js';
 import { criarInicio, contagensDe, arvoreDe } from './inicio.js';
 import { lerCopia, gravarCopia } from './memoria.js';
 import { montarCasca, abas, esc } from '../base/v2/componentes.js';
@@ -63,7 +63,7 @@ function apiBinario(caminho, opcoes = {}) {
   });
 }
 
-const canais = criarFerramentas({ esc, api, toque, lerMapa: () => MAPA, config: configCanais(() => ODISSE) });
+const canais = criarCanais({ esc, api, toque, lerMapa: () => MAPA, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } });
 let casca = null; // menu lateral, topo e painel (base/v2)
 const inicio = criarInicio({ api, toque, lerCasca: () => casca });
 
@@ -73,7 +73,7 @@ const MODULOS = {
   credenciais: () => import('./credenciais.js').then((m) => m.criarCredenciais({ esc, api, apiBinario, toque })),
   documentos: () => import('./documentos.js').then((m) => m.criarDocumentos({ esc, api, apiBinario, toque, lerOdisse: () => ODISSE })),
   equipe: async () => { const [m, cred] = await Promise.all([import('./equipe.js'), modulo('credenciais')]); return m.criarEquipe({ esc, api, apiBinario, toque, cred }); },
-  empresa: async () => { const [m, cred] = await Promise.all([import('./empresa.js'), modulo('credenciais')]); return m.criarEmpresa({ esc, api, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } }); },
+  empresa: async () => { const [m, cred] = await Promise.all([import('./empresa.js'), modulo('credenciais')]); return m.criarEmpresa({ esc, api, apiBinario, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } }); },
   padroes: () => import('./padroes.js').then((m) => m.criarPadroes()),
   precos: () => import('./precos.js').then((m) => m.criarPrecos({ esc, api })),
   pastas: () => import('./pastas.js').then((m) => m.criarPastas({ esc, api, toque })),

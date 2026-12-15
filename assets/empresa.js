@@ -4,30 +4,35 @@
 // Onde mora: banco do Universo (tabela `empresa`, registro emp_odisse, migração 0018) — é daí que o contrato lê.
 // Ao salvar, a parte pública (nome, contato, endereço, textos) é copiada para o odisse.json da Marca, que o site
 // e as ferramentas continuam lendo; razão social, CNPJ e demais dados jurídicos ficam só no banco.
-// Desenho: o sistema de caixas da ficha da Equipe (eq-ficha, eq-sec, eq-tres) e a barra de salvar presa à base.
+// Desenho: blocos partidos (seção, bandeja, cartões) e a barra de salvar presa à base.
+// Apresentação (0040): a foto do estúdio e os textos. O site lê a foto em empresa/publica; enviar grava na hora.
 // Constituição e registros (0021): os dados jurídicos e, embaixo, os documentos de constituição e do CAU
 // da PJ; a caixa Contato e sede leva os documentos da sede. Os documentos gravam sozinhos (Gaveta, assets/credenciais.js);
 // os campos, pela Barra de salvar.
 // Dados bancários (0027): banco, agência, conta e PIX para o pagamento dos contratos. Só no banco do Universo
 // (fora da cópia pública; marketing e site não enxergam). Enquanto faltar algum, o Bloco mostra o aviso "a preencher".
 
-import { lerCopia, gravarCopia } from './memoria.js';
+import { lerCopia, gravarCopia, imagemGuardada } from './memoria.js';
+import { reduzir, sha256 } from './equipe.js';
+import { cabecalho, secao, bandeja } from '../base/v2/componentes.js';
+
+const SITE_API = 'https://site-odisse.reservaprojectbasework.workers.dev';
 
 const ID = 'emp_odisse';
 const COPIA = 'empresa';
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const TAMANHOS = [
-  ['curto', 'Curto', 200, 'Uma frase. Bio de rede social, cabeçalho de proposta, cartão de visita.'],
-  ['medio', 'Médio', 900, 'Um parágrafo. Rodapé do site, apresentação na proposta, ficha técnica.'],
-  ['longo', 'Longo', 4000, 'Três a quatro parágrafos (linha em branco entre eles). Página Sobre do site, portfólio.'],
+  ['curto', 'Curto', 200, 'Bio de rede social, cabeçalho de proposta, cartão de visita'],
+  ['medio', 'Médio', 900, 'Apresentação na proposta, ficha técnica'],
+  ['longo', 'Longo', 4000, 'Página Sobre do site, portfólio'],
 ];
 const CAMPOS = ['nome', 'nome_completo', 'nome_completo_en', 'razao_social', 'cnpj', 'inscricao_municipal', 'registro_cau', 'fundacao',
   'inscricao_estadual', 'capital_social', 'responsavel_tecnico_id',
-  'email', 'telefone', 'logradouro', 'bairro', 'cidade', 'uf', 'cep', 'caixa_postal',
+  'email', 'telefone', 'whatsapp', 'logradouro', 'bairro', 'cidade', 'uf', 'cep', 'caixa_postal',
   'banco', 'agencia', 'conta', 'pix',
   ...TAMANHOS.flatMap(([k]) => ['texto_' + k, 'texto_' + k + '_en'])];
 // o que vai para a cópia pública (odisse.json)
-const PUBLICOS = new Set(['nome', 'nome_completo', 'nome_completo_en', 'email', 'telefone', 'logradouro', 'bairro', 'cidade', 'uf', 'cep',
+const PUBLICOS = new Set(['nome', 'nome_completo', 'nome_completo_en', 'email', 'telefone', 'whatsapp', 'logradouro', 'bairro', 'cidade', 'uf', 'cep',
   'caixa_postal', ...TAMANHOS.flatMap(([k]) => ['texto_' + k, 'texto_' + k + '_en'])]);
 
 // capital social: digitado em reais, guardado em centavos
@@ -42,7 +47,7 @@ const BANCARIOS = [['banco', 'banco'], ['agencia', 'agência'], ['conta', 'conta
 const faltamBancarios = (d) => BANCARIOS.filter(([k]) => !d?.[k]).map(([, r]) => r);
 const valorDe = (k, bruto) => (k === 'capital_social' ? centavos(bruto) : (String(bruto ?? '').trim() || null));
 
-export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred }) {
+export function criarEmpresa({ esc, api, apiBinario, toque, lerOdisse, gravarOdisse, cred }) {
   let reg = null;          // registro como está no servidor
   let sujo = new Set();    // campos mudados e ainda não salvos
   window.addEventListener('beforeunload', (ev) => { if (sujo.size && location.hash.startsWith('#/empresa')) { ev.preventDefault(); ev.returnValue = ''; } });
@@ -57,10 +62,50 @@ export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred })
   const texto = (k, max, en) => {
     const nome = 'texto_' + k + (en ? '_en' : '');
     const v = reg?.[nome] ?? '';
-    return `<label class="u-campo"><span>${en ? '<span class="lingua en">EN</span>' : '<span class="lingua">PT</span>'}</span>
-      <textarea name="${nome}" rows="${k === 'curto' ? 3 : k === 'medio' ? 6 : 12}" maxlength="${max}">${esc(v)}</textarea>
-      <small class="emp-conta" data-conta="${nome}">${v.length} / ${max}</small></label>`;
+    return `<label class="u-campo"><span class="emp-lingua">${en ? 'Inglês' : 'Português'}<small data-conta="${nome}">${v.length} / ${max}</small></span>
+      <textarea name="${nome}" rows="${{ curto: 2, medio: 6, longo: 12 }[k]}" maxlength="${max}"${en ? ' placeholder="Sem tradução"' : ''}>${esc(v)}</textarea></label>`;
   };
+
+  // ---- foto do estúdio: a página Sobre do site. Sem foto aqui, mostra a que está no site, para trazer.
+  async function mostrarFoto(raiz) {
+    const q = raiz.querySelector('[data-foto-estudio]'), trazer = raiz.querySelector('[data-acao="foto-site"]');
+    if (reg.foto_id) {
+      const u = await imagemGuardada(`foto-${reg.foto_id}-m`, () => apiBinario(`/api/v1/empresa/${ID}/foto?variante=m`));
+      if (u && q.isConnected) q.style.backgroundImage = `url("${u}")`;
+      return;
+    }
+    const f = await fotoDoSite().catch(() => null);
+    if (!f || !q.isConnected) return;
+    q.style.backgroundImage = `url("${f}-m")`; trazer.hidden = false;
+  }
+  async function fotoDoSite() {
+    const d = await (await fetch(SITE_API + '/api/paginas/sobre')).json();
+    return d.foto?.ref ? `${SITE_API}/img/${d.foto.ref}` : null;
+  }
+  async function enviarFoto(raiz, arquivo) {
+    const est = raiz.querySelector('[data-foto-estado]');
+    est.textContent = 'Enviando…';
+    try {
+      const bmp = await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+      const vs = { g: await reduzir(bmp, 2400), m: await reduzir(bmp, 1200), s: await reduzir(bmp, 960) };
+      bmp.close?.();
+      let r = await api('/api/v1/arquivos', { method: 'POST', body: JSON.stringify({ dono_id: ID, nome_original: arquivo.name || 'estudio.jpg',
+        tipo_mime: vs.g.blob.type, categoria: 'imagem', sha256: await sha256(vs.g.blob), largura: vs.g.w, altura: vs.g.h, direitos: 'livre', texto_alternativo: 'Estúdio Odisse' }) });
+      let arq = r.registro?.id; // 409: a mesma foto já está no acervo
+      if (r.status >= 400 && !(r.status === 409 && arq)) throw new Error(r.erro || r.status);
+      if (r.status !== 409) for (const [v, x] of Object.entries(vs)) {
+        const e = await apiBinario(`/api/v1/arquivos/${arq}/conteudo?variante=${v}`, { method: 'PUT', body: x.blob, headers: { 'Content-Type': x.blob.type } });
+        if (!e.ok) throw new Error('envio da imagem: ' + e.status);
+      }
+      r = await api(`/api/v1/empresa/${ID}`, { method: 'PATCH', body: JSON.stringify({ versao: reg.versao, foto_id: arq }) });
+      if (r.status >= 400) throw new Error(r.erro || r.status);
+      reg = { ...reg, foto_id: r.registro.foto_id, versao: r.registro.versao, atualizado_em: r.registro.atualizado_em };
+      gravarCopia(COPIA, r.registro);
+      est.textContent = ''; raiz.querySelector('[data-acao="foto-site"]').hidden = true;
+      raiz.querySelector('[data-foto-rot]').textContent = 'Trocar foto';
+      mostrarFoto(raiz); toque('Foto salva. O site atualiza em 1 a 2 minutos');
+    } catch (e) { est.textContent = 'Não foi possível enviar: ' + e.message; }
+  }
 
   // qualificação da contratada, no formato da prévia "Como sai no contrato" da Equipe
   function qualificacao(d) {
@@ -87,73 +132,50 @@ export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred })
   }
 
   function desenhar(raiz) {
-    raiz.innerHTML = `<div class="cab"><div><h1 class="u-titulo">Empresa</h1></div>
-        <div class="lado u-apoio">${reg.atualizado_em ? 'Atualizado em ' + esc(new Date(reg.atualizado_em).toLocaleDateString('pt-BR')) : ''}</div></div>
-      <form class="eq-ficha" autocomplete="off" novalidate>
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Identidade</h2>
-          <div class="eq-tres">
-            ${campo('nome', 'Nome curto')}${campo('nome_completo', 'Nome completo')}${campo('nome_completo_en', 'Nome completo (inglês)')}
-          </div></section>
-
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Constituição e registros</h2>
-          <div class="eq-tres">
-            <div class="eq-col">${campo('razao_social', 'Razão social')}${campo('cnpj', 'CNPJ', { ph: '00.000.000/0000-00' })}${campo('fundacao', 'Fundação', { ph: 'AAAA' })}</div>
-            <div class="eq-col">${campo('inscricao_municipal', 'Inscrição municipal')}${campo('inscricao_estadual', 'Inscrição estadual', { dica: 'Só se o Odisse Objetos vender com o mesmo CNPJ.' })}
-              ${campo('registro_cau', 'Registro no CAU (pessoa jurídica)')}</div>
-            <div class="eq-col"><label class="u-campo"><span>Capital social (R$)</span><input name="capital_social" inputmode="decimal" value="${esc(reais(reg.capital_social))}" placeholder="0,00">
-                <small>Alguns editais pedem um mínimo.</small></label>
-              <label class="u-campo"><span>Responsável técnico no CAU</span><select name="responsavel_tecnico_id" data-rt>${opcoesRT()}</select>
-                <small>Quem responde pela PJ no CAU. Só aparece quem tem registro na Equipe.</small></label>
-              <small class="u-apoio">Estes dados ficam só no Universo (contratos, documentos e editais); não vão para o site.</small></div>
-          </div>
-          <div class="cre-docs"><span class="u-rotulo">Documentos</span><div data-docs="constituicao"></div></div></section>
-
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Contato e sede</h2>
-          <div class="eq-tres">
-            <div class="eq-col">${campo('email', 'E-mail', { tipo: 'email' })}${campo('telefone', 'Telefone', { tipo: 'tel', dica: 'O WhatsApp sai deste número.' })}</div>
-            <div class="eq-col">${campo('logradouro', 'Logradouro, número e sala')}${campo('bairro', 'Bairro')}
-              <div class="emp-cidade">${campo('cidade', 'Cidade')}${campo('uf', 'UF', { lista: UFS })}${campo('cep', 'CEP')}</div>
-              ${campo('caixa_postal', 'Caixa postal')}</div>
-            <div><span class="u-rotulo">Como sai no contrato</span>
-              <div class="eq-folha"><p class="emp-qualif" data-qualif></p></div>
-              <small class="u-apoio">Qualificação da contratada. O sócio que assina vem da Equipe.</small></div>
-          </div>
-          <div class="cre-docs"><span class="u-rotulo">Documentos da sede</span><div data-docs="sede"></div></div></section>
-
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Dados bancários <span data-falta-banco></span></h2>
-          <div data-aviso-banco></div>
-          <div class="eq-tres">
-            <div class="eq-col">${campo('banco', 'Banco', { ph: 'Nome e código (ex.: BS2 – 218)' })}${campo('agencia', 'Agência')}</div>
-            <div class="eq-col">${campo('conta', 'Conta corrente', { ph: '000000-0' })}${campo('pix', 'Chave PIX', { dica: 'De preferência o CNPJ.' })}</div>
-            <div><span class="u-rotulo">Como sai no contrato</span>
-              <div class="eq-folha"><p class="emp-qualif" data-banco></p></div>
-              <small class="u-apoio">Ficam só no Universo: não vão para o site nem para a cópia pública da Marca.</small></div>
-          </div></section>
-
-        <section class="u-cartao eq-sec"><h2 class="u-subtitulo">Textos de apresentação</h2>
-          ${TAMANHOS.map(([k, nome, max, uso]) => `<div class="eq-tres emp-texto">
-            <div class="emp-texto-rot"><b>${nome}</b><span class="u-apoio">Até ${max} caracteres. ${uso}</span></div>
-            ${texto(k, max, false)}${texto(k, max, true)}</div>`).join('')}
-          <small class="u-apoio">O site lê estes textos da cópia pública na Marca. O curto também é a descrição da marca.</small></section>
+    const cartao = (html, classe = '') => `<div class="ui-cartao pf-dentro${classe ? ' ' + classe : ''}">${html}</div>`;
+    const caixa = (titulo, onde, cartoes, n = null) => secao({ titulo, n, lado: onde, corpo: bandeja(`<div class="pf-pilha">${cartoes}</div>`, { cartao: false }) });
+    const NO_SITE = '<span class="ui-quando">Aparece no site</span>', INTERNO = '<span class="ui-quando">Só no Universo</span>';
+    const docs = (id) => cartao(`<span class="u-rotulo">Documentos</span><div data-docs="${id}"></div>`);
+    raiz.innerHTML = `${cabecalho('Empresa', reg.atualizado_em ? 'Atualizado em ' + esc(new Date(reg.atualizado_em).toLocaleDateString('pt-BR')) : '')}
+      <form autocomplete="off" novalidate>
+        ${secao({ titulo: 'Apresentação',
+          corpo: bandeja(`<div class="emp-apres">
+            ${cartao(`<div class="emp-foto" data-foto-estudio role="img" aria-label="Foto do estúdio"></div>
+              <div class="pf-acoes"><label class="ui-acao eq-arquivo"><span data-foto-rot>${reg.foto_id ? 'Trocar foto' : 'Enviar foto'}</span><input type="file" accept="image/*" data-arquivo="foto"></label>
+                <button type="button" class="ui-acao" data-acao="foto-site" hidden>Usar a do site</button></div>
+              <small class="u-apoio" data-foto-estado></small>`)}
+            ${cartao(TAMANHOS.map(([k, rotulo, max, uso]) => `<div class="emp-tamanho"><div class="emp-tamanho__cab"><span class="u-rotulo">${rotulo}</span><span class="u-apoio">${uso}</span></div>
+              ${texto(k, max, false)}${texto(k, max, true)}</div>`).join(''))}</div>`, { cartao: false }) })}
+        ${caixa('Nome e contato', NO_SITE, cartao(`<div class="pf-tres">${campo('nome', 'Nome curto')}${campo('nome_completo', 'Nome completo')}${campo('nome_completo_en', 'Nome completo em inglês')}
+          ${campo('email', 'E-mail', { tipo: 'email' })}${campo('telefone', 'Telefone', { tipo: 'tel' })}${campo('whatsapp', 'WhatsApp', { tipo: 'tel' })}</div>`))}
+        ${caixa('Sede', NO_SITE, cartao(`<div class="pf-sede">${campo('logradouro', 'Logradouro, número e sala')}${campo('bairro', 'Bairro')}${campo('cidade', 'Cidade')}
+          ${campo('uf', 'UF', { lista: UFS })}${campo('cep', 'CEP')}${campo('caixa_postal', 'Caixa postal')}</div>`) + docs('sede'))}
+        ${caixa('Constituição e registros', INTERNO, `<div class="pf-contrato">${cartao(`<div class="pf-duas">${campo('razao_social', 'Razão social')}${campo('cnpj', 'CNPJ', { ph: '00.000.000/0000-00' })}
+          ${campo('fundacao', 'Fundação', { ph: 'AAAA' })}<label class="u-campo"><span>Capital social (R$)</span><input name="capital_social" inputmode="decimal" value="${esc(reais(reg.capital_social))}" placeholder="0,00"></label>
+          ${campo('inscricao_municipal', 'Inscrição municipal')}${campo('inscricao_estadual', 'Inscrição estadual')}
+          ${campo('registro_cau', 'Registro no CAU')}<label class="u-campo"><span>Responsável técnico</span><select name="responsavel_tecnico_id" data-rt>${opcoesRT()}</select></label></div>`)}
+          ${cartao('<span class="u-rotulo">No contrato</span><p class="emp-qualif" data-qualif></p>', 'is-previa')}</div>` + docs('constituicao'))}
+        ${caixa('Dados bancários', `<span data-falta-banco></span>${INTERNO}`, `<div class="pf-contrato">${cartao(`<div class="pf-duas">${campo('banco', 'Banco', { ph: 'BS2 – 218' })}${campo('agencia', 'Agência')}
+          ${campo('conta', 'Conta corrente', { ph: '000000-0' })}${campo('pix', 'Chave PIX')}</div>`)}
+          ${cartao('<span class="u-rotulo">No contrato</span><p class="emp-qualif" data-banco></p>', 'is-previa')}</div>`)}
 
         <div class="barra-salvar" data-barra hidden><span class="u-apoio" data-conta-mud></span><div data-msg></div>
           <button type="button" class="u-botao" data-acao="descartar">Descartar</button>
           <button type="submit" class="u-botao forte">Salvar</button></div>
       </form>`;
+    mostrarFoto(raiz);
     const f = raiz.querySelector('form');
     const atualizar = () => {
       const d = ler(raiz);
       raiz.querySelector('[data-qualif]').textContent = qualificacao(d);
       const faltam = faltamBancarios(d);
-      raiz.querySelector('[data-falta-banco]').innerHTML = faltam.length ? '<span class="etq etq--atencao">a preencher</span>' : '';
-      raiz.querySelector('[data-aviso-banco]').innerHTML = faltam.length
-        ? `<p class="emp-aviso">O contrato precisa destes dados para o pagamento dos honorários. Falta: ${esc(faltam.join(', '))}.</p>` : '';
+      raiz.querySelector('[data-falta-banco]').innerHTML = faltam.length ? `<span class="ui-quando is-atencao">Falta ${esc(faltam.join(', '))}</span>` : '';
       raiz.querySelector('[data-banco]').textContent = `O pagamento será feito por depósito, transferência ou PIX em favor de ${d.razao_social || d.nome_completo || '[razão social]'}`
         + `, CNPJ ${d.cnpj || '[CNPJ]'}: banco ${d.banco || '[banco]'}, agência ${d.agencia || '[agência]'}, conta corrente ${d.conta || '[conta]'}`
         + `; chave PIX ${d.pix || '[chave PIX]'}.`;
       const barra = raiz.querySelector('[data-barra]');
       barra.hidden = !sujo.size;
-      raiz.querySelector('[data-conta-mud]').textContent = `${sujo.size} ${sujo.size === 1 ? 'mudança' : 'mudanças'} não salvas`;
+      raiz.querySelector('[data-conta-mud]').textContent = `${sujo.size} ${sujo.size === 1 ? 'mudança não salva' : 'mudanças não salvas'}`;
     };
     const mudou = (ev) => {
       const k = ev.target.name; if (!k || !CAMPOS.includes(k)) return;
@@ -164,6 +186,13 @@ export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred })
     };
     f.addEventListener('input', mudou);
     f.addEventListener('change', mudou);
+    f.addEventListener('click', async (ev) => {
+      if (ev.target.closest('[data-acao="foto-site"]')) {
+        try { const b = await (await fetch(await fotoDoSite())).blob(); await enviarFoto(raiz, new File([b], 'estudio.jpg', { type: b.type })); }
+        catch { raiz.querySelector('[data-foto-estado]').textContent = 'Não foi possível ler a foto do site'; }
+      }
+    });
+    f.querySelector('[data-arquivo="foto"]').addEventListener('change', (ev) => { const a = ev.target.files[0]; ev.target.value = ''; if (a) enviarFoto(raiz, a); });
     // documentos: gravam sozinhos pela Gaveta (fora da Barra de salvar)
     cred?.montar(raiz.querySelector('[data-docs="constituicao"]'), 'constituicao', ID);
     cred?.montar(raiz.querySelector('[data-docs="sede"]'), 'sede', ID);
@@ -187,10 +216,10 @@ export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred })
       const publico = [...sujo].some((k) => PUBLICOS.has(k));
       reg = r.registro; gravarCopia(COPIA, reg); sujo = new Set();
       let aviso = 'Salvo.';
-      if (publico) aviso = (await espelhar()) || 'Salvo, e a cópia pública da Marca foi atualizada (o site muda em cerca de um minuto).';
+      if (publico) aviso = (await espelhar()) || 'Salvo. O site atualiza em 1 a 2 minutos';
       desenhar(raiz);
-      toque(aviso.startsWith('Salvo') ? 'Salvo' : 'Salvo no Universo');
-      if (!aviso.startsWith('Salvo')) raiz.querySelector('[data-msg]').innerHTML = `<p class="erro">${esc(aviso)}</p>`;
+      toque(aviso.startsWith('Salvo.') ? aviso.replace(/\.$/, '') : 'Salvo só no Universo');
+      if (!aviso.startsWith('Salvo.')) raiz.querySelector('[data-msg]').innerHTML = `<p class="erro">${esc(aviso)}</p>`;
     } finally { botao.disabled = false; }
   }
 
@@ -204,7 +233,7 @@ export function criarEmpresa({ esc, api, toque, lerOdisse, gravarOdisse, cred })
     d.nome_completo_en = reg.nome_completo_en || '';
     d.descricao = reg.texto_curto || d.descricao;
     d.descricao_en = reg.texto_curto_en || '';
-    d.contato = { ...d.contato, email: reg.email || d.contato.email, telefone: reg.telefone || d.contato.telefone };
+    d.contato = { ...d.contato, email: reg.email || d.contato.email, telefone: reg.telefone || d.contato.telefone, whatsapp: 'whatsapp' in reg ? reg.whatsapp || '' : d.contato.whatsapp };
     d.endereco = { ...d.endereco, logradouro: reg.logradouro || '', bairro: reg.bairro || '', cidade: reg.cidade || '', uf: reg.uf || '',
       cep: reg.cep || '', caixa_postal: reg.caixa_postal || '' };
     d.textos = Object.fromEntries(TAMANHOS.flatMap(([k]) => [[k, reg['texto_' + k] || ''], [k + '_en', reg['texto_' + k + '_en'] || '']]));

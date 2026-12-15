@@ -834,6 +834,14 @@ async function conferirFoto(env, fotoId) {
   if (!a || a.categoria !== 'imagem' || a.protegido) throw new ErroApi(422, 'Foto: precisa ser uma imagem do acervo');
 }
 
+// 0040: a foto do estúdio segue a mesma regra da foto da equipe
+const empresa = {
+  async alterar(env, ferramenta, atual, mudancas) {
+    if ('foto_id' in mudancas) await conferirFoto(env, mudancas.foto_id);
+    return [];
+  },
+};
+
 const equipe = {
   async criar(env, ferramenta, valores, corpo) {
     await conferirFoto(env, valores.foto_id);
@@ -893,7 +901,7 @@ const galeria = {
 
 export const REGRAS = {
   arquivos, galeria,
-  documentos, equipe,
+  documentos, equipe, empresa,
   oportunidades, propostas, contratos, projetos, horas,
   bases_servicos, bases_categorias, bases_usos, pgt_fases, pgt_etapas, pgt_entregaveis, pgt_eventos, pgt_materiais, pgt_modelos,
 };

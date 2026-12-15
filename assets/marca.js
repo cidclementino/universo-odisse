@@ -1,32 +1,26 @@
-// Página Marca do hub (#/marca): paleta, esquemas, núcleos (PT/EN) e envio de logos.
+// Página Marca do hub (#/marca): núcleos (com os logos de cada um), cores (paleta e esquemas) e tipografia.
 // Tudo vem do odisse.json (marca.odisse.com.br) e é gravado pela API do hub, que faz o commit
 // no repositório marca-odisse. O Estúdio é a própria marca-mãe (nucleos[].marca_mae).
+// Cada campo tem data-k com o caminho no odisse.json. O link de um núcleo é o endereço do site ou da rede dele (sites e redes), o mesmo de Perfil › Canais.
 
-import { secao, bandeja, lista, link } from '../base/v2/componentes.js';
+import { secao, bandeja, cabecalho, acao, gaveta } from '../base/v2/componentes.js';
 
-// Os papéis de um esquema, na ordem da página da marca. min: contraste mínimo contra o quê.
-const PAPEIS = [
-  ['Par principal', [['fundo', 'Fundo', 'Área dominante; dá nome ao esquema'], ['texto', 'Texto', 'Títulos e corpo', 4.5]]],
-  ['Complemento', [['superficie', 'Superfície', 'Caixas e painéis'], ['acento', 'Acento', 'Botões e marcações', 3], ['sobre_acento', 'Texto sobre acento', 'Dentro do acento', 4.5]]],
-  ['Derivados', [['texto_secundario', 'Texto secundário', 'Legendas e apoio', 4.5], ['contorno', 'Contorno', 'Linhas e divisões'], ['sobreposicao', 'Sobreposição', 'Sobre imagens']]],
-];
+// Os papéis de um esquema, na ordem da página da marca, com o contraste mínimo de cada um.
+const PAPEIS = [['fundo', 'Fundo'], ['texto', 'Texto', 4.5], ['texto_secundario', 'Texto secundário', 4.5], ['superficie', 'Superfície'], ['acento', 'Acento', 3],
+  ['sobre_acento', 'Texto sobre acento', 4.5], ['contorno', 'Contorno'], ['sobreposicao', 'Sobreposição']];
 const OPACIDADES = [25, 50, 75, 100];
-const NOMES_REDES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', substack: 'Substack' };
-const NOMES_SITES = { institucional: 'Site institucional', projetos: 'Landing pages', herma: 'Herma', objetos: 'Loja' };
-const CADEADO = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-const MAIS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) {
-  let lang = 'pt';
-  let edicao = null;          // { dados, sha }: a ficha sempre aberta
+  let nucleo = 'estudio';     // o núcleo aberto
+  let esquema = 'branco';     // o esquema aberto
+  let edicao = null;          // { dados, sha, salvos }: o rascunho
   let sujo = false;           // mudou algo que ainda não foi salvo
-  let aviso = '';             // mensagem acima do conteúdo (ok/erro)
+  let aviso = '';             // erro na Barra de salvar
   const recentes = {};        // caminho -> blob: URL de logos recém-enviados (o Pages leva 1–2 min)
   let raiz = null;
-  let esquema = 'branco';     // o esquema aberto na edição
+  window.addEventListener('beforeunload', (ev) => { if (sujo && raiz?.isConnected) { ev.preventDefault(); ev.returnValue = ''; } });
 
   const src = (caminho) => recentes[caminho] || MARCA + caminho;
-  const en = () => lang === 'en';
 
   // salvos: os esquemas como estão na marca, para marcar o que mudou e poder voltar
   const abrir = (dados, sha) => ({ dados: structuredClone(dados), sha, salvos: structuredClone(dados.esquemas || []) });
@@ -46,106 +40,134 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     return (x + 0.05) / (y + 0.05);
   };
 
-  // ---- peças -------------------------------------------------------------
+  // ---- cabeçalho e partes da página --------------------------------------------
 
-  // Cada peça mora num slot (o arquivo, fixo: é o que os sites usam); o nome se renomeia aqui, no campo
-  // embaixo da peça, e vai junto com o resto ao salvar. k: caminho do nome no odisse.json.
-  function peca({ caminho, nome, mono, k, rotulo = '' }) {
-    const quadro = mono
-      ? `<div class="quadro mono"><span class="mascara" style="--m:url('${esc(src(caminho))}')"></span></div>`
-      : `<div class="quadro"><img src="${esc(src(caminho))}" alt="${esc(nome)}" loading="lazy"></div>`;
-    const slot = caminho.replace(/^(logos|selos)\/odisse-/, '').replace(/\.svg$/, '');
-    return `<div class="peca">${quadro}<div class="n">${rotulo ? `<span class="peca-rot">${rotulo}</span>` : ''}
-      <input type="text" class="peca-nome" data-k="${esc(k)}" value="${esc(nome)}" aria-label="Nome da peça ${esc(slot)}" maxlength="${rotulo ? 40 : 60}"${en() ? ' readonly' : ''}>
-      <a href="${esc(src(caminho))}" download title="Slot ${esc(slot)}: o endereço não muda quando o nome muda">baixar</a></div></div>`;
+  const nucleos = () => { const ns = edicao.dados.nucleos, mae = ns.find((n) => n.marca_mae) || ns[0]; return [mae, ...ns.filter((n) => n !== mae)]; };
+
+  const topo = () => cabecalho('Marca', '', acao('Arquivos públicos', { href: MARCA, novaAba: true }));
+
+  // Tudo que se edita vai direto para o rascunho (edicao.dados); a Barra de salvar vale para a página inteira.
+  function desenhar() {
+    if (!raiz) return;
+    if (!edicao?.dados) { raiz.innerHTML = cabecalho('Marca') + '<p class="u-apoio">Não foi possível ler os dados da marca.</p>'; return; }
+    raiz.innerHTML = `${topo()}<form class="edicao" data-form="marca" novalidate><div data-nucleos>${nucleosHtml()}</div>${coresHtml()}${tipografiaHtml()}
+      <div class="barra-salvar" data-barra${sujo || aviso ? '' : ' hidden'}>${aviso}
+        <span class="u-apoio" data-nao-salvo${sujo ? '' : ' hidden'}>Mudanças não salvas</span>
+        <button class="u-botao" type="button" data-acao="cancelar"${sujo ? '' : ' hidden'}>Descartar</button>
+        <button class="u-botao forte" type="submit"${sujo ? '' : ' hidden'}>Salvar</button>
+      </div></form>`;
+  }
+  function sujar() {
+    const bar = raiz.querySelector('[data-barra]');
+    if (!sujo) { sujo = true; aviso = ''; bar?.querySelectorAll('.ok, .erro').forEach((x) => x.remove()); }
+    if (bar) { bar.hidden = false; bar.querySelectorAll('[hidden]').forEach((x) => { x.hidden = false; }); }
   }
 
-  const novaPeca = (n) => `<button type="button" class="nova-peca" data-acao="logo" data-nucleo="${esc(n.id)}">${MAIS}Enviar logo</button>`;
+  // ---- logos -----------------------------------------------------------------
+  // A atribuição (logo principal, assinatura horizontal, selo…) é fixa e vem de `atribuicoes` no odisse.json: dita quantos logos
+  // cada núcleo precisa ter e o endereço que os sites usam. O nome é livre.
 
-  function pecas(n) {
-    const lista = (n.logos || []).map((l) => peca({ caminho: l.arquivo, nome: l.nome, mono: l.mono, k: `nucleos.${n.id}.logos.${l.id}.nome` }));
-    if (n.selo) lista.push(peca({ caminho: n.selo.arquivo, nome: n.selo.nome, mono: true, k: `nucleos.${n.id}.selo.nome`, rotulo: 'Selo' }).replace('class="quadro mono"', 'class="quadro mono selo"'));
-    return `<div class="pecas-grade">${lista.join('')}${novaPeca(n)}</div>`;
+  const desenho = (p) => (p.mono ? `<span class="mascara" style="--m:url('${esc(src(p.arquivo))}')"></span>` : `<img src="${esc(src(p.arquivo))}" alt="">`);
+  const pecasDe = (n) => (edicao.dados.atribuicoes || []).map((a) => {
+    const p = a.id === 'selo' ? n.selo && { ...n.selo, mono: true, selo: true, k: `nucleos.${n.id}.selo.nome` }
+      : ((l) => l && { ...l, k: `nucleos.${n.id}.logos.${l.id}.nome` })((n.logos || []).find((l) => l.atribuicao === a.id));
+    return { atr: a, ...(p || { falta: true }) };
+  });
+
+  const logosHtml = (n) => `<div class="mc-logos">${pecasDe(n).map((p) => (p.falta
+    ? `<button type="button" class="mc-logo is-falta" data-acao="logo" data-nucleo="${esc(n.id)}" data-atribuicao="${esc(p.atr.id)}">
+      <span class="mc-logo__quadro">+ Enviar</span><span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small>Falta</small></span></button>`
+    : `<button type="button" class="mc-logo" data-peca="${esc(p.arquivo)}">
+      <span class="mc-logo__quadro${p.mono ? ' is-mono' : ''}${p.selo ? ' is-selo' : ''}">${desenho(p)}</span>
+      <span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small data-nome>${esc(p.nome)}</small></span></button>`)).join('')}</div>`;
+
+  function abrirPeca(arquivo) {
+    const n = edicao.dados.nucleos.find((x) => pecasDe(x).some((p) => p.arquivo === arquivo));
+    const p = pecasDe(n).find((x) => x.arquivo === arquivo), P = paleta(edicao.dados);
+    const fundos = p.mono ? ['branco', 'bege', 'azul', 'azul-escuro'].filter((id) => P[id]) : [];
+    const g = gaveta.abrir({ etiqueta: `<span class="ui-etq">${esc(n.nome)}</span>`, titulo: p.atr.nome, texto: p.atr.uso,
+      corpo: `<div class="mc-pv${fundos.length ? '' : ' is-uma'}">${fundos.length ? fundos.map((id) => `<div style="background:${esc(P[id].valor)};color:${escura(P[id].valor) ? '#FBF8F1' : '#141414'}">${desenho(p)}</div>`).join('') : `<div>${desenho(p)}</div>`}</div>
+        <label class="u-campo mc-campo"><span>Nome</span><input type="text" data-k="${esc(p.k)}" value="${esc(p.nome)}" maxlength="${p.selo ? 40 : 60}"></label>
+        <div class="u-campo mc-campo"><span>Endereço</span><div class="mc-copiar"><code>${esc(MARCA.replace('https://', '') + p.arquivo)}</code><button type="button" class="ui-acao" data-copiar="${esc(MARCA + p.arquivo)}">Copiar</button></div></div>`,
+      acoes: `<a class="ui-botao-largo" href="${esc(src(p.arquivo))}" download="${esc(p.arquivo.split('/').pop())}" data-baixar>Baixar SVG</a>
+        <button type="button" class="ui-acao mc-larga" data-trocar-peca>Substituir arquivo</button>` });
+    g.addEventListener('input', (ev) => {
+      if (!ev.target.dataset.k) return;
+      gravarCampo(ev.target);
+      raiz.querySelector(`[data-peca="${CSS.escape(arquivo)}"] [data-nome]`).textContent = ev.target.value;
+    });
+    g.addEventListener('click', async (ev) => {
+      const c = ev.target.closest('[data-copiar]');
+      if (c) { try { await navigator.clipboard.writeText(c.dataset.copiar); toque('Endereço copiado'); } catch { toque('Não foi possível copiar'); } }
+      if (ev.target.closest('[data-trocar-peca]') && podeEnviar()) { gaveta.fechar(); abrirLogo(n.id, p.atr.id); }
+      const b = ev.target.closest('[data-baixar]');
+      if (b) { // outro domínio: sem baixar o conteúdo antes, o navegador só abriria o arquivo
+        ev.preventDefault();
+        try {
+          const u = URL.createObjectURL(await (await fetch(b.href)).blob());
+          Object.assign(document.createElement('a'), { href: u, download: b.download }).click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+        } catch { window.open(b.href, '_blank', 'noopener'); }
+      }
+    });
+  }
+  const podeEnviar = () => { if (sujo) toque('Salve as mudanças antes de enviar um logo'); return !sujo; };
+
+  // ---- núcleos -----------------------------------------------------------------
+
+  function nucleosHtml() {
+    const d = edicao.dados, ns = nucleos(), n = ns.find((x) => x.id === nucleo) || ns[0];
+    const canal = [...(n.marca_mae ? ['institucional'] : n.sites || []).map((k) => ['sites', k]), ...(n.redes || []).map((k) => ['redes', k])].find(([g, k]) => d[g] && k in d[g]);
+    const par = (k, rotulo, max, linhas) => `<div class="mc-par"><b>${rotulo}</b>${['', '_en'].map((l) => {
+      const v = valorEm(d, `nucleos.${n.id}.${k}${l}`);
+      return `<textarea data-k="nucleos.${esc(n.id)}.${k}${l}" rows="${linhas}" maxlength="${max}" aria-label="${rotulo}, ${l ? 'inglês' : 'português'}"${l ? ' placeholder="Sem tradução em inglês"' : ''}>${esc(v)}</textarea>`;
+    }).join('')}</div>`;
+    return secao({ titulo: 'Núcleos', n: ns.length,
+      corpo: `<div class="ui-bandeja mc-dupla"><div class="mc-escolhas" role="group" aria-label="Escolher núcleo">${ns.map((x) => `<button type="button" data-nucleo-id="${esc(x.id)}" aria-pressed="${x.id === n.id}" title="${esc(x.nome)}">${esc((x.nome || '?').replace(/^Odisse\s+/i, ''))}</button>`).join('')}<button type="button" class="mc-novo" data-acao="nucleo-novo">+ Núcleo</button></div>
+      <div class="pf-pilha"><div class="ui-cartao mc-pecas"><div class="mc-pecas__cab"><b>Logos</b><small>${pecasDe(n).filter((p) => !p.falta).length} de ${pecasDe(n).length}</small></div>${logosHtml(n)}</div>
+      <div class="ui-cartao mc-ficha">
+        <div class="mc-par is-nome"><b>Nome</b><input type="text" data-k="nucleos.${esc(n.id)}.nome" value="${esc(n.nome)}" maxlength="60" aria-label="Nome"></div>
+        ${canal ? `<div class="mc-par is-link"><b>Link</b><input type="url" data-k="${canal.map(esc).join('.')}" value="${esc(d[canal[0]][canal[1]])}" placeholder="https://" spellcheck="false" aria-label="Link"></div>` : ''}
+        <div class="mc-par is-esquemas"><b>Esquemas</b>${[['principal', 'Principal'], ['secundario', 'Secundário']].map(([k, rot]) => {
+          const e = (d.esquemas || []).find((x) => x.id === n.esquemas?.[k]);
+          return `<label><i data-amostra="${esc(e?.id || '')}" style="${e ? varsEsquema(paleta(d), e) : ''}">${e ? 'Aa' : ''}</i><span>${rot}</span>
+            <select data-k="nucleos.${esc(n.id)}.esquemas.${k}" data-esquema-nucleo="${k}"><option value="">Escolher</option>${(d.esquemas || []).map((x) => `<option value="${esc(x.id)}"${x === e ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>`;
+        }).join('')}</div>
+        <div class="mc-par is-regua"><span></span><span>Português</span><span>Inglês</span></div>
+        ${par('descricao', 'Descrição', 400, 4)}
+      </div></div></div>` });
   }
 
-  const doNucleo = (d, grupo) => new Set(d.nucleos.filter((n) => !n.marca_mae).flatMap((n) => n[grupo] || []));
-
-  // ---- edição --------------------------------------------------------------
-  // Cada campo tem data-k com o caminho no odisse.json. Em inglês, os traduzíveis apontam para a
-  // chave `_en` e o resto fica travado (igual nas duas línguas).
-
-  function inp(k, rotulo, valor, { trad = false, tipo = 'text', area = false, largo = false, dica = '', trava = false } = {}) {
-    const chave = trad && en() ? k + '_en' : k;
-    const travado = trava || (en() && !trad);
-    const val = trad && en() ? valorEm(edicao.dados, chave) : valor;
-    const id = 'c-' + chave.replace(/[^a-z0-9]/gi, '-');
-    const ctrl = area
-      ? `<textarea id="${id}" data-k="${esc(chave)}" rows="3"${travado ? ' readonly' : ''}>${esc(val)}</textarea>`
-      : `<input id="${id}" type="${tipo}" data-k="${esc(chave)}" value="${esc(val)}"${travado ? ' readonly' : ''}${trad && en() && !val ? ' class="vazio" placeholder="Sem tradução ainda"' : ''}>`;
-    const marca = trad ? ` <span class="lingua${en() ? ' en' : ''}">${en() ? 'EN' : 'PT'}</span>`
-      : travado ? ` <span class="trava">${CADEADO}${trava ? 'fixo' : 'igual nas duas línguas'}</span>` : '';
-    const orig = trad && en() && valor ? `<span class="orig">PT · ${esc(valor)}</span>` : '';
-    return `<div class="c${largo ? ' largo' : ''}${travado ? ' travado' : ''}"><label for="${id}">${esc(rotulo)}${marca}</label>${ctrl}${orig}${dica ? `<small>${esc(dica)}</small>` : ''}</div>`;
-  }
-
-  // Ficha da Marca: o mesmo sistema de caixas da Empresa e da Equipe. Sempre editável; a barra de
-  // salvar aparece quando algo muda. Uma caixa por núcleo (a marca-mãe primeiro) e uma de paleta e tipografia.
-  function edicaoHtml() {
-    const d = edicao.dados, P = paleta(d);
-    const mae = d.nucleos.find((n) => n.marca_mae) || d.nucleos[0];
-    const ordem = [mae, ...d.nucleos.filter((n) => n !== mae)];
-    const sitesNuc = doNucleo(d, 'sites'), redesNuc = doNucleo(d, 'redes');
-    const caixa = (n) => {
-      const ehMae = n === mae;
-      const canais = [
-        ...(ehMae ? Object.keys(d.sites || {}).filter((k) => !sitesNuc.has(k)) : n.sites || []).map((k) => inp(`sites.${k}`, NOMES_SITES[k] || k, d.sites[k], { tipo: 'url' })),
-        ...(ehMae ? Object.keys(d.redes || {}).filter((k) => !redesNuc.has(k)) : n.redes || []).map((k) => inp(`redes.${k}`, NOMES_REDES[k] || k, d.redes[k], { tipo: 'url' })),
-      ].join('');
-      return secao({ titulo: n.nome, n: n.sigla || null, classe: 'ui-secao mc-nucleo',
-        lado: ehMae ? '<span class="ui-etq">marca-mãe</span>' : '',
-        corpo: bandeja(`<div class="ui-cartao mc-dentro"><div class="eq-duas">
-          <div class="eq-col">${inp(`nucleos.${n.id}.nome`, 'Nome', n.nome)}
-            ${inp(`nucleos.${n.id}.conteudo`, 'Conteúdo', n.conteudo, { trad: true, area: true })}
-            ${n.selo ? inp(`nucleos.${n.id}.selo.uso`, `Uso do selo ${n.selo.nome}`, n.selo.uso, { trad: true, area: true }) : ''}</div>
-          <div class="eq-col"><span class="u-rotulo mc-rot">${ehMae ? 'Sites e redes da marca' : 'Canais do núcleo'}</span>
-            ${canais || '<p class="u-apoio">Usa os canais da marca-mãe.</p>'}</div>
-        </div></div><div class="ui-cartao mc-dentro mc-segundo">
-        <div class="mc-logos-cab"><span class="u-rotulo">Logos e selo</span><span class="u-apoio">${(n.logos || []).length + (n.selo ? 1 : 0)} peças, SVG</span></div>
-          ${pecas(n)}</div>`, { cartao: false }) });
+  // núcleo novo: entra no rascunho e só existe depois de salvar; os logos vêm em seguida, um por atribuição
+  const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function novoNucleo() {
+    const g = gaveta.abrir({ titulo: 'Novo núcleo', corpo: `<form class="mc-form" novalidate>
+        <label class="u-campo"><span>Nome</span><input type="text" name="nome" maxlength="60" placeholder="Odisse …"></label>
+        <label class="u-campo"><span>Sigla</span><input type="text" name="sigla" maxlength="3" placeholder="Duas ou três letras"></label>
+        <label class="u-campo"><span>Link</span><input type="url" name="link" placeholder="https://" spellcheck="false"></label>
+        <p class="erro" data-erro hidden></p></form>`,
+      acoes: '<button type="button" class="ui-botao-largo" data-adicionar>Adicionar</button>' });
+    const f = g.querySelector('form'), d = edicao.dados;
+    f.elements.nome.focus();
+    const adicionar = () => {
+      const erro = (t) => { const e = g.querySelector('[data-erro]'); e.hidden = false; e.textContent = t; };
+      const nome = f.elements.nome.value.trim(), sigla = f.elements.sigla.value.trim().toUpperCase(), url = f.elements.link.value.trim();
+      const id = semAcento(nome).toLowerCase().replace(/^odisse\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+      if (!/^[a-z][a-z0-9-]+$/.test(id)) return erro('Escreva o nome do núcleo');
+      if (d.nucleos.some((n) => n.id === id)) return erro('Já existe um núcleo com esse nome');
+      if (!/^[A-Z]{2,3}$/.test(sigla)) return erro('A sigla tem duas ou três letras');
+      if (d.nucleos.some((n) => n.sigla === sigla)) return erro(`A sigla ${sigla} já é de outro núcleo`);
+      if (url && !/^https:\/\/[^\s]+\.[^\s]+$/.test(url)) return erro('Use o endereço completo, com https://');
+      const chave = `nucleo-${id}`;
+      d.sites = { ...d.sites, [chave]: url };
+      d.nucleos.push({ id, nome, sigla, descricao: '', descricao_en: '', esquemas: { principal: '', secundario: '' }, sites: [chave], redes: [], logos: [] });
+      nucleo = id; gaveta.fechar(); sujar();
+      raiz.querySelector('[data-nucleos]').innerHTML = nucleosHtml();
     };
-
-    return `<form class="edicao eq-ficha" data-form="marca" novalidate>
-      ${paletaHtml(d, P)}
-      <div data-esquemas>${esquemasHtml(d, P)}</div>
-      ${secao({ titulo: 'Tipografia', n: 'Coda e Public Sans', lado: link('Ver os estilos', MARCA + '#tipografia'),
-        corpo: bandeja(`<div class="mc-dentro mc-tipo"><div class="g">Arquitetura e design entre memória e potencialidade</div>
-          <p>Projetos de arquitetura, interiores, objetos autorais e pesquisa editorial.</p></div>`) })}
-      ${ordem.map(caixa).join('')}
-
-      <div class="barra-salvar" data-barra${sujo || aviso ? '' : ' hidden'}>
-        ${aviso}
-        <span class="u-apoio">Salvar grava no repositório marca-odisse, com histórico. Os sites atualizam em 1 a 2 minutos.</span>
-        <button class="u-botao" type="button" data-acao="cancelar">Descartar</button>
-        <button class="u-botao forte" type="submit">Salvar</button>
-      </div>
-    </form>`;
+    f.addEventListener('submit', (ev) => { ev.preventDefault(); adicionar(); });
+    g.querySelector('[data-adicionar]').addEventListener('click', adicionar);
   }
 
-  // ---- paleta e esquemas -----------------------------------------------------
-
-  const paletaHtml = (d, P) => secao({ titulo: 'Paleta', n: (d.paleta || []).length,
-    lado: '<span class="ui-quando">O nome é fixo: os sites leem --odisse-&lt;nome&gt;</span>',
-    corpo: bandeja(`<div class="linhas-cor">${lista({ colunas: '32px minmax(110px,1fr) 190px 120px minmax(190px,1fr) 70px', colunasCelular: '32px minmax(0,1fr) 170px',
-      regua: [{ texto: '' }, { texto: 'Cor' }, { texto: 'Código' }, { texto: 'Paletas', celular: false }, { texto: 'Contraste', celular: false }, { texto: 'Principal', fim: true, celular: false }],
-      linhas: (d.paleta || []).map((p) => ({ celulas: [
-        { html: `<i class="mc-cor" data-viva="${esc(p.id)}" style="background:${esc(p.valor)}"></i>` },
-        { html: `<b>${esc(p.nome)}</b>` },
-        { html: `<div class="valor-cor" data-cor="${esc(p.id)}"><input type="color" aria-label="Escolher ${esc(p.nome)}" value="${esc(p.valor.toLowerCase())}"${en() ? ' disabled' : ''}>
-          <input type="text" aria-label="Código de ${esc(p.nome)}" data-k="paleta.${esc(p.id)}.valor" value="${esc(p.valor)}"${en() ? ' readonly' : ''}></div>` },
-        { html: `<span class="ui-quando">${(p.paletas || [1]).join(' e ')}</span>`, celular: false },
-        { html: `<span class="ui-quando" data-contraste="${esc(p.id)}">${contrasteTexto(p.valor, P)}</span>`, celular: false },
-        { html: `<input type="checkbox" aria-label="${esc(p.nome)} é cor principal" data-k="paleta.${esc(p.id)}.principal"${p.principal ? ' checked' : ''}${en() ? ' disabled' : ''}>`, fim: true, celular: false },
-      ] })) })}</div>`) });
+  // ---- cores -------------------------------------------------------------------
 
   const corDe = (v) => (typeof v === 'string' ? v : v?.cor);
   const opDe = (v) => (typeof v === 'string' ? 100 : v?.opacidade ?? 100);
@@ -157,65 +179,80 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const a = parseInt(hexDe(P, v).slice(1), 16), b = parseInt(hexDe(P, fundo).slice(1), 16), o = opDe(v) / 100;
     return '#' + [16, 8, 0].map((d) => Math.round(((a >> d) & 255) * o + ((b >> d) & 255) * (1 - o)).toString(16).padStart(2, '0')).join('');
   }
+  const varsEsquema = (P, x) => `--f:${hexDe(P, x.fundo)};--t:${hexDe(P, x.texto)};--su:${hexDe(P, x.superficie)};--ac:${hexDe(P, x.acento)};--sa:${hexDe(P, x.sobre_acento)};--ts:${pintada(P, x.texto_secundario)};--ct:${pintada(P, x.contorno)};--so:${pintada(P, x.sobreposicao)}`;
   const salvo = (id) => (edicao.salvos || []).find((e) => e.id === id);
   const revisado = (e) => JSON.stringify(e) !== JSON.stringify(salvo(e.id));
+
+  const paletaHtml = (d) => secao({ titulo: 'Paleta', n: (d.paleta || []).length,
+    corpo: bandeja(`<div class="mc-paleta">${(d.paleta || []).map((p) => `<div class="ui-cartao mc-cor" data-cor="${esc(p.id)}">
+      <label class="mc-cor__amostra" style="background:${esc(p.valor)}"><input type="color" value="${esc(p.valor.toLowerCase())}" aria-label="Escolher ${esc(p.nome)}"></label>
+      <div class="mc-cor__dados"><b>${esc(p.nome)}</b><input type="text" data-k="paleta.${esc(p.id)}.valor" value="${esc(p.valor)}" maxlength="7" spellcheck="false" aria-label="Código de ${esc(p.nome)}">
+      <label class="mc-cor__principal"><input type="checkbox" data-k="paleta.${esc(p.id)}.principal"${p.principal ? ' checked' : ''}>Principal</label></div></div>`).join('')}</div>`, { cartao: false }) });
+
+  const coresHtml = () => `${paletaHtml(edicao.dados)}<div data-esquemas>${esquemasHtml(edicao.dados, paleta(edicao.dados))}</div>`;
 
   function esquemasHtml(d, P) {
     const todos = d.esquemas || [];
     const e = todos.find((x) => x.id === esquema) || todos[0];
     if (!e) return '';
     esquema = e.id;
-    const trava = en() ? ' disabled' : '';
-    const linha = ([k, rot, uso, min]) => {
+    const linha = ([k, rot, min]) => {
       const derivado = typeof e[k] !== 'string';
       const contra = k === 'sobre_acento' ? e.acento : e.fundo;
       const c = min ? contraste(sobre(P, e[k], contra), hexDe(P, contra)) : 0;
-      const nota = min ? `<small class="${c < min ? 'is-baixo' : ''}">Contraste ${c.toFixed(1).replace('.', ',')}:1${c < min ? `, abaixo de ${String(min).replace('.', ',')}:1` : ''}</small>` : '';
-      return `<li><i class="mc-cor" style="background:linear-gradient(${pintada(P, e[k])},${pintada(P, e[k])}),${hexDe(P, e.fundo)}"></i>
-        <div class="mc-papel"><b>${rot}</b><small>${uso}</small>${nota}</div>
-        <div class="mc-escolha">${k === 'fundo' ? `<span class="ui-quando">${esc(P[e.fundo]?.nome)}</span>`
-          : `<select data-papel="${k}" aria-label="Cor: ${rot}"${trava}>${(d.paleta || []).map((p) => `<option value="${esc(p.id)}"${p.id === corDe(e[k]) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`}
-          ${derivado ? `<select data-papel="${k}" data-opacidade aria-label="Opacidade: ${rot}"${trava}>${OPACIDADES.map((o) => `<option value="${o}"${o === opDe(e[k]) ? ' selected' : ''}>${o}%</option>`).join('')}</select>` : ''}</div></li>`;
+      return `<li><i class="mc-ponto" style="background:linear-gradient(${pintada(P, e[k])},${pintada(P, e[k])}),${hexDe(P, e.fundo)}"></i><b>${rot}</b>
+        ${min ? `<small${c < min ? ` class="is-baixo" title="Mínimo para leitura: ${String(min).replace('.', ',')}:1"` : ''}>${c < min ? 'Contraste baixo, ' : ''}${c.toFixed(1).replace('.', ',')}:1</small>` : '<small></small>'}
+        ${k === 'fundo' ? `<span class="mc-fixo">${esc(P[e.fundo]?.nome)}</span>`
+          : `<select data-papel="${k}" aria-label="Cor: ${rot}">${(d.paleta || []).map((p) => `<option value="${esc(p.id)}"${p.id === corDe(e[k]) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`}
+        ${derivado ? `<select data-papel="${k}" data-opacidade aria-label="Opacidade: ${rot}">${OPACIDADES.map((o) => `<option value="${o}"${o === opDe(e[k]) ? ' selected' : ''}>${o}%</option>`).join('')}</select>` : '<span></span>'}</li>`;
     };
-    const vars = `--f:${hexDe(P, e.fundo)};--t:${hexDe(P, e.texto)};--su:${hexDe(P, e.superficie)};--ac:${hexDe(P, e.acento)};--sa:${hexDe(P, e.sobre_acento)};--ts:${pintada(P, e.texto_secundario)};--ct:${pintada(P, e.contorno)};--so:${pintada(P, e.sobreposicao)}`;
-    const nRev = todos.filter(revisado).length;
-    return secao({ titulo: 'Esquemas', n: nRev ? `${todos.length}, ${nRev} ${nRev === 1 ? 'mudou' : 'mudaram'}` : todos.length, lado: link('Ver na página da marca', MARCA + '#esquemas'),
-      corpo: `<div class="ui-bandeja mc-esquemas">
-        <div class="ui-cartao mc-esq-lista" role="group" aria-label="Escolher esquema">${todos.map((x) => `<button type="button" data-esquema-id="${esc(x.id)}" aria-pressed="${x.id === e.id}">
-          <i style="background:${hexDe(P, x.fundo)};color:${hexDe(P, x.texto)}">Aa</i><span>${esc(x.nome)}</span>${revisado(x) ? '<em title="Mudou e ainda não foi salvo">mudou</em>' : ''}</button>`).join('')}</div>
-        <div class="mc-esq-amostra" style="${vars}">
-          <b class="mc-esq-tit">${esc(e.nome)}</b>
-          <p class="sec">Texto secundário, para legendas e apoio.</p>
-          <p>Estúdio de arquitetura e design em João Pessoa.</p>
-          <span class="mc-esq-acento">Acento</span>
-          <div class="mc-esq-contorno">Contorno</div>
-          <div class="mc-esq-sup">Superfície, para caixas e painéis.</div>
-          <div class="mc-esq-img"><span>Sobreposição na imagem</span></div>
-        </div>
-        <div class="ui-cartao mc-esq-papeis">${PAPEIS.map(([g, ps]) => `<div class="ui-lista__grupo">${g}</div><ul>${ps.map(linha).join('')}</ul>`).join('')}
-          ${revisado(e) && !en() ? `<div class="mc-esq-volta"><button type="button" class="ui-acao" data-acao="voltar-esquema">Voltar ao salvo</button></div>` : ''}</div>
-      </div>` });
+    return secao({ titulo: 'Esquemas', n: todos.length,
+      lado: revisado(e) ? '<button type="button" class="ui-acao" data-acao="voltar-esquema">Voltar ao salvo</button>' : '',
+      corpo: `<div class="ui-bandeja"><div class="mc-esq-lista" role="group" aria-label="Escolher esquema">${todos.map((x) => `<button type="button" data-esquema-id="${esc(x.id)}" aria-pressed="${x.id === e.id}" style="${varsEsquema(P, x)}">
+          <span><b>Aa</b><i></i></span><small>${esc(x.nome)}${revisado(x) ? ' *' : ''}</small></button>`).join('')}</div>
+        <div class="mc-esq">
+          <div class="mc-esq-amostra" style="${varsEsquema(P, e)}">
+            <b class="mc-esq-tit">Entre memória e potencialidade</b>
+            <p>Estúdio de arquitetura e design em João Pessoa.</p>
+            <p class="sec">Texto secundário</p>
+            <span class="mc-esq-acento">Acento</span>
+            <div class="mc-esq-contorno"></div>
+            <div class="mc-esq-pares"><div class="mc-esq-sup">Superfície</div><div class="mc-esq-img"><span>Sobreposição</span></div></div>
+          </div>
+          <ul class="ui-cartao mc-papeis">${PAPEIS.map(linha).join('')}</ul>
+        </div></div>` });
   }
   // só esta parte é redesenhada ao trocar de esquema ou de cor: o resto do formulário fica como está
   function redesenharEsquemas(foco = '') {
     const cx = raiz?.querySelector('[data-esquemas]');
     if (!cx) return;
-    cx.innerHTML = esquemasHtml(edicao.dados, paleta(edicao.dados));
-    if (foco) cx.querySelector(foco)?.focus();
-  }
-  function sujar() {
-    if (!sujo) { sujo = true; aviso = ''; }
-    const bar = raiz.querySelector('[data-barra]'); if (bar) bar.hidden = false;
+    const P = paleta(edicao.dados);
+    cx.innerHTML = esquemasHtml(edicao.dados, P);
+    raiz.querySelectorAll('[data-amostra]').forEach((i) => { const e = edicao.dados.esquemas.find((x) => x.id === i.dataset.amostra); if (e) i.style.cssText = varsEsquema(P, e); });
+    if (foco) cx.querySelector(foco)?.focus({ preventScroll: true });
   }
 
-  function contrasteTexto(valor, P) {
-    if (!/^#[0-9A-F]{6}$/i.test(valor)) return '';
-    const a = contraste(valor, P.branco?.valor || '#FBF8F1'), b = contraste(valor, P.azul?.valor || '#204263');
-    const f = (x) => x.toFixed(1).replace('.', ',');
-    return `Branco ${f(a)}:1, Azul ${f(b)}:1`;
+  // ---- tipografia (só leitura) ---------------------------------------------------
+
+  function tipografiaHtml() {
+    // as fontes da Hyperendoxa não entram no Universo: só aqui, para as amostras saírem com a letra certa
+    if (!document.querySelector('link[data-fontes-hy]')) {
+      const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: MARCA + 'v1/fontes/hyperendoxa/hyperendoxa.css' });
+      l.dataset.fontesHy = ''; document.head.append(l);
+    }
+    const sistemas = edicao.dados.tipografia || [];
+    return secao({ titulo: 'Tipografia', lado: '<span class="ui-quando">Apenas leitura</span>', corpo: bandeja(sistemas.map((t) => `<div class="ui-lista__grupo">${esc(t.nome)} <small>${esc((t.fontes || []).join(', '))}</small></div>
+      <ul class="mc-estilos">${(t.estilos || []).map((e) => {
+        const [menor, maior] = e.corpo || [16, 16];
+        return `<li><div><b>${esc(e.nome)}</b><small>${esc(e.uso)}</small></div>
+          <p style="font:${Number(e.peso)} clamp(${Number(menor)}px, 3vw, ${Number(maior)}px)/${Number(e.entrelinha)}% '${esc(e.fonte)}', var(--ui-fonte);letter-spacing:${Number(e.espacamento || 0) / 100}em;${e.caixa_alta ? 'text-transform:uppercase' : ''}">${esc(e.amostra)}</p>
+          <span>${esc(e.fonte)} ${Number(e.peso)}<br>${menor === maior ? menor : `${menor} a ${maior}`} px</span></li>`;
+      }).join('')}</ul>`).join('')) });
   }
 
-  // caminho "nucleos.elaia.cores.painel" -> valor (nucleos e paleta são listas com id)
+  // ---- rascunho ------------------------------------------------------------------
+
+  // caminho "nucleos.elaia.selo.nome" -> valor (nucleos, logos e paleta são listas com id)
   function alvo(d, caminho, criar = false) {
     const partes = caminho.split('.');
     let o = d;
@@ -228,31 +265,11 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     return [o, partes.at(-1)];
   }
   function valorEm(d, caminho) { const [o, k] = alvo(d, caminho); return o ? (o[k] ?? '') : ''; }
-
-  function colher(form) {
-    form.querySelectorAll('[data-k]').forEach((el) => {
-      if (el.readOnly || el.disabled) return;
-      const [o, k] = alvo(edicao.dados, el.dataset.k, true);
-      if (!o) return;
-      if (el.type === 'checkbox') o[k] = el.checked;
-      else if (el.dataset.k === 'fundadores') o[k] = el.value.split(',').map((s) => s.trim()).filter(Boolean);
-      else o[k] = el.value;
-    });
-  }
-
-  // ---- montagem --------------------------------------------------------------
-
-  function cabecalho() {
-    const b = (l) => `<button type="button" data-lang="${l}" class="${lang === l ? 'on' : ''}" aria-pressed="${lang === l}">${l.toUpperCase()}</button>`;
-    return `<div class="cab"><div><div class="titulo-linha"><h1 class="u-titulo">Marca</h1>
-      <div class="chave-lingua" role="group" aria-label="Língua do conteúdo">${b('pt')}${b('en')}</div></div></div>
-      <div class="lado acoes-cab"><a class="u-botao" href="${MARCA}" target="_blank" rel="noopener">Arquivos públicos ↗</a></div></div>`;
-  }
-
-  function desenhar() {
-    if (!raiz) return;
-    if (!edicao?.dados) { raiz.innerHTML = cabecalho() + '<p class="u-apoio">Não foi possível ler os dados da marca.</p>'; return; }
-    raiz.innerHTML = cabecalho() + edicaoHtml();
+  function gravarCampo(el) {
+    const [o, k] = alvo(edicao.dados, el.dataset.k, true);
+    if (!o) return;
+    o[k] = el.type === 'checkbox' ? el.checked : el.value;
+    sujar();
   }
 
   // abre com a cópia que o hub já tem e busca por baixo a versão do repositório (com o sha para salvar)
@@ -260,7 +277,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     let r;
     try { r = await api('/api/marca'); } catch { r = { status: 0 }; }
     if (r.status !== 200) {
-      aviso = `<p class="erro">${r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : esc(r.error || 'Não foi possível falar com o servidor do Universo; salvar fica indisponível.')}</p>`;
+      aviso = `<p class="erro">${r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : esc(r.error || 'Sem conexão com o servidor do Universo. Salvar fica indisponível.')}</p>`;
       if (!sujo) desenhar();
       return;
     }
@@ -273,31 +290,28 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   }
 
   async function salvar(form) {
-    colher(form);
+    if (!sujo) return;
     const botao = form.querySelector('[type=submit]');
     botao.disabled = true; botao.textContent = 'Salvando…';
     let r;
     try { r = await api('/api/marca', { method: 'PUT', body: JSON.stringify({ dados: edicao.dados, sha: edicao.sha }) }); }
-    catch { r = { status: 0, error: 'Não foi possível falar com o servidor do Universo.' }; }
+    catch { r = { status: 0, error: 'Sem conexão com o servidor do Universo.' }; }
     if (r.status === 200) {
-      gravarOdisse(r.dados); edicao = abrir(r.dados, r.sha); sujo = false;
-      aviso = r.semMudanca ? '<p class="ok">Nada mudou.</p>'
-        : `<p class="ok">Salvo: ${esc((r.mudou || []).join(', '))}. Os sites atualizam em 1 a 2 minutos.${r.commit ? ` <a href="${esc(r.commit)}" target="_blank" rel="noopener">ver alteração</a>` : ''}</p>`;
-      desenhar(); toque(r.semMudanca ? 'Nada mudou' : 'Salvo'); return;
+      gravarOdisse(r.dados); edicao = abrir(r.dados, r.sha); sujo = false; aviso = '';
+      desenhar(); toque(r.semMudanca ? 'Nada mudou' : 'Salvo. Os sites atualizam em 1 a 2 minutos'); return;
     }
     if (r.status === 409) {
       edicao = abrir(r.dados, r.sha); sujo = false;
-      aviso = '<p class="erro">Alguém salvou a marca enquanto você editava. O formulário foi recarregado com a versão atual; refaça sua alteração.</p>';
+      aviso = '<p class="erro">Alguém salvou a marca enquanto você editava. A página foi recarregada: refaça a mudança.</p>';
     } else {
       aviso = `<p class="erro">${esc(r.error || 'Não foi possível salvar.')}</p>`;
     }
     desenhar();
-    raiz.querySelector('.barra-salvar')?.scrollIntoView({ block: 'end' });
   }
 
   // ---- envio de logo ---------------------------------------------------------
 
-  const envio = { nucleo: null, svg: '', nomeArquivo: '', sha: null, dados: null, modo: 'novo', alvo: '', nome: '' };
+  const envio = { nucleo: null, svg: '', nomeArquivo: '', sha: null, dados: null, atribuicao: '', nome: '' };
 
   function svgSeguroLocal(s) {
     const t = String(s || '');
@@ -340,7 +354,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       const pr = proporcao(envio.svg);
       if (pr) conferencia.push(Math.abs(pr[0] - pr[1]) < 0.5 ? ['ok', `Proporção quadrada (${pr[0]} × ${pr[1]})`] : ['info', `Proporção ${pr[0]} × ${pr[1]} (não quadrada)`]);
       else conferencia.push(['erro', 'Sem viewBox: exporte de novo com viewBox']);
-      if (mono) conferencia.push(['ok', 'Uma cor só (currentColor): assume a cor do fundo, como o Estúdio 01 e os selos']);
+      if (mono) conferencia.push(['ok', 'Uma cor só (currentColor): assume a cor do fundo']);
       const fora = coresDo(envio.svg).filter((h) => !Object.values(P).some((p) => p.valor.toUpperCase() === h));
       for (const h of fora) {
         const perto = Object.values(P).sort((a, b) => distancia(a.valor, h) - distancia(b.valor, h))[0];
@@ -351,34 +365,24 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       aviso: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5A2B" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>',
       info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6773" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
       erro: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A4473B" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
+    if (temSvg && !mono && envio.atribuicao === 'selo') conferencia.push(['erro', 'O selo precisa ser de uma cor só (currentColor)']);
     const bloqueado = !temSvg || conferencia.some(([t]) => t === 'erro');
-    const alvos = [...(n.logos || []).map((l) => [l.arquivo, l.nome]), ...(n.selo ? [[n.selo.arquivo, 'Selo ' + n.selo.nome]] : [])];
+    const atr = d.atribuicoes.find((a) => a.id === envio.atribuicao), novo = envio.novo;
 
     return `<form method="dialog" class="dialogo-logo" data-form="logo">
-      <div class="dl-cab"><div><span class="u-rotulo">${esc(n.nome)}</span><h2 class="u-subtitulo">Enviar logo</h2></div>
+      <div class="dl-cab"><div><span class="u-rotulo">${esc(n.nome)}</span><h2 class="u-subtitulo">${esc(atr.nome)}</h2></div>
         <button type="button" class="u-botao" data-acao="fechar-logo" aria-label="Fechar">✕</button></div>
       <label class="arquivo${temSvg ? ' cheio' : ''}">
         <input type="file" accept=".svg,image/svg+xml" data-acao="arquivo-logo">
         <span><b>${temSvg ? esc(envio.nomeArquivo) : 'Escolher um arquivo SVG'}</b><small>${temSvg ? `${(envio.svg.length / 1024).toFixed(1).replace('.', ',')} KB · clique ou arraste outro para trocar` : 'ou arraste para cá'}</small></span>
       </label>
-      <div class="grupo pequeno"><span class="k">Prévia</span><div class="previas">${previa}</div>
-        <small class="u-apoio">Um SVG de uma cor só (currentColor) acompanha o fundo; um com cores próprias aparece como está.</small></div>
-      <div class="grupo pequeno"><span class="k">Este arquivo</span>
-        <div class="modos">
-          <label class="modo${envio.modo === 'novo' ? ' on' : ''}"><input type="radio" name="modo" value="novo"${envio.modo === 'novo' ? ' checked' : ''}>
-            <span><b>Acrescenta uma peça</b><small>Entra na lista do ${esc(n.nome.replace(/^Odisse /, ''))} com nome novo</small></span></label>
-          <label class="modo${envio.modo === 'substituir' ? ' on' : ''}"><input type="radio" name="modo" value="substituir"${envio.modo === 'substituir' ? ' checked' : ''}>
-            <span><b>Substitui uma peça</b><small>Mesmo endereço; os sites trocam sozinhos</small></span></label>
-        </div>
-        ${envio.modo === 'novo'
-          ? `<div class="c"><label for="logo-nome">Nome da peça</label><input id="logo-nome" name="nome" value="${esc(envio.nome)}" placeholder="Em branco: o próximo número da série"></div>`
-          : `<div class="c"><label for="logo-alvo">Peça a substituir</label><select id="logo-alvo" name="alvo">${alvos.map(([a, nm]) => `<option value="${esc(a)}"${a === envio.alvo ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></div>`}
-      </div>
+      <div class="grupo pequeno"><span class="k">Prévia</span><div class="previas">${previa}</div></div>
+      ${novo ? `<div class="c"><label for="logo-nome">Nome</label><input id="logo-nome" name="nome" value="${esc(envio.nome)}" maxlength="60"></div>` : ''}
       ${conferencia.length ? `<ul class="conferencia">${conferencia.map(([t, m]) => `<li class="conf-${t}">${icone[t]}<span>${m}</span></li>`).join('')}</ul>` : ''}
       <p class="erro" data-erro hidden></p>
-      <div class="dl-acoes"><span class="u-apoio">Grava no marca-odisse, com histórico</span>
+      <div class="dl-acoes">
         <button type="button" class="u-botao" data-acao="fechar-logo">Cancelar</button>
-        <button type="submit" class="u-botao forte"${bloqueado ? ' disabled' : ''}>Enviar</button></div>
+        <button type="submit" class="u-botao forte"${bloqueado ? ' disabled' : ''}>${novo ? 'Enviar' : 'Substituir'}</button></div>
     </form>`;
   }
 
@@ -395,8 +399,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       dl.addEventListener('change', (ev) => {
         const t = ev.target;
         if (t.matches('[data-acao="arquivo-logo"]') && t.files[0]) return lerArquivo(t.files[0]);
-        if (t.name === 'modo') { envio.modo = t.value; if (envio.modo === 'substituir' && !envio.alvo) envio.alvo = alvoPadrao(); redesenharDialogo(); }
-        if (t.name === 'alvo') envio.alvo = t.value;
       });
       dl.addEventListener('input', (ev) => { if (ev.target.name === 'nome') envio.nome = ev.target.value; });
       dl.addEventListener('dragover', (ev) => { ev.preventDefault(); dl.classList.add('arrastando'); });
@@ -406,7 +408,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     }
     return dl;
   }
-  const alvoPadrao = () => { const n = envio.dados.nucleos.find((x) => x.id === envio.nucleo); return n.logos?.[0]?.arquivo || n.selo?.arquivo || ''; };
   function redesenharDialogo() { dialogo().innerHTML = dialogoHtml(); }
 
   async function lerArquivo(f) {
@@ -415,19 +416,22 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     redesenharDialogo();
   }
 
-  async function abrirLogo(nucleo) {
+  async function abrirLogo(nucleo, atribuicao) {
     let r;
     try { r = await api('/api/marca'); } catch { r = { status: 0 }; }
     if (r.status !== 200) { toque(r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : 'Não foi possível falar com o servidor do Universo.'); return; }
-    Object.assign(envio, { nucleo, svg: '', nomeArquivo: '', sha: r.sha, dados: r.dados, modo: 'novo', alvo: '', nome: '' });
+    Object.assign(envio, { nucleo, svg: '', nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
+    const n = r.dados.nucleos.find((x) => x.id === nucleo), a = r.dados.atribuicoes.find((x) => x.id === atribuicao);
+    envio.novo = atribuicao === 'selo' ? !n.selo : !(n.logos || []).some((l) => l.atribuicao === atribuicao);
+    if (envio.novo) envio.nome = `${n.nome.replace(/^Odisse /, '')} ${a.nome.toLowerCase()}`;
     const dl = dialogo(); dl.innerHTML = dialogoHtml(); dl.showModal();
   }
 
   async function enviarLogo() {
     const dl = dialogo(), botao = dl.querySelector('[type=submit]'), erroEl = dl.querySelector('[data-erro]');
     botao.disabled = true; botao.textContent = 'Enviando…';
-    const corpo = { sha: envio.sha, nucleo: envio.nucleo, modo: envio.modo, svg: envio.svg,
-      ...(envio.modo === 'novo' ? { nome: envio.nome.trim() } : { alvo: envio.alvo || alvoPadrao() }) };
+    const corpo = { sha: envio.sha, nucleo: envio.nucleo, atribuicao: envio.atribuicao, svg: envio.svg,
+      ...(envio.novo ? { nome: envio.nome.trim() } : {}) };
     let r;
     try { r = await api('/api/marca/logo', { method: 'POST', body: JSON.stringify(corpo) }); }
     catch { r = { status: 0, error: 'Não foi possível falar com o servidor do Universo.' }; }
@@ -436,8 +440,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       gravarOdisse(r.dados);
       if (edicao) edicao = abrir(r.dados, r.sha);
       dl.close();
-      aviso = `<p class="ok">${esc(r.nome)} enviado (${esc(r.caminho)}). Os sites atualizam em 1 a 2 minutos.${r.commit ? ` <a href="${esc(r.commit)}" target="_blank" rel="noopener">ver alteração</a>` : ''}</p>`;
-      desenhar(); return;
+      aviso = ''; desenhar(); toque(`${r.nome} enviado. Os sites atualizam em 1 a 2 minutos`); return;
     }
     if (r.status === 409) { envio.sha = r.sha; envio.dados = r.dados; }
     erroEl.hidden = false;
@@ -453,15 +456,11 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     edicao = abrir(lerOdisse(), null);
     desenhar();
     carregar();
-    el.addEventListener('click', async (ev) => {
-      const l = ev.target.closest('[data-lang]');
-      if (l) {
-        const form = el.querySelector('form[data-form="marca"]');
-        if (form && edicao) colher(form);
-        lang = l.dataset.lang; desenhar(); return;
-      }
-      const cor = ev.target.closest('.cor[data-c]');
-      if (cor) { try { await navigator.clipboard.writeText(cor.dataset.c); toque('Copiado: ' + cor.dataset.c); } catch { toque(cor.dataset.c); } return; }
+    el.addEventListener('click', (ev) => {
+      const p = ev.target.closest('[data-peca]');
+      if (p) { abrirPeca(p.dataset.peca); return; }
+      const n = ev.target.closest('[data-nucleo-id]');
+      if (n) { nucleo = n.dataset.nucleoId; raiz.querySelector('[data-nucleos]').innerHTML = nucleosHtml(); raiz.querySelector(`[data-nucleo-id="${nucleo}"]`)?.focus({ preventScroll: true }); return; }
       const q = ev.target.closest('[data-esquema-id]');
       if (q) { esquema = q.dataset.esquemaId; redesenharEsquemas(`[data-esquema-id="${esquema}"]`); return; }
       const b = ev.target.closest('[data-acao]'); if (!b) return;
@@ -470,30 +469,38 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
         edicao.dados.esquemas[i] = structuredClone(salvo(esquema)); redesenharEsquemas(`[data-esquema-id="${esquema}"]`); return;
       }
       if (b.dataset.acao === 'cancelar') { sujo = false; aviso = ''; edicao = abrir(lerOdisse(), edicao?.sha); desenhar(); carregar(); }
-      if (b.dataset.acao === 'logo') abrirLogo(b.dataset.nucleo);
+      if (b.dataset.acao === 'nucleo-novo') novoNucleo();
+      if (b.dataset.acao === 'logo' && podeEnviar()) abrirLogo(b.dataset.nucleo, b.dataset.atribuicao);
     });
     el.addEventListener('submit', (ev) => { if (ev.target.dataset.form === 'marca') { ev.preventDefault(); salvar(ev.target); } });
     el.addEventListener('keydown', (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { const f = el.querySelector('form[data-form="marca"]'); if (f) { ev.preventDefault(); f.requestSubmit(); } }
     });
-    // cor: o seletor nativo e o código andam juntos; a amostra, o contraste e os esquemas acompanham
     el.addEventListener('input', (ev) => {
-      if (ev.target.closest('form[data-form="marca"]')) sujar();
-      const cx = ev.target.closest('.valor-cor[data-cor]');
-      if (!cx) return;
-      const texto = cx.querySelector('input[type=text]'), roda = cx.querySelector('input[type=color]'), id = cx.dataset.cor;
-      if (ev.target === roda) texto.value = roda.value.toUpperCase();
-      const v = texto.value.trim();
-      if (!valida(v)) return;
-      if (ev.target === texto) roda.value = v.toLowerCase();
-      edicao.dados.paleta.find((p) => p.id === id).valor = v.toUpperCase();
-      const P = paleta(edicao.dados);
-      el.querySelector(`[data-viva="${id}"]`).style.background = v;
-      edicao.dados.paleta.forEach((p) => { const t = el.querySelector(`[data-contraste="${p.id}"]`); if (t) t.textContent = contrasteTexto(p.valor, P); });
-      redesenharEsquemas();
+      const t = ev.target, cx = t.closest('[data-cor]');
+      // cor: o seletor e o código andam juntos; a amostra e os esquemas acompanham
+      if (cx && t.type !== 'checkbox') {
+        const texto = cx.querySelector('input[type=text]'), roda = cx.querySelector('input[type=color]');
+        if (t === roda) texto.value = roda.value.toUpperCase();
+        const v = texto.value.trim();
+        texto.classList.toggle('is-invalido', !valida(v));
+        sujar();
+        if (!valida(v)) return;
+        if (t === texto) roda.value = v.toLowerCase();
+        edicao.dados.paleta.find((p) => p.id === cx.dataset.cor).valor = v.toUpperCase();
+        cx.querySelector('.mc-cor__amostra').style.background = v;
+        redesenharEsquemas();
+        return;
+      }
+      if (t.dataset.k) gravarCampo(t);
     });
     // esquema: a cor e a opacidade de cada papel vão direto para o rascunho
     el.addEventListener('change', (ev) => {
+      const sn = ev.target.closest('[data-esquema-nucleo]');
+      if (sn) { // o valor já foi para o rascunho no 'input'; aqui, a amostra
+        raiz.querySelector('[data-nucleos]').innerHTML = nucleosHtml();
+        raiz.querySelector(`[data-esquema-nucleo="${sn.dataset.esquemaNucleo}"]`)?.focus({ preventScroll: true }); return;
+      }
       const s = ev.target.closest('select[data-papel]');
       if (!s) return;
       const e = edicao.dados.esquemas.find((x) => x.id === esquema), k = s.dataset.papel, op = 'opacidade' in s.dataset;

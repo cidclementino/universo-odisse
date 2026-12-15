@@ -87,6 +87,18 @@ ok((await pedir('GET', 'equipe', null, 'site')).status === 403, 'site não lista
 ok((await pedir('GET', 'equipe/quadro', null, 'site')).status === 403, 'site não vê o quadro');
 ok((await pedir('GET', 'pessoas', null, 'site')).status === 403, 'site não vê contatos');
 
+// ---- foto do estúdio (0040): a imagem da página Sobre
+let em = (await chamar('GET', 'empresa/emp_odisse')).registro;
+ok(!(await chamar('GET', 'empresa/publica', null, 'site')).foto_id, 'sem foto do estúdio, o site fica com a dele');
+const fe = (await chamar('POST', 'arquivos', { dono_id: 'emp_odisse', nome_original: 'estudio.webp', tipo_mime: 'image/webp', categoria: 'imagem', sha256: 'e'.repeat(64), largura: 1080, altura: 720, direitos: 'livre' })).registro;
+await pedir('PUT', `arquivos/${fe.id}/conteudo?variante=g`, null, 'hub', new Uint8Array([1, 2, 3]));
+em = (await chamar('PATCH', 'empresa/emp_odisse', { versao: em.versao, foto_id: fe.id })).registro;
+const ep = await chamar('GET', 'empresa/publica', null, 'site');
+ok(ep.foto_id === fe.id && ep.largura === 1080 && Object.keys(ep).length === 4, 'o site lê só a foto e as medidas');
+ok((await pedir('GET', 'empresa/emp_odisse/foto?variante=m', null, 'site')).status === 200, 'o site lê a foto do estúdio');
+ok((await pedir('GET', 'empresa/emp_odisse', null, 'site')).status === 403, 'o site não lê o resto da empresa');
+ok((await pedir('PATCH', 'empresa/emp_odisse', { versao: em.versao, foto_id: 'arq_' + '0'.repeat(26) })).status === 422, 'a foto do estúdio precisa ser uma imagem do acervo');
+
 // ---- assinatura manuscrita
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 2, 0, 0, 0, 0, 200, 8, 6, 0, 0, 0]);
 c = (await chamar('GET', 'equipe/' + cid.id)).registro;
