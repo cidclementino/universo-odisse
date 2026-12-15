@@ -276,7 +276,7 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
           if (copia) { nova.catch(() => {}); return copia; }
           return nova;
         },
-        foto: (p) => imagemGuardada(`foto-${p.foto_id}-s`, () => apiBinario(`/api/v1/equipe/${p.id}/foto?variante=s`)),
+        foto: (p) => imagemGuardada(`foto-${p.foto_id}-s`, () => apiBinario(`/api/v1/equipe/${p.id}/foto?variante=s&f=${p.foto_id}`)),
         aoMudar: (lista) => { assin = lista; mudou(); },
       });
     }

@@ -8,7 +8,7 @@
 // Sai abaixo da identificação (nome; cargo · registro), sem mudar o bloco da folha. Aqui aparece só para
 // conferência; nos documentos, a prévia mostra a caixa do lugar dela e o PNG entra só na emissão.
 
-import { lerCopia, gravarCopia, apagarCopia, igual, imagemGuardada } from './memoria.js';
+import { lerCopia, gravarCopia, apagarCopia, igual, imagemGuardada, guardarImagem } from './memoria.js';
 import { secao, bandeja } from '../base/v2/componentes.js';
 
 const SITE = 'https://www.odisse.com.br/images/equipe/';
@@ -146,7 +146,7 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
 
   // foto: guardada no navegador pelo id do arquivo (trocar a foto = id novo), lida da API só uma vez
   const fotoUrl = (p, variante = 's') => (!p.foto_id ? Promise.resolve(null)
-    : imagemGuardada(`foto-${p.foto_id}-${variante}`, () => apiBinario(`/api/v1/equipe/${p.id}/foto?variante=${variante}`)));
+    : imagemGuardada(`foto-${p.foto_id}-${variante}`, () => apiBinario(`/api/v1/equipe/${p.id}/foto?variante=${variante}&f=${p.foto_id}`)));
   const preencherFotos = (raiz, pessoas) => raiz.querySelectorAll('[data-foto]').forEach(async (el) => {
     const p = pessoas.find((x) => x.id === el.dataset.foto);
     const u = p && (await fotoUrl(p, el.dataset.variante || 's'));
@@ -692,6 +692,7 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
       r = await api('/api/v1/equipe/' + id, { method: 'PATCH', body: JSON.stringify({ versao: reg.versao, foto_id: arqId }) });
       if (r.status >= 400) throw new Error(r.erro || r.status);
       reg = r.registro;
+      guardarImagem(`foto-${arqId}-m`, m.blob); guardarImagem(`foto-${arqId}-s`, s.blob);
       estado.textContent = sujo ? 'não salvo' : 'foto salva';
       esquecer();
       ficha(raiz, id); // redesenha com a foto nova (mantém o que foi salvo)
@@ -701,7 +702,7 @@ export function criarEquipe({ esc, api, apiBinario, toque, cred }) {
     raiz.querySelector('[data-acao="enquadrar"]')?.addEventListener('click', async () => {
       if (!quandoSujo()) return;
       try {
-        const r = await apiBinario(`/api/v1/equipe/${id}/foto?variante=g`);
+        const r = await apiBinario(`/api/v1/equipe/${id}/foto?variante=g&f=${reg.foto_id}`);
         if (!r.ok) throw new Error('foto não encontrada (' + r.status + ')');
         const b = await r.blob();
         sujo = false;

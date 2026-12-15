@@ -12,7 +12,7 @@
 // Dados bancários (0027): banco, agência, conta e PIX para o pagamento dos contratos. Só no banco do Universo
 // (fora da cópia pública; marketing e site não enxergam). Enquanto faltar algum, o Bloco mostra o aviso "a preencher".
 
-import { lerCopia, gravarCopia, imagemGuardada } from './memoria.js';
+import { lerCopia, gravarCopia, imagemGuardada, guardarImagem } from './memoria.js';
 import { reduzir, sha256 } from './equipe.js';
 import { cabecalho, secao, bandeja } from '../base/v2/componentes.js';
 
@@ -70,7 +70,7 @@ export function criarEmpresa({ esc, api, apiBinario, toque, lerOdisse, gravarOdi
   async function mostrarFoto(raiz) {
     const q = raiz.querySelector('[data-foto-estudio]'), trazer = raiz.querySelector('[data-acao="foto-site"]');
     if (reg.foto_id) {
-      const u = await imagemGuardada(`foto-${reg.foto_id}-m`, () => apiBinario(`/api/v1/empresa/${ID}/foto?variante=m`));
+      const u = await imagemGuardada(`foto-${reg.foto_id}-m`, () => apiBinario(`/api/v1/empresa/${ID}/foto?variante=m&f=${reg.foto_id}`));
       if (u && q.isConnected) q.style.backgroundImage = `url("${u}")`;
       return;
     }
@@ -101,6 +101,7 @@ export function criarEmpresa({ esc, api, apiBinario, toque, lerOdisse, gravarOdi
       if (r.status >= 400) throw new Error(r.erro || r.status);
       reg = { ...reg, foto_id: r.registro.foto_id, versao: r.registro.versao, atualizado_em: r.registro.atualizado_em };
       gravarCopia(COPIA, r.registro);
+      guardarImagem(`foto-${reg.foto_id}-m`, vs.m.blob);
       est.textContent = ''; raiz.querySelector('[data-acao="foto-site"]').hidden = true;
       raiz.querySelector('[data-foto-rot]').textContent = 'Trocar foto';
       mostrarFoto(raiz); toque('Foto salva. O site atualiza em 1 a 2 minutos');

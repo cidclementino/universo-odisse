@@ -5,6 +5,9 @@
 //   imagemGuardada(chave, buscar)                                      → Cache Storage, para imagens imutáveis
 //                                                                        (a chave leva o id do arquivo: trocou a foto,
 //                                                                        muda a chave). Devolve um objectURL.
+//                                                                        O endereço pedido em `buscar` também precisa levar
+//                                                                        esse id: senão o navegador devolve a foto anterior.
+//   guardarImagem(chave, blob)                                         → já deixa pronta a imagem que acabou de ser enviada
 // A rubrica (arquivo protegido) não passa por aqui: fica só na memória da sessão.
 
 const P = 'universo:copia:';
@@ -25,8 +28,14 @@ export const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // ---- imagens imutáveis
 const urls = new Map(); // chave → objectURL (nesta aba)
 const pendentes = new Map();
-const CACHE = 'universo-imagens-v1';
+const CACHE = 'universo-imagens-v2'; // v2: a v1 podia ter a foto antiga guardada com a chave da nova
+try { caches.delete('universo-imagens-v1').catch(() => {}); } catch { /* sem Cache Storage */ }
 const endereco = (chave) => `https://universo.local/img/${encodeURIComponent(chave)}`;
+
+export function guardarImagem(chave, blob) {
+  urls.set(chave, URL.createObjectURL(blob));
+  try { caches.open(CACHE).then((c) => c.put(endereco(chave), new Response(blob, { headers: { 'Content-Type': blob.type } }))).catch(() => {}); } catch { /* idem */ }
+}
 
 export function imagemGuardada(chave, buscar) {
   if (urls.has(chave)) return Promise.resolve(urls.get(chave));

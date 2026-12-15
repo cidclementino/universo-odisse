@@ -771,7 +771,7 @@ STEPS.push({
         moduloAssinantes.seletorAssinantes(caixa, {
           uso: 'proposta',
           carregar: () => Universo.get('equipe/assinantes', { para: 'proposta' }),
-          foto: (p) => Universo.bruto(`equipe/${p.id}/foto?variante=s`).then(r => r.blob()).then(b => URL.createObjectURL(b)),
+          foto: (p) => Universo.bruto(`equipe/${p.id}/foto?variante=s&f=${p.foto_id || ''}`).then(r => r.blob()).then(b => URL.createObjectURL(b)),
           valor: state.assinantes || [],
           novo: !(state.assinantes || []).length,
           rotulo: '+ Responsável técnico',
