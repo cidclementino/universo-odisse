@@ -21,7 +21,7 @@
 .lk-it.is-sel { box-shadow: 0 0 0 2px var(--texto); }
 .lk-it.is-fora { opacity: .45; }
 .lk-dest { margin: 2px 0 4px; padding: 4px; }
-.lk-dest__b { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 28px; box-sizing: border-box; background: var(--acento); color: var(--sobre-acento); text-align: center; }
+.lk-dest__b { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 28px; box-sizing: border-box; border-radius: var(--odisse-raio-botao); background: var(--acento); color: var(--sobre-acento); text-align: center; }
 .lk-sec { margin-top: 28px; padding: 4px 0; }
 .lk-sec__t { display: block; }
 .lk-lnk { padding: 11px 6px; margin: 0 -6px; border-bottom: 1px solid var(--contorno); border-radius: 0; }
