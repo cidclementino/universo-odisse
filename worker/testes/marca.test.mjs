@@ -4,7 +4,7 @@
 // lê os arquivos do repositório marca-odisse no GitHub.
 import fs from 'node:fs';
 import path from 'node:path';
-import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, ehMono, coresDoSvg } from '../marca.js';
+import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, ehMono, coresDoSvg, gerarFavicon, seloMae } from '../marca.js';
 
 const RAIZ = process.argv[2] || path.resolve(decodeURIComponent(new URL('../../../marca-odisse', import.meta.url).pathname));
 const LOCAL = fs.existsSync(path.join(RAIZ, 'odisse.json'));
@@ -47,6 +47,16 @@ ok(ehMono(svgs['logos/odisse-estudio-01.svg']), 'logotipo (Estúdio 01) é de um
 ok(!ehMono(svgs['logos/odisse-elaia-01.svg']), 'Elaia 01 tem cores próprias');
 for (const t of Object.values(svgs)) validarSvg(t);
 ok(true, 'todos os SVGs da marca passam na conferência');
+
+// ---- favicon: o selo do Estúdio em Branco sobre a cor principal
+ok(seloMae(dados) === 'selos/odisse-estudio.svg', 'selo da marca-mãe');
+{
+  const fav = gerarFavicon(svgs[seloMae(dados)], dados);
+  ok(fav.includes('fill="#204263"') && fav.includes('fill="#FBF8F1"') && fav.includes('scale(0.07639) translate(-540 -540)'), 'favicon com as cores da paleta e o selo centrado');
+  validarSvg(fav);
+  const outro = gerarFavicon('<svg viewBox="0 0 100 50"><path fill="currentColor" d="M0 0h100v50H0z"/></svg>', dados);
+  ok(outro.includes('scale(0.55) translate(-50 -25)'), 'favicon acompanha um selo de outra proporção');
+}
 
 // ---- aplicar: o arquivo inteiro de volta não muda nada
 const igual = aplicar(dados, structuredClone(dados), dados.atualizado);

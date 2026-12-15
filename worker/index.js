@@ -36,10 +36,12 @@
 //   POST /api/marca/logo <- { sha, nucleo, modo: 'novo'|'substituir', alvo?, nome?, svg }
 //                       -> { dados, sha, commit, caminho }. O SVG é conferido (só desenho) e entra no
 //                       mesmo commit que atualiza a lista de logos do núcleo no odisse.json.
+// Depois de cada gravação da Marca, o hub pede a publicação do odisse.com.br (pedirSite). Trocar o selo do
+// Estúdio ou a paleta refaz também o favicon.svg.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { api } from './dados/api.js';
-import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo } from './marca.js';
+import { aplicar, mudancas, gerarCss, validarSvg, incluirLogo, gerarFavicon, seloMae, FAVICON } from './marca.js';
 import { inicio, publicar } from './inicio.js';
 import { lerPastas, gravarPastas } from './pastas.js';
 import { lerKpis, lerBalanco, gravarMetas, fecharMes, rotina } from './kpis.js';
@@ -228,8 +230,10 @@ export default {
             const novoCss = gerarCss(css, novo);
             if (novoCss !== css) arquivos.push({ caminho: CSS, texto: novoCss });
           }
+          if (lista.includes('paleta')) arquivos.push({ caminho: FAVICON, texto: gerarFavicon(await lerTexto(env, seloMae(novo)), novo) });
           const g = await gravarVarios(env, `Dados: ${lista.join(', ')} (pelo Universo)`, arquivos);
           if (g.conflito) return json({ error: 'conflito', ...(await lerMarca(env)) }, 409);
+          pedirSite(env, ctx, 'universo:marca');
           const lido = await lerMarca(env, g.sha);
           return json({ dados: lido.dados, sha: lido.sha, commit: g.commit, mudou: lista });
         }
@@ -243,17 +247,20 @@ export default {
         const atual = await lerMarca(env);
         if (atual.sha !== corpo.sha) return json({ error: 'conflito', ...atual }, 409);
 
-        let svg, r;
+        let svg, r, favicon = null;
         try {
           svg = validarSvg(corpo.svg);
           r = incluirLogo(atual.dados, corpo, svg);
+          if (r.caminho === seloMae(r.dados)) favicon = gerarFavicon(svg, r.dados);
         } catch (e) { return erro(e.message, 422); }
         const acao = corpo.modo === 'substituir' ? 'substitui' : 'acrescenta';
         const g = await gravarVarios(env, `Logo: ${acao} ${r.nome} (${r.caminho}) (pelo Universo)`, [
           { caminho: r.caminho, texto: svg },
           { caminho: ARQUIVO, texto: JSON.stringify(r.dados, null, 2) + '\n' },
+          ...(favicon ? [{ caminho: FAVICON, texto: favicon }] : []),
         ]);
         if (g.conflito) return json({ error: 'conflito', ...(await lerMarca(env)) }, 409);
+        pedirSite(env, ctx, 'universo:logo');
         const lido = await lerMarca(env, g.sha);
         return json({ dados: lido.dados, sha: lido.sha, commit: g.commit, caminho: r.caminho, nome: r.nome });
       }
@@ -270,9 +277,14 @@ export default {
 // Ligação: [[services]] SITE_ODISSE → site-odisse, ponto de entrada "Universo" (método gerar).
 const MUDA_O_SITE = /^\/api\/v1\/(equipe|cargos|titulos)(\/|$)/;
 function avisarSite(env, ctx, ferramenta, pathname) {
-  if (!env.SITE_ODISSE || !ctx) return;
   if (!(MUDA_O_SITE.test(pathname) || (ferramenta === 'hub' && pathname.startsWith('/api/v1/pessoas/')))) return;
-  ctx.waitUntil(Promise.resolve().then(() => env.SITE_ODISSE.gerar('universo:equipe')).catch((e) => console.warn('site: não pedi a geração', e)));
+  pedirSite(env, ctx, 'universo:equipe');
+}
+// A marca também: o site traz logo, mão do rodapé, nome, contato e redes do repositório da marca na publicação.
+// (As cores dos esquemas, não: o site lê o marca.css direto, sem publicar de novo.)
+function pedirSite(env, ctx, motivo) {
+  if (!env.SITE_ODISSE || !ctx) return;
+  ctx.waitUntil(Promise.resolve().then(() => env.SITE_ODISSE.gerar(motivo)).catch((e) => console.warn('site: não pedi a geração', e)));
 }
 
 // ---- pontos de entrada para outras ferramentas (Worker a Worker) ----------

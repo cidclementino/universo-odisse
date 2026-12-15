@@ -4,6 +4,7 @@
 //   gerarCss(css, dados)       -> marca.css com os valores da paleta e os papéis de cada esquema
 //   validarSvg(texto)          -> o SVG enviado, conferido (ou erro com o motivo)
 //   incluirLogo(dados, pedido) -> { dados, caminho } com a peça nova ou substituída
+//   gerarFavicon(selo, dados)  -> favicon.svg: o selo do Estúdio em Branco sobre a cor principal
 //
 // Princípios: ids de núcleo e de cor nunca mudam (os sites e o CSS dependem deles); campos que o
 // formulário não conhece são preservados; textos que se traduzem têm a versão `_en` ao lado.
@@ -227,6 +228,26 @@ export function coresDoSvg(svg) {
     achadas.add('#' + h);
   }
   return [...achadas];
+}
+
+// O favicon acompanha o selo do Estúdio e a paleta: 55 de 64 no lado maior do desenho, centrado.
+export const FAVICON = 'favicon/favicon.svg';
+export const seloMae = (dados) => dados.nucleos.find((n) => n.marca_mae)?.selo?.arquivo;
+export function gerarFavicon(selo, dados) {
+  const abre = selo.match(/<svg\b[^>]*>/i)[0];
+  const num = (k) => +((abre.match(new RegExp(`\\s${k}\\s*=\\s*"([\\d.]+)`)) || [])[1] || 0);
+  const vb = (abre.match(/viewBox\s*=\s*"([^"]+)"/i) || [])[1];
+  const [x, y, w, h] = vb ? vb.trim().split(/[\s,]+/).map(Number) : [0, 0, num('width'), num('height')];
+  if (!(w > 0 && h > 0)) throw new Error('o SVG do selo precisa de viewBox');
+  const dentro = selo.slice(selo.indexOf(abre) + abre.length, selo.lastIndexOf('</svg>')).trim();
+  const fundo = dados.paleta.find((p) => p.principal).valor;
+  const tinta = dados.paleta.find((p) => p.id === 'branco').valor;
+  const n = (v) => +v.toFixed(5);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="${fundo}"/>
+  <g fill="${tinta}" color="${tinta}" transform="translate(32 32) scale(${n(55 / Math.max(w, h))}) translate(${n(-(x + w / 2))} ${n(-(y + h / 2))})">${dentro}</g>
+</svg>
+`;
 }
 
 // pedido: { nucleo, modo: 'novo'|'substituir', alvo?, nome? }
