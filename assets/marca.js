@@ -1,7 +1,16 @@
-// Página Marca do hub (#/marca): leitura, edição em PT/EN, paleta e envio de logos.
+// Página Marca do hub (#/marca): paleta, esquemas, núcleos (PT/EN) e envio de logos.
 // Tudo vem do odisse.json (marca.odisse.com.br) e é gravado pela API do hub, que faz o commit
 // no repositório marca-odisse. O Estúdio é a própria marca-mãe (nucleos[].marca_mae).
 
+import { secao, bandeja, lista, link } from '../base/v2/componentes.js';
+
+// Os papéis de um esquema, na ordem da página da marca. min: contraste mínimo contra o quê.
+const PAPEIS = [
+  ['Par principal', [['fundo', 'Fundo', 'Área dominante; dá nome ao esquema'], ['texto', 'Texto', 'Títulos e corpo', 4.5]]],
+  ['Complemento', [['superficie', 'Superfície', 'Caixas e painéis'], ['acento', 'Acento', 'Botões e marcações', 3], ['sobre_acento', 'Texto sobre acento', 'Dentro do acento', 4.5]]],
+  ['Derivados', [['texto_secundario', 'Texto secundário', 'Legendas e apoio', 4.5], ['contorno', 'Contorno', 'Linhas e divisões'], ['sobreposicao', 'Sobreposição', 'Sobre imagens']]],
+];
+const OPACIDADES = [25, 50, 75, 100];
 const NOMES_REDES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', substack: 'Substack' };
 const NOMES_SITES = { institucional: 'Site institucional', projetos: 'Landing pages', herma: 'Herma', objetos: 'Loja' };
 const CADEADO = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -14,10 +23,13 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   let aviso = '';             // mensagem acima do conteúdo (ok/erro)
   const recentes = {};        // caminho -> blob: URL de logos recém-enviados (o Pages leva 1–2 min)
   let raiz = null;
+  let esquema = 'branco';     // o esquema aberto na edição
 
   const src = (caminho) => recentes[caminho] || MARCA + caminho;
   const en = () => lang === 'en';
 
+  // salvos: os esquemas como estão na marca, para marcar o que mudou e poder voltar
+  const abrir = (dados, sha) => ({ dados: structuredClone(dados), sha, salvos: structuredClone(dados.esquemas || []) });
   const paleta = (d) => Object.fromEntries((d.paleta || []).map((p) => [p.id, p]));
   const escura = (hex) => {
     const n = parseInt(String(hex || '#FFFFFF').slice(1), 16);
@@ -89,48 +101,26 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
         ...(ehMae ? Object.keys(d.sites || {}).filter((k) => !sitesNuc.has(k)) : n.sites || []).map((k) => inp(`sites.${k}`, NOMES_SITES[k] || k, d.sites[k], { tipo: 'url' })),
         ...(ehMae ? Object.keys(d.redes || {}).filter((k) => !redesNuc.has(k)) : n.redes || []).map((k) => inp(`redes.${k}`, NOMES_REDES[k] || k, d.redes[k], { tipo: 'url' })),
       ].join('');
-      return `<section class="u-cartao eq-sec mc-nucleo">
-        <div class="eq-sec-cab"><h2 class="u-subtitulo">${esc(n.nome)}</h2>
-          <span class="mc-etqs"><span class="etq">${esc(n.sigla || '')}</span>${ehMae ? '<span class="etq etq--ok">marca-mãe</span>' : ''}</span></div>
-        <div class="eq-tres">
+      return secao({ titulo: n.nome, n: n.sigla || null, classe: 'ui-secao mc-nucleo',
+        lado: ehMae ? '<span class="ui-etq">marca-mãe</span>' : '',
+        corpo: bandeja(`<div class="ui-cartao mc-dentro"><div class="eq-duas">
           <div class="eq-col">${inp(`nucleos.${n.id}.nome`, 'Nome', n.nome)}
             ${inp(`nucleos.${n.id}.conteudo`, 'Conteúdo', n.conteudo, { trad: true, area: true })}
             ${n.selo ? inp(`nucleos.${n.id}.selo.uso`, `Uso do selo ${n.selo.nome}`, n.selo.uso, { trad: true, area: true }) : ''}</div>
           <div class="eq-col"><span class="u-rotulo mc-rot">${ehMae ? 'Sites e redes da marca' : 'Canais do núcleo'}</span>
             ${canais || '<p class="u-apoio">Usa os canais da marca-mãe.</p>'}</div>
-        </div>
-        <div class="mc-logos"><div class="mc-logos-cab"><span class="u-rotulo">Logos e selo</span><span class="u-apoio">${(n.logos || []).length + (n.selo ? 1 : 0)} peças · SVG</span></div>
-          ${pecas(n)}</div>
-      </section>`;
+        </div></div><div class="ui-cartao mc-dentro mc-segundo">
+        <div class="mc-logos-cab"><span class="u-rotulo">Logos e selo</span><span class="u-apoio">${(n.logos || []).length + (n.selo ? 1 : 0)} peças, SVG</span></div>
+          ${pecas(n)}</div>`, { cartao: false }) });
     };
 
     return `<form class="edicao eq-ficha" data-form="marca" novalidate>
+      ${paletaHtml(d, P)}
+      <div data-esquemas>${esquemasHtml(d, P)}</div>
+      ${secao({ titulo: 'Tipografia', n: 'Coda e Public Sans', lado: link('Ver os estilos', MARCA + '#tipografia'),
+        corpo: bandeja(`<div class="mc-dentro mc-tipo"><div class="g">Arquitetura e design entre memória e potencialidade</div>
+          <p>Projetos de arquitetura, interiores, objetos autorais e pesquisa editorial.</p></div>`) })}
       ${ordem.map(caixa).join('')}
-
-      <section class="u-cartao eq-sec"><div class="eq-sec-cab"><h2 class="u-subtitulo">Paleta</h2>
-          <span class="u-apoio">O nome da cor é fixo (os sites leem --odisse-&lt;nome&gt;)</span></div>
-        <div class="linhas-cor">
-          <div class="linha-cor cab"><span></span><span>Cor</span><span>Valor</span><span>Paletas</span><span>Principal</span></div>
-          ${(d.paleta || []).map((p) => {
-            return `<div class="linha-cor" data-cor="${esc(p.id)}">
-              <i class="amostra-viva" style="background:${esc(p.valor)}"></i>
-              <b>${esc(p.nome)}</b>
-              <div class="valor-cor"><input type="color" aria-label="Escolher ${esc(p.nome)}" value="${esc(p.valor.toLowerCase())}"${en() ? ' disabled' : ''}>
-                <input type="text" aria-label="Código de ${esc(p.nome)}" data-k="paleta.${esc(p.id)}.valor" value="${esc(p.valor)}"${en() ? ' readonly' : ''}></div>
-              <span class="u-apoio">${(p.paletas || []).length > 1 ? 'Paletas ' + p.paletas.join(' e ') : 'Paleta ' + (p.paletas || [1]).join('')}</span>
-              <label class="principal"><input type="checkbox" data-k="paleta.${esc(p.id)}.principal"${p.principal ? ' checked' : ''}${en() ? ' disabled' : ''}><span class="sr">Principal</span></label>
-              <small class="contraste">${contrasteTexto(p.valor, P)}</small>
-            </div>`;
-          }).join('')}
-        </div></section>
-
-      <section class="u-cartao eq-sec"><div class="eq-sec-cab"><h2 class="u-subtitulo">Esquemas e tipografia</h2>
-          <a class="u-apoio" href="${MARCA}#esquemas" target="_blank" rel="noopener">Ver na página da marca</a></div>
-        <p class="u-apoio">${(d.esquemas || []).map((e) => esc(e.nome)).join(', ')}.</p>
-        <div class="mc-tipo"><span class="u-rotulo">Coda e Public Sans</span>
-          <div class="g" style="font:800 28px/1.15 var(--odisse-fonte-titulo);letter-spacing:0;text-transform:uppercase">Arquitetura e design entre memória e potencialidade</div>
-          <div class="pesos"><span>Public Sans 400</span><span style="font-weight:700">Public Sans 700</span></div></div>
-      </section>
 
       <div class="barra-salvar" data-barra${sujo || aviso ? '' : ' hidden'}>
         ${aviso}
@@ -141,11 +131,88 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     </form>`;
   }
 
+  // ---- paleta e esquemas -----------------------------------------------------
+
+  const paletaHtml = (d, P) => secao({ titulo: 'Paleta', n: (d.paleta || []).length,
+    lado: '<span class="ui-quando">O nome é fixo: os sites leem --odisse-&lt;nome&gt;</span>',
+    corpo: bandeja(`<div class="linhas-cor">${lista({ colunas: '32px minmax(110px,1fr) 190px 120px minmax(190px,1fr) 70px', colunasCelular: '32px minmax(0,1fr) 170px',
+      regua: [{ texto: '' }, { texto: 'Cor' }, { texto: 'Código' }, { texto: 'Paletas', celular: false }, { texto: 'Contraste', celular: false }, { texto: 'Principal', fim: true, celular: false }],
+      linhas: (d.paleta || []).map((p) => ({ celulas: [
+        { html: `<i class="mc-cor" data-viva="${esc(p.id)}" style="background:${esc(p.valor)}"></i>` },
+        { html: `<b>${esc(p.nome)}</b>` },
+        { html: `<div class="valor-cor" data-cor="${esc(p.id)}"><input type="color" aria-label="Escolher ${esc(p.nome)}" value="${esc(p.valor.toLowerCase())}"${en() ? ' disabled' : ''}>
+          <input type="text" aria-label="Código de ${esc(p.nome)}" data-k="paleta.${esc(p.id)}.valor" value="${esc(p.valor)}"${en() ? ' readonly' : ''}></div>` },
+        { html: `<span class="ui-quando">${(p.paletas || [1]).join(' e ')}</span>`, celular: false },
+        { html: `<span class="ui-quando" data-contraste="${esc(p.id)}">${contrasteTexto(p.valor, P)}</span>`, celular: false },
+        { html: `<input type="checkbox" aria-label="${esc(p.nome)} é cor principal" data-k="paleta.${esc(p.id)}.principal"${p.principal ? ' checked' : ''}${en() ? ' disabled' : ''}>`, fim: true, celular: false },
+      ] })) })}</div>`) });
+
+  const corDe = (v) => (typeof v === 'string' ? v : v?.cor);
+  const opDe = (v) => (typeof v === 'string' ? 100 : v?.opacidade ?? 100);
+  const valida = (h) => /^#[0-9A-F]{6}$/i.test(h || '');
+  const hexDe = (P, v) => (valida(P[corDe(v)]?.valor) ? P[corDe(v)].valor : '#000000');
+  const pintada = (P, v) => `color-mix(in srgb, ${hexDe(P, v)} ${opDe(v)}%, transparent)`;
+  // a cor como se vê sobre o fundo do esquema (para o contraste dos derivados)
+  function sobre(P, v, fundo) {
+    const a = parseInt(hexDe(P, v).slice(1), 16), b = parseInt(hexDe(P, fundo).slice(1), 16), o = opDe(v) / 100;
+    return '#' + [16, 8, 0].map((d) => Math.round(((a >> d) & 255) * o + ((b >> d) & 255) * (1 - o)).toString(16).padStart(2, '0')).join('');
+  }
+  const salvo = (id) => (edicao.salvos || []).find((e) => e.id === id);
+  const revisado = (e) => JSON.stringify(e) !== JSON.stringify(salvo(e.id));
+
+  function esquemasHtml(d, P) {
+    const todos = d.esquemas || [];
+    const e = todos.find((x) => x.id === esquema) || todos[0];
+    if (!e) return '';
+    esquema = e.id;
+    const trava = en() ? ' disabled' : '';
+    const linha = ([k, rot, uso, min]) => {
+      const derivado = typeof e[k] !== 'string';
+      const contra = k === 'sobre_acento' ? e.acento : e.fundo;
+      const c = min ? contraste(sobre(P, e[k], contra), hexDe(P, contra)) : 0;
+      const nota = min ? `<small class="${c < min ? 'is-baixo' : ''}">Contraste ${c.toFixed(1).replace('.', ',')}:1${c < min ? `, abaixo de ${String(min).replace('.', ',')}:1` : ''}</small>` : '';
+      return `<li><i class="mc-cor" style="background:linear-gradient(${pintada(P, e[k])},${pintada(P, e[k])}),${hexDe(P, e.fundo)}"></i>
+        <div class="mc-papel"><b>${rot}</b><small>${uso}</small>${nota}</div>
+        <div class="mc-escolha">${k === 'fundo' ? `<span class="ui-quando">${esc(P[e.fundo]?.nome)}</span>`
+          : `<select data-papel="${k}" aria-label="Cor: ${rot}"${trava}>${(d.paleta || []).map((p) => `<option value="${esc(p.id)}"${p.id === corDe(e[k]) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>`}
+          ${derivado ? `<select data-papel="${k}" data-opacidade aria-label="Opacidade: ${rot}"${trava}>${OPACIDADES.map((o) => `<option value="${o}"${o === opDe(e[k]) ? ' selected' : ''}>${o}%</option>`).join('')}</select>` : ''}</div></li>`;
+    };
+    const vars = `--f:${hexDe(P, e.fundo)};--t:${hexDe(P, e.texto)};--su:${hexDe(P, e.superficie)};--ac:${hexDe(P, e.acento)};--sa:${hexDe(P, e.sobre_acento)};--ts:${pintada(P, e.texto_secundario)};--ct:${pintada(P, e.contorno)};--so:${pintada(P, e.sobreposicao)}`;
+    const nRev = todos.filter(revisado).length;
+    return secao({ titulo: 'Esquemas', n: nRev ? `${todos.length}, ${nRev} ${nRev === 1 ? 'mudou' : 'mudaram'}` : todos.length, lado: link('Ver na página da marca', MARCA + '#esquemas'),
+      corpo: `<div class="ui-bandeja mc-esquemas">
+        <div class="ui-cartao mc-esq-lista" role="group" aria-label="Escolher esquema">${todos.map((x) => `<button type="button" data-esquema-id="${esc(x.id)}" aria-pressed="${x.id === e.id}">
+          <i style="background:${hexDe(P, x.fundo)};color:${hexDe(P, x.texto)}">Aa</i><span>${esc(x.nome)}</span>${revisado(x) ? '<em title="Mudou e ainda não foi salvo">mudou</em>' : ''}</button>`).join('')}</div>
+        <div class="mc-esq-amostra" style="${vars}">
+          <b class="mc-esq-tit">${esc(e.nome)}</b>
+          <p class="sec">Texto secundário, para legendas e apoio.</p>
+          <p>Estúdio de arquitetura e design em João Pessoa.</p>
+          <span class="mc-esq-acento">Acento</span>
+          <div class="mc-esq-contorno">Contorno</div>
+          <div class="mc-esq-sup">Superfície, para caixas e painéis.</div>
+          <div class="mc-esq-img"><span>Sobreposição na imagem</span></div>
+        </div>
+        <div class="ui-cartao mc-esq-papeis">${PAPEIS.map(([g, ps]) => `<div class="ui-lista__grupo">${g}</div><ul>${ps.map(linha).join('')}</ul>`).join('')}
+          ${revisado(e) && !en() ? `<div class="mc-esq-volta"><button type="button" class="ui-acao" data-acao="voltar-esquema">Voltar ao salvo</button></div>` : ''}</div>
+      </div>` });
+  }
+  // só esta parte é redesenhada ao trocar de esquema ou de cor: o resto do formulário fica como está
+  function redesenharEsquemas(foco = '') {
+    const cx = raiz?.querySelector('[data-esquemas]');
+    if (!cx) return;
+    cx.innerHTML = esquemasHtml(edicao.dados, paleta(edicao.dados));
+    if (foco) cx.querySelector(foco)?.focus();
+  }
+  function sujar() {
+    if (!sujo) { sujo = true; aviso = ''; }
+    const bar = raiz.querySelector('[data-barra]'); if (bar) bar.hidden = false;
+  }
+
   function contrasteTexto(valor, P) {
     if (!/^#[0-9A-F]{6}$/i.test(valor)) return '';
     const a = contraste(valor, P.branco?.valor || '#FBF8F1'), b = contraste(valor, P.azul?.valor || '#204263');
     const f = (x) => x.toFixed(1).replace('.', ',');
-    return `com Branco ${f(a)}:1 · com Azul ${f(b)}:1`;
+    return `Branco ${f(a)}:1, Azul ${f(b)}:1`;
   }
 
   // caminho "nucleos.elaia.cores.painel" -> valor (nucleos e paleta são listas com id)
@@ -198,9 +265,10 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       return;
     }
     const mudou = JSON.stringify(r.dados) !== JSON.stringify(edicao?.dados);
+    const salvos = structuredClone(r.dados.esquemas || []);
     gravarOdisse(r.dados);
-    if (sujo) { edicao.sha = r.sha; return; }
-    edicao = { dados: r.dados, sha: r.sha };
+    if (sujo) { edicao.sha = r.sha; edicao.salvos = salvos; return; }
+    edicao = { dados: r.dados, sha: r.sha, salvos };
     if (mudou) desenhar();
   }
 
@@ -212,13 +280,13 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     try { r = await api('/api/marca', { method: 'PUT', body: JSON.stringify({ dados: edicao.dados, sha: edicao.sha }) }); }
     catch { r = { status: 0, error: 'Não foi possível falar com o servidor do Universo.' }; }
     if (r.status === 200) {
-      gravarOdisse(r.dados); edicao = { dados: r.dados, sha: r.sha }; sujo = false;
+      gravarOdisse(r.dados); edicao = abrir(r.dados, r.sha); sujo = false;
       aviso = r.semMudanca ? '<p class="ok">Nada mudou.</p>'
         : `<p class="ok">Salvo: ${esc((r.mudou || []).join(', '))}. Os sites atualizam em 1 a 2 minutos.${r.commit ? ` <a href="${esc(r.commit)}" target="_blank" rel="noopener">ver alteração</a>` : ''}</p>`;
       desenhar(); toque(r.semMudanca ? 'Nada mudou' : 'Salvo'); return;
     }
     if (r.status === 409) {
-      edicao = { dados: r.dados, sha: r.sha }; sujo = false;
+      edicao = abrir(r.dados, r.sha); sujo = false;
       aviso = '<p class="erro">Alguém salvou a marca enquanto você editava. O formulário foi recarregado com a versão atual; refaça sua alteração.</p>';
     } else {
       aviso = `<p class="erro">${esc(r.error || 'Não foi possível salvar.')}</p>`;
@@ -366,7 +434,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     if (r.status === 200) {
       recentes[r.caminho] = URL.createObjectURL(new Blob([envio.svg], { type: 'image/svg+xml' }));
       gravarOdisse(r.dados);
-      if (edicao) edicao = { dados: r.dados, sha: r.sha };
+      if (edicao) edicao = abrir(r.dados, r.sha);
       dl.close();
       aviso = `<p class="ok">${esc(r.nome)} enviado (${esc(r.caminho)}). Os sites atualizam em 1 a 2 minutos.${r.commit ? ` <a href="${esc(r.commit)}" target="_blank" rel="noopener">ver alteração</a>` : ''}</p>`;
       desenhar(); return;
@@ -382,7 +450,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   function ligar(el) {
     raiz = el;
     aviso = ''; sujo = false;
-    edicao = { dados: structuredClone(lerOdisse()), sha: null };
+    edicao = abrir(lerOdisse(), null);
     desenhar();
     carregar();
     el.addEventListener('click', async (ev) => {
@@ -394,28 +462,46 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       }
       const cor = ev.target.closest('.cor[data-c]');
       if (cor) { try { await navigator.clipboard.writeText(cor.dataset.c); toque('Copiado: ' + cor.dataset.c); } catch { toque(cor.dataset.c); } return; }
+      const q = ev.target.closest('[data-esquema-id]');
+      if (q) { esquema = q.dataset.esquemaId; redesenharEsquemas(`[data-esquema-id="${esquema}"]`); return; }
       const b = ev.target.closest('[data-acao]'); if (!b) return;
-      if (b.dataset.acao === 'cancelar') { sujo = false; aviso = ''; edicao = { dados: structuredClone(lerOdisse()), sha: edicao?.sha }; desenhar(); carregar(); }
+      if (b.dataset.acao === 'voltar-esquema') {
+        const i = edicao.dados.esquemas.findIndex((x) => x.id === esquema);
+        edicao.dados.esquemas[i] = structuredClone(salvo(esquema)); redesenharEsquemas(`[data-esquema-id="${esquema}"]`); return;
+      }
+      if (b.dataset.acao === 'cancelar') { sujo = false; aviso = ''; edicao = abrir(lerOdisse(), edicao?.sha); desenhar(); carregar(); }
       if (b.dataset.acao === 'logo') abrirLogo(b.dataset.nucleo);
     });
     el.addEventListener('submit', (ev) => { if (ev.target.dataset.form === 'marca') { ev.preventDefault(); salvar(ev.target); } });
     el.addEventListener('keydown', (ev) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === 's') { const f = el.querySelector('form[data-form="marca"]'); if (f) { ev.preventDefault(); f.requestSubmit(); } }
     });
-    // cor: o seletor nativo e o código andam juntos; a amostra e o contraste acompanham
+    // cor: o seletor nativo e o código andam juntos; a amostra, o contraste e os esquemas acompanham
     el.addEventListener('input', (ev) => {
-      if (ev.target.closest('form[data-form="marca"]') && !sujo) { sujo = true; aviso = ''; const bar = el.querySelector('[data-barra]'); if (bar) bar.hidden = false; }
-      const linha = ev.target.closest('.linha-cor[data-cor]');
-      if (linha) {
-        const texto = linha.querySelector('input[type=text][data-k$=".valor"]'), roda = linha.querySelector('input[type=color]');
-        if (ev.target === roda) texto.value = roda.value.toUpperCase();
-        const v = texto.value.trim();
-        if (/^#[0-9A-F]{6}$/i.test(v)) {
-          if (ev.target === texto) roda.value = v.toLowerCase();
-          linha.querySelector('.amostra-viva').style.background = v;
-          linha.querySelector('.contraste').textContent = contrasteTexto(v, paleta(edicao.dados));
-        }
-      }
+      if (ev.target.closest('form[data-form="marca"]')) sujar();
+      const cx = ev.target.closest('.valor-cor[data-cor]');
+      if (!cx) return;
+      const texto = cx.querySelector('input[type=text]'), roda = cx.querySelector('input[type=color]'), id = cx.dataset.cor;
+      if (ev.target === roda) texto.value = roda.value.toUpperCase();
+      const v = texto.value.trim();
+      if (!valida(v)) return;
+      if (ev.target === texto) roda.value = v.toLowerCase();
+      edicao.dados.paleta.find((p) => p.id === id).valor = v.toUpperCase();
+      const P = paleta(edicao.dados);
+      el.querySelector(`[data-viva="${id}"]`).style.background = v;
+      edicao.dados.paleta.forEach((p) => { const t = el.querySelector(`[data-contraste="${p.id}"]`); if (t) t.textContent = contrasteTexto(p.valor, P); });
+      redesenharEsquemas();
+    });
+    // esquema: a cor e a opacidade de cada papel vão direto para o rascunho
+    el.addEventListener('change', (ev) => {
+      const s = ev.target.closest('select[data-papel]');
+      if (!s) return;
+      const e = edicao.dados.esquemas.find((x) => x.id === esquema), k = s.dataset.papel, op = 'opacidade' in s.dataset;
+      if (op) e[k].opacidade = Number(s.value);
+      else if (typeof e[k] === 'string') e[k] = s.value;
+      else e[k].cor = s.value;
+      sujar();
+      redesenharEsquemas(`select[data-papel="${k}"]${op ? '[data-opacidade]' : ':not([data-opacidade])'}`);
     });
   }
 

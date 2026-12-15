@@ -1,7 +1,7 @@
 // Marca: regras puras (sem rede), usadas pelo Worker e pelos testes.
 //   aplicar(atual, novo)       -> odisse.json validado (o formulário do hub manda o arquivo inteiro)
 //   mudancas(antes, depois)    -> o que mudou, para a mensagem do commit
-//   gerarCss(css, dados)       -> marca.css com os valores da paleta (os esquemas apontam para ela)
+//   gerarCss(css, dados)       -> marca.css com os valores da paleta e os papéis de cada esquema
 //   validarSvg(texto)          -> o SVG enviado, conferido (ou erro com o motivo)
 //   incluirLogo(dados, pedido) -> { dados, caminho } com a peça nova ou substituída
 //
@@ -41,6 +41,9 @@ const hex = (v, nome) => {
 export function hojeBrasilia(agora = Date.now()) {
   return new Date(agora - 3 * 3600e3).toISOString().slice(0, 10);
 }
+
+const PAPEIS_COR = ['texto', 'superficie', 'acento', 'sobre_acento'];
+const PAPEIS_DERIVADOS = ['texto_secundario', 'contorno', 'sobreposicao'];
 
 export function aplicar(atual, novo, hoje = hojeBrasilia()) {
   const d = structuredClone(atual);
@@ -93,12 +96,33 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
   }
 
   // paleta: id, nome e paletas fixos (viram variáveis do CSS); valor e "principal" mudam.
-  // Os esquemas e a tipografia passam intactos: o formulário ainda não os edita.
+  // A tipografia passa intacta: o formulário não a edita.
   if (Array.isArray(d.paleta)) {
     const vindas = Object.fromEntries((novo.paleta || []).map((p) => [p.id, p]));
     d.paleta = d.paleta.map((p) => {
       const v = vindas[p.id] || p;
       return { ...p, valor: hex(v.valor ?? p.valor, `Cor ${p.nome}`), principal: !!(v.principal ?? p.principal) };
+    });
+  }
+
+  // esquemas: id, nome e fundo fixos (o fundo dá nome ao esquema); os outros papéis escolhem uma cor da paleta
+  if (Array.isArray(d.esquemas)) {
+    const ids = new Set((d.paleta || []).map((p) => p.id));
+    const cor = (v, padrao, onde) => {
+      const id = String(v ?? padrao);
+      if (!ids.has(id)) throw new Error(`${onde}: escolha uma cor da paleta`);
+      return id;
+    };
+    const vindos = Object.fromEntries((novo.esquemas || []).map((e) => [e.id, e]));
+    d.esquemas = d.esquemas.map((e) => {
+      const v = vindos[e.id] || e, out = { ...e };
+      for (const k of PAPEIS_COR) out[k] = cor(v[k], e[k], `Esquema ${e.nome}`);
+      for (const k of PAPEIS_DERIVADOS) {
+        const opacidade = Number(v[k]?.opacidade ?? e[k].opacidade);
+        if (![25, 50, 75, 100].includes(opacidade)) throw new Error(`Esquema ${e.nome}: a opacidade é 25, 50, 75 ou 100`);
+        out[k] = { ...e[k], cor: cor(v[k]?.cor, e[k].cor, `Esquema ${e.nome}`), opacidade };
+      }
+      return out;
     });
   }
 
@@ -137,7 +161,7 @@ export function mudancas(antes, depois) {
   const out = [];
   const nomes = { nome: 'nome', nome_completo: 'nome completo', nome_completo_en: 'nome em inglês', descricao: 'descrição',
     descricao_en: 'descrição em inglês', fundadores: 'fundadores', contato: 'contato', endereco: 'endereço',
-    redes: 'redes', sites: 'sites', nucleos: 'núcleos', paleta: 'paleta', textos: 'textos de apresentação' };
+    redes: 'redes', sites: 'sites', nucleos: 'núcleos', paleta: 'paleta', esquemas: 'esquemas', textos: 'textos de apresentação' };
   for (const [k, n] of Object.entries(nomes)) if (JSON.stringify(antes[k]) !== JSON.stringify(depois[k])) out.push(n);
   return out;
 }
@@ -147,6 +171,17 @@ export function gerarCss(css, dados) {
   let s = css;
   for (const p of dados.paleta || []) {
     s = s.replace(new RegExp(`(--odisse-${p.id}:\\s*)#[0-9A-Fa-f]{3,8}(\\s*;)`), `$1${p.valor}$2`);
+  }
+  const cor = (id) => `var(--odisse-${id})`;
+  const derivado = (x) => (x.opacidade === 100 ? cor(x.cor) : `color-mix(in srgb, ${cor(x.cor)} ${x.opacidade}%, transparent)`);
+  for (const e of dados.esquemas || []) {
+    s = s.replace(new RegExp(`(\\[data-esquema="${e.id}"\\] \\{)[^}]*\\}`), `$1
+  --fundo: ${cor(e.fundo)}; --texto: ${cor(e.texto)};
+  --superficie: ${cor(e.superficie)}; --acento: ${cor(e.acento)}; --sobre-acento: ${cor(e.sobre_acento)};
+  --texto-secundario: ${derivado(e.texto_secundario)};
+  --contorno: ${derivado(e.contorno)};
+  --sobreposicao: ${derivado(e.sobreposicao)};
+}`);
   }
   return s;
 }

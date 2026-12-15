@@ -223,7 +223,7 @@ export default {
           if (!lista.length) return json({ ...atual, semMudanca: true });
 
           const arquivos = [{ caminho: ARQUIVO, texto: JSON.stringify(novo, null, 2) + '\n' }];
-          if (lista.includes('paleta')) {
+          if (lista.includes('paleta') || lista.includes('esquemas')) {
             const css = await lerTexto(env, CSS);
             const novoCss = gerarCss(css, novo);
             if (novoCss !== css) arquivos.push({ caminho: CSS, texto: novoCss });

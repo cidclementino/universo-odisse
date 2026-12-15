@@ -67,19 +67,31 @@ m.paleta.find((p) => p.id === 'azul').nome = 'Outro nome';
 m.nucleos.find((n) => n.id === 'elaia').conteudo_en = 'Essays and podcast';
 m.nucleos[0].sigla = 'XX';
 m.esquemas[0].fundo = 'roxo';
+m.esquemas[1].acento = 'laranja';
+m.esquemas[1].texto_secundario = { cor: 'branco', opacidade: '75' };
+m.esquemas[1].contorno.opacidade = 100;
 const r1 = aplicar(dados, m, '2026-11-14');
 ok(r1.paleta.find((p) => p.id === 'azul-claro').valor === '#C2CDD8', 'valor da cor em maiúsculas');
 ok(r1.paleta.find((p) => p.id === 'azul').nome === 'Azul', 'nome da cor não muda');
 ok(r1.nucleos[0].sigla === 'OE', 'sigla não muda');
-ok(JSON.stringify(r1.esquemas) === JSON.stringify(dados.esquemas), 'esquemas passam intactos');
-ok(mudancas(dados, r1).join() === 'núcleos,paleta', 'mudanças: ' + mudancas(dados, r1).join());
+ok(r1.esquemas[0].fundo === 'branco', 'o fundo do esquema não muda');
+ok(r1.esquemas[1].acento === 'laranja' && r1.esquemas[1].texto_secundario.opacidade === 75, 'papel e opacidade do esquema mudam');
+ok(JSON.stringify(r1.esquemas.slice(2)) === JSON.stringify(dados.esquemas.slice(2)), 'os outros esquemas ficam');
+ok(mudancas(dados, r1).join() === 'núcleos,paleta,esquemas', 'mudanças: ' + mudancas(dados, r1).join());
 const css1 = gerarCss(css, r1);
 ok(/--odisse-azul-claro:\s+#C2CDD8;/.test(css1) && /--odisse-azul:\s+#204263;/.test(css1), 'CSS: muda o azul-claro e não mexe no azul');
+const azul = css1.match(/\[data-esquema="azul"\] \{[^}]*\}/)[0];
+ok(azul.includes('--acento: var(--odisse-laranja);') && azul.includes('--texto-secundario: color-mix(in srgb, var(--odisse-branco) 75%, transparent);') && azul.includes('--contorno: var(--odisse-branco);'), 'CSS: papéis novos do Azul');
+ok(css1.match(/\[data-esquema="bege"\] \{[^}]*\}/)[0] === css.match(/\[data-esquema="bege"\] \{[^}]*\}/)[0], 'CSS: o Bege fica igual');
 ok(css1.split('\n').length === css.split('\n').length, 'CSS: mesma estrutura');
 
 const ruim = structuredClone(dados);
 ruim.paleta[0].valor = 'azul';
 falha(() => aplicar(dados, ruim), 'código da cor', 'cor inválida recusada');
+const ruim2 = structuredClone(dados); ruim2.esquemas[0].acento = 'roxo';
+falha(() => aplicar(dados, ruim2), 'paleta', 'esquema com cor fora da paleta recusado');
+const ruim3 = structuredClone(dados); ruim3.esquemas[0].contorno.opacidade = 30;
+falha(() => aplicar(dados, ruim3), 'opacidade', 'opacidade fora das quatro recusada');
 
 // ---- SVG
 falha(() => validarSvg('<svg viewBox="0 0 1 1"><script>alert(1)</script></svg>'), 'scripts', 'script recusado');
