@@ -101,12 +101,14 @@ function catalogo() {
 function desenhar() {
   const pend = PD.pendente();
   const acoes = pend ? `<span class="mk-pd-acoes"><span class="mk-pd-pend">Alterações não salvas</span>${acao('Descartar', { dados: { 'pd-descartar': '1' } })}${acao('Salvar padrões', { principal: true, dados: { 'pd-salvar': '1' } })}</span>` : '';
-  const cores = segmentado(Object.entries(rasc.cores).map(([k, c]) => ({ id: k, rotulo: c.nome })), est.cor, 'pd-cor', 'Combinação');
+  // dez combinações não cabem em Segmentados: as mesmas amostras do editor
+  const cores = `<span class="v2-cores" role="group" aria-label="Combinação">${Object.entries(rasc.cores).map(([k, c]) =>
+    `<button type="button" data-pd-cor="${k}" class="${est.cor === k ? 'ativo' : ''}" aria-pressed="${est.cor === k}" aria-label="${esc(c.nome)}" title="${esc(c.nome)}" style="--f:${c.fundo};--t:${c.tinta}"><b>Aa</b></button>`).join('')}</span>`;
   const formatos = segmentado([{ id: '3x4', rotulo: 'Posts 3:4' }, { id: 'pin', rotulo: 'Pins 2:3' }], est.formato, 'pd-formato', 'Formato');
   const rolagem = raiz.scrollTop;
   raiz.innerHTML = `<div class="mk-pagina">
     ${cabecalho('Padrões dos cards', 'Combinações de cor, estilos de texto e universais · valem para todos os cards', acoes)}
-    ${secao({ titulo: 'Combinações de cor', n: 6, corpo: `<p class="mk-cat-desc">Fundo e texto de cada combinação. O texto do card, o cabeçalho, os pontos e as duas cores do Diagrama saem daqui.</p>${combinacoes()}` })}
+    ${secao({ titulo: 'Combinações de cor', n: Object.keys(rasc.cores).length, corpo: `<p class="mk-cat-desc">Fundo e texto de cada combinação. O texto do card, o cabeçalho, os pontos e as duas cores do Diagrama saem daqui.</p>${combinacoes()}` })}
     ${secao({ titulo: 'Estilos de texto', n: 4, corpo: `<p class="mk-cat-desc">Os quatro estilos dos cards. As caixas de texto têm tamanho fixo: um corpo maior pode estourar a caixa (o editor marca em vermelho).</p>${textos()}` })}
     ${secao({ titulo: 'Universais', lado: `<span class="mk-pd2-filtros">${formatos}${cores}</span>`, corpo: catalogo() })}
   </div>`;
@@ -127,7 +129,8 @@ function ligar() {
   ligado = true;
   raiz.addEventListener('click', async (e) => {
     const seg = e.target.closest('[data-segmentado]');
-    if (seg?.dataset.segmentado === 'pd-cor') { est.cor = seg.dataset.valor; desenhar(); return; }
+    const pc = e.target.closest('[data-pd-cor]');
+    if (pc) { est.cor = pc.dataset.pdCor; desenhar(); return; }
     if (seg?.dataset.segmentado === 'pd-formato') { est.formato = seg.dataset.valor; desenhar(); return; }
     const rc = e.target.closest('[data-restaurar-cor]');
     if (rc) { rasc.cores[rc.dataset.restaurarCor] = structuredClone(CORES_FABRICA[rc.dataset.restaurarCor]); mudar(); return; }

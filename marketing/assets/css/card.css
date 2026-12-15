@@ -27,7 +27,7 @@
   width: 1080px; height: 1440px;
   overflow: hidden;
   isolation: isolate;
-  --fundo: #FBF8F1; --tinta: #202020;
+  --fundo: #FBF8F1; --tinta: #141414;
   background: var(--fundo);
   color: var(--tinta);
   font-family: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -78,5 +78,5 @@
 .card2.editar .c2-img[data-vazio] { cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .card2 .c2-vazio {
   font: 600 26px/1 'Public Sans', sans-serif; letter-spacing: .06em; text-transform: uppercase;
-  color: #202020; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;
+  color: #141414; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;
 }

@@ -1,6 +1,6 @@
 // Cards — os universais do Figma "publicações - padrão" (posts 3:4) e os pins 2:3.
 // Cada universal tem variantes; cada variante é uma lista de peças em posição fixa no card (x, y, largura, altura).
-// O núcleo é só um nome no cabeçalho; a cor vem de uma das 6 combinações, escolhida card a card.
+// O núcleo é só um nome no cabeçalho; a cor vem de uma das combinações (CORES_FABRICA), escolhida card a card.
 //
 // Card: { id, modelo: 'u03', variante: 'C', cor: 'cor2', campos: { titulo, corpo, legenda }, imgs: { i1, i2… }, pin? }
 // Publicação: { sistema: 2, formato: '3x4' | 'pin', nucleo, titulo, globais: { artefato, codigo, … }, cards: […] }
@@ -24,12 +24,16 @@ export const FORMATOS = {
 // Padrões: combinações de cor e estilos de texto (valores de fábrica)
 
 export const CORES_FABRICA = {
-  cor1: { nome: 'Papel', fundo: '#FBF8F1', tinta: '#202020' },
-  cor2: { nome: 'Azul', fundo: '#1F4A73', tinta: '#FBF8F1' },
-  cor3: { nome: 'Areia', fundo: '#EBCF9E', tinta: '#1C2130' },
-  cor4: { nome: 'Laranja', fundo: '#D9772B', tinta: '#FBF8F1' },
-  cor5: { nome: 'Amarelo', fundo: '#F5B841', tinta: '#5A2617' },
-  cor6: { nome: 'Terra', fundo: '#5A2617', tinta: '#F5B841' },
+  cor1: { nome: 'Branco', fundo: '#FBF8F1', tinta: '#141414' },
+  cor2: { nome: 'Azul', fundo: '#204263', tinta: '#FBF8F1' },
+  cor3: { nome: 'Bege', fundo: '#EBCF9E', tinta: '#192230' },
+  cor4: { nome: 'Laranja', fundo: '#D57325', tinta: '#141414' },
+  cor5: { nome: 'Amarelo', fundo: '#FFC921', tinta: '#141414' },
+  cor6: { nome: 'Marrom', fundo: '#5A2617', tinta: '#FFC921' },
+  cor7: { nome: 'Azul e azul-claro', fundo: '#204263', tinta: '#C1CCD7' },
+  cor8: { nome: 'Azul-escuro', fundo: '#192230', tinta: '#C1CCD7' },
+  cor9: { nome: 'Azul-claro', fundo: '#C1CCD7', tinta: '#204263' },
+  cor10: { nome: 'Azul-odisse', fundo: '#5C6B79', tinta: '#FBF8F1' },
 };
 export const COR_PADRAO = 'cor1';
 

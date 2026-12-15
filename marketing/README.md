@@ -68,7 +68,7 @@ grupo).
 
 ## Padrões (`#/padroes`)
 
-Nas peças da `base/v2`. **Combinações de cor** (6: nome, fundo e texto, com contraste e RGB), **Estilos de texto**
+Nas peças da `base/v2`. **Combinações de cor** (10: nome, fundo e texto, com contraste e RGB), **Estilos de texto**
 (Pub_título_001, Pub_título_002, Pub_corpo, Pub_rótulo: família, peso, corpo, entrelinha, tracking e caixa) e o
 catálogo dos **Universais** (posts e pins, em qualquer combinação). As edições aparecem na hora, só nesta página, até
 **Salvar padrões** (`padroes.js` → `cfg:padroes-cards`, versão 2, só a diferença para a fábrica de `universais.js`);
