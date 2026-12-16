@@ -14,7 +14,7 @@
 import { cabecalho, secao, lista, bandeja, segmentado, quando, acao, icone, gaveta, toque } from '../base/v2/componentes.js';
 import { lerCopia, gravarCopia, igual } from './memoria.js';
 import { textoEmBlocos, semVazios } from './texto-blocos.js';
-import { lerMarca, hoje, curta } from './emissor-comum.js';
+import { lerMarca, lerPdfjs, baixar, hoje, curta } from './emissor-comum.js';
 
 export const TIPOS = {
   carta: { nome: 'Carta', tipo: 'carta' },
@@ -218,20 +218,36 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
   // ---- Biblioteca › Modelos de documentos ------------------------------------------
   const MODELOS = () => [
     { id: 'padrao', nome: 'Folha padrão', desc: 'Cartas, ofícios, declarações, memorandos, atas, relatórios e termos. Propostas, contratos e balanços saem nela também.', doc: paraMontador(EXEMPLO()), branco: { modelo: 'padrao', miolo: 'vazio' } },
+    { id: 'formulario', nome: 'Formulário preenchido', desc: 'O PDF das respostas: formulários do estúdio, ao finalizar, e de cliente, ao concluir.', ir: ['Preencher', '#/documentos'], pdf: true },
     ...BRANCAS,
   ];
+  // o papel dos formulários não é da Marca: sai do montador do próprio PDF, e a prévia é a primeira página dele
+  let exemplo = null;
+  const pdfExemplo = () => (exemplo ||= import('./formularios-pdf.js').then((m) => m.montarPdfExemplo()).catch((e) => { exemplo = null; throw e; }));
+  async function previaPdf(alvo) {
+    const [blob, lib] = await Promise.all([pdfExemplo(), lerPdfjs()]);
+    const tarefa = lib.getDocument({ data: await blob.arrayBuffer() }), p = await (await tarefa.promise).getPage(1);
+    const v = p.getViewport({ scale: (alvo.parentElement.clientWidth || 320) * Math.max(2, devicePixelRatio || 1) / p.getViewport({ scale: 1 }).width });
+    const tela = Object.assign(document.createElement('canvas'), { width: v.width, height: v.height });
+    tela.style.cssText = 'display:block;width:100%';
+    await p.render({ canvasContext: tela.getContext('2d'), viewport: v }).promise;
+    alvo.replaceChildren(tela);
+    tarefa.destroy();
+  }
   async function ligarModelos(raiz) {
     if (!raiz) return;
     const modelos = MODELOS();
     raiz.innerHTML = `${secao({ titulo: 'Folhas', corpo: `<div class="modelos-grade">${modelos.map((x) => bandeja(`<article class="modelo-doc" data-modelo-id="${x.id}">
         <div class="modelo-folha"><div class="modelo-escala" data-folha></div></div>
         <div class="modelo-txt"><b>${esc(x.nome)}</b><span class="u-apoio">${esc(x.desc)}</span></div>
-        <div class="modelo-acoes">${x.branco ? acao('Escrever', { href: '#/documentos' }) : ''}${acao(x.branco ? 'Baixar em branco' : 'Baixar PDF', { dados: { baixar: x.id } })}</div></article>`)).join('')}</div>` })}
+        <div class="modelo-acoes">${x.branco ? acao('Escrever', { href: '#/documentos' }) : x.ir ? acao(x.ir[0], { href: x.ir[1] }) : ''}${acao(x.branco ? 'Baixar em branco' : x.pdf ? 'Baixar exemplo' : 'Baixar PDF', { dados: { baixar: x.id } })}</div></article>`)).join('')}</div>` })}
       ${secao({ titulo: 'Páginas de apresentação', lado: acao('Nova apresentação', { href: '#/documentos/nova-apresentacao' }), corpo: bandeja('<div class="em-galeria" data-paginas><p class="u-apoio">Carregando…</p></div>') })}
       ${secao({ titulo: 'Folhas de caderno', lado: acao('Novo caderno', { href: '#/documentos/novo-caderno' }), corpo: bandeja('<div class="em-galeria em-galeria--cad" data-cadernos><p class="u-apoio">Carregando…</p></div>') })}`;
     raiz.querySelectorAll('[data-baixar]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { const m = await lerMarca(); const x = modelos.find((y) => y.id === b.dataset.baixar); await m.doc.imprimir(x.branco || x.doc, m.rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
+      try { const x = modelos.find((y) => y.id === b.dataset.baixar);
+        if (x.pdf) { baixar(await pdfExemplo(), 'odisse-folha-formulario-exemplo.pdf'); b.disabled = false; return; }
+        const m = await lerMarca(); await m.doc.imprimir(x.branco || x.doc, m.rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
       catch (e) { toque('Não foi possível montar o modelo: ' + e.message); }
       b.disabled = false;
     }));
@@ -240,6 +256,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
       for (const x of modelos) {
         const alvo = raiz.querySelector(`[data-modelo-id="${x.id}"] [data-folha]`);
         if (!alvo || !raiz.isConnected) return;
+        if (x.pdf) { previaPdf(alvo).catch((e) => { console.warn('prévia do PDF', e); alvo.innerHTML = '<p class="u-apoio">Prévia indisponível.</p>'; }); continue; }
         await m.doc.montar(alvo, x.doc, m.rec);
         Object.assign(alvo.style, { width: '794px', transform: `scale(${alvo.parentElement.clientWidth / 794})` });
       }

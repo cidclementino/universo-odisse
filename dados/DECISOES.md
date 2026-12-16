@@ -266,6 +266,8 @@ repositório; rotas versionadas.
   limpeza diária. Finalizar confere as obrigatórias, trava, gera o PDF (no projeto, se houver) e manda o e-mail com o PDF em anexo a quem está em
   Avisos. Reabrir libera; finalizar de novo gera a versão seguinte, e a anterior fica guardada.
 - **Quem preenche** sai do cadastro da Equipe: a senha do Universo é uma só, então a pessoa se escolhe (o navegador lembra).
+- O **papel** do PDF (o mesmo das respostas de cliente) está em Biblioteca › Modelos de documentos, com dados de exemplo e a prévia tirada do
+  próprio montador (`montarPdfExemplo`, `assets/formularios-pdf.js`).
 - As perguntas são desenhadas por `f.odisse.com.br/assets/campos.js`, o mesmo módulo da página pública, dentro de um shadow root.
 
 ## Como mudar a estrutura

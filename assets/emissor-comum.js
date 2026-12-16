@@ -23,6 +23,15 @@ export async function lerPdf() {
   return { ...m, jsPDF: window.jspdf.jsPDF };
 }
 
+// para mostrar um PDF já pronto como imagem (a prévia do papel dos formulários, na Biblioteca)
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfjs = null;
+export const lerPdfjs = () => (pdfjs ||= new Promise((ok, falhou) => {
+  const s = Object.assign(document.createElement('script'), { src: PDFJS + 'pdf.min.js', onerror: () => falhou(new Error('o leitor de PDF não carregou')),
+    onload: () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; ok(window.pdfjsLib); } });
+  document.head.append(s);
+}).catch((e) => { pdfjs = null; throw e; }));
+
 // ---------------------------------------------------------------- texto com negrito, escrito na página
 // Guardado como texto com **trechos**; aqui vira pedaços [{ t, b }]. ZW segura a altura e o cursor onde não há letra.
 export const ZW = '​';

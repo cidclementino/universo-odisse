@@ -1,4 +1,4 @@
-// PDF da resposta do cliente (0038): montado no navegador com jsPDF + autotable (as mesmas bibliotecas das propostas,
+// PDF da resposta, do cliente (0038) e do estúdio (0045): montado no navegador com jsPDF + autotable (as mesmas bibliotecas das propostas,
 // em /vendas/pdf.js). A Public Sans, as cores (esquema principal do Estúdio) e o logo vêm da marca. Carrega só quando um PDF vai ser feito.
 // Devolve { blob, sha256 }: sha256 = assinatura do conteúdo da resposta (formulário, publicação e dados), impressa no
 // rodapé para conferência.
@@ -56,6 +56,25 @@ async function sha256(texto) {
 }
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+
+// Biblioteca › Modelos de documentos: o papel com dados de exemplo, saído do mesmo montador. Mudou o desenho aqui, mudou lá.
+const EXEMPLO = {
+  campos: [
+    { id: 'data', tipo: 'data', rotulo: 'Data da visita' }, { id: 'quem', tipo: 'texto', rotulo: 'Quem acompanhou' },
+    { id: 's1', tipo: 'secao', rotulo: 'Primeira seção' },
+    { id: 'escolha', tipo: 'escolha', rotulo: 'Uma escolha', opcoes: ['Opção'] }, { id: 'medida', tipo: 'numero', rotulo: 'Uma medida', casas: 2, unidade: 'm' },
+    { id: 'texto', tipo: 'texto_longo', rotulo: 'Uma resposta longa' },
+    { id: 's2', tipo: 'secao', rotulo: 'Segunda seção' },
+    { id: 'tabela', tipo: 'tabela', rotulo: 'Uma tabela', colunas: [{ id: 'a', rotulo: 'Item', tipo: 'texto' }, { id: 'b', rotulo: 'Quantidade', tipo: 'numero' }, { id: 'c', rotulo: 'Observação', tipo: 'texto' }] },
+    { id: 'assinatura', tipo: 'assinatura', rotulo: 'Assinatura' },
+  ],
+  dados: { data: '2026-01-15', quem: 'Nome de quem acompanhou', escolha: 'Opção escolhida', medida: 12.4,
+    texto: 'A resposta ocupa quantas linhas precisar, na coluna da direita, e a pergunta fica ao lado, à esquerda.',
+    tabela: [{ a: 'Primeiro item', b: 2, c: 'Observação do item' }, { a: 'Segundo item', b: 1 }, { a: 'Terceiro item', b: 4 }], assinatura: { nome: 'Nome de quem assina' } },
+};
+export const montarPdfExemplo = async () => (await montarPdfResposta({ campos: EXEMPLO.campos, versao: 1,
+  r: { id: 'exemplo', publicacao: 1, estado: 'enviada', enviada_em: '2026-01-15T18:30:00.000Z', dados: EXEMPLO.dados, arquivos: [] },
+  ctx: { interna: true, formulario: { id: 'exemplo', titulo: 'Título do formulário' }, nome: 'Nome do preenchimento', responsavel: 'Nome de quem preencheu', projeto: { nome: 'Nome do projeto', codigo: '' } } })).blob;
 
 // guarda o PDF no Universo, com a assinatura na legenda, e devolve o id do arquivo
 export async function subirPdf({ api, apiBinario, blob, sha256: hash, nome, dono }) {
