@@ -37,6 +37,7 @@ export const PREFIXOS = {
   pmo: 'pgt_modelos',   // padrões de material (0024)
   doc: 'documentos',
   apr: 'apresentacoes', // 0041
+  cad: 'cadernos',      // 0044
   crg: 'cargos',
   tit: 'titulos',
   frt: 'ferramentas_textos',
@@ -367,7 +368,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp', 'doc', 'apr'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp', 'doc', 'apr', 'cad'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
@@ -1006,6 +1007,33 @@ export const TABELAS = {
     busca: (r) => ({ titulo: (r.titulo || 'Apresentação sem título').replace(/\s+/g, ' '), partes: [r.titulo, r.para, r.tipo] }),
   },
 
+  // ---------------------------------------------------------------- cadernos (0044)
+  // Folhas A4 na vertical, com os modelos da Marca (v1/documentos/caderno.js). Ligar ao funil: worker/dados/cadernos.js.
+  cadernos: {
+    prefixo: 'cad',
+    campos: {
+      titulo: T('textoLongo', { max: 300, rotulo: 'Título' }),
+      para: T('textoLongo', { max: 300, rotulo: 'Para' }),
+      tipo: T('texto', { max: 80, rotulo: 'Tipo na capa' }),
+      data: T('data', { rotulo: 'Data' }),
+      projeto_id: T('ref', { prefixos: ['prj'], rotulo: 'Projeto' }),
+      pessoa_id: T('ref', { prefixos: ['pes'], rotulo: 'Contato' }),
+      oportunidade_id: T('ref', { prefixos: ['opo'], rotulo: 'Oportunidade' }),
+      contato: T('json', { max: 4000, rotulo: 'Contato do Radar' }),
+      paginas: T('json', { max: 600000, rotulo: 'Páginas' }),
+      roteiro: T('texto', { max: 60, rotulo: 'Nome do roteiro' }),
+      situacao: T('lista', { valores: ['rascunho', 'emitido'], rotulo: 'Situação' }),
+      arquivo_pdf_id: T('ref', { prefixos: ['arq'], rotulo: 'PDF emitido' }),
+    },
+    padroes: { situacao: 'rascunho', paginas: '[]' },
+    versoes: true,
+    leve: { sem: ['paginas', 'contato'], com: 'json_array_length(t.paginas) AS n_paginas' },
+    permissoes: { hub: 'E', vendas: 'L', projetos: 'L', maquina: 'E' },
+    filtros: ['situacao', 'projeto_id', 'pessoa_id', 'oportunidade_id'],
+    ordem: 'atualizado_em DESC',
+    busca: (r) => ({ titulo: (r.titulo || 'Caderno sem título').replace(/\s+/g, ' '), partes: [r.titulo, r.para, r.tipo] }),
+  },
+
   // ---------------------------------------------------------------- formulários (0033)
   // Casa: hub (/formularios/). A página pública (ferramenta 'formularios') só usa as rotas de formularios.js.
   // `campos` é o rascunho vivo; publicar grava o retrato (formularios_publicacoes) que a página lê.
@@ -1110,6 +1138,7 @@ export const ROTAS = {
   'pgt-modelos': 'pgt_modelos',
   documentos: 'documentos',
   apresentacoes: 'apresentacoes',
+  cadernos: 'cadernos',
   'vendas-clausulas': 'vendas_clausulas',
   colecoes: 'colecoes',
   objetos: 'objetos',

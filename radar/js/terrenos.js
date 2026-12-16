@@ -325,7 +325,7 @@ function renderCorretorCartao(c) {
         <span>Via ${escapeHTML((c.descoberto_via || []).map(fonteNome).join(', '))}</span>
         ${c.volume_zap ? `<span>${plural(c.volume_zap, 'terreno', 'terrenos')} no ZAP</span>` : ''}
       </div>
-      ${contatos.length ? `<div class="corretor__contatos">${contatos.join('')}</div>` : ''}
+      <div class="corretor__contatos">${contatos.join('')}<button type="button" class="js-caderno" title="${ROTULO_CADERNO}">Novo caderno</button></div>
       ${c.observacoes ? `<p class="corretor__obs">${escapeHTML(c.observacoes)}</p>` : ''}
     </div>
     <div class="corretor__selos">
@@ -336,6 +336,7 @@ function renderCorretorCartao(c) {
     </div>`;
   el.querySelector('img.corretor__foto')?.addEventListener('error', e => e.target.remove(), { once: true });
   el.querySelector('.js-editar').addEventListener('click', () => editarCorretor(c));
+  el.querySelector('.js-caderno').addEventListener('click', () => abrirCaderno(c));
   return el;
 }
 
@@ -371,7 +372,7 @@ function renderListaC(itens) {
   const ordenados = [...itens].sort((a, b) => comparar(f(a), f(b), ordemC.direcao) || comparar(VALOR_C.nome(a), VALOR_C.nome(b), 'asc'));
   lista.innerHTML = `<div class="tabela-rolagem"><table class="u-tabela tabela">${theadOrdenavel(COLUNAS_C, ordemC)}<tbody>${ordenados.map(c => `
     <tr class="linha linha--nivel-${c.nivel_maturidade}${c.status_interno === 'descartado' ? ' is-apagado' : ''}">
-      <td><div class="linha__titulo">${escapeHTML(c.nome)}${botaoEditar('Editar corretor', c.id)}</div>${c.empresa && c.empresa !== c.nome ? `<div class="u-apoio">${escapeHTML(c.empresa)}</div>` : ''}</td>
+      <td><div class="linha__titulo">${escapeHTML(c.nome)}${botaoCaderno(c.id)}${botaoEditar('Editar corretor', c.id)}</div>${c.empresa && c.empresa !== c.nome ? `<div class="u-apoio">${escapeHTML(c.empresa)}</div>` : ''}</td>
       <td class="col-media">${etiquetaNivel(c.nivel_maturidade, true)}</td>
       <td>${escapeHTML((c.regioes_atuacao || []).join(', '))}</td>
       <td class="col-media">${escapeHTML(c.creci || '')}</td>
@@ -385,6 +386,7 @@ function renderListaC(itens) {
     const c = corretoresPorId[b.dataset.id];
     if (c) editarCorretor(c);
   }));
+  lista.querySelectorAll('.js-caderno').forEach(b => b.addEventListener('click', () => { const c = corretoresPorId[b.dataset.id]; if (c) abrirCaderno(c); }));
   ligarOrdenacao(lista.querySelector('table'), ordemC, () => { prefGravar('corretores:ordem', ordemC); renderCorretores(); });
 }
 
@@ -455,6 +457,16 @@ function observarSecaoCorretores(forcar = false) {
 /** Lápis; com id, para listas (o clique acha o item pelo id). */
 function botaoEditar(rotulo, id = null) {
   return `<button type="button" class="editar-nome js-editar"${id ? ` data-id="${escapeHTML(id)}"` : ''} title="${escapeHTML(rotulo)}" aria-label="${escapeHTML(rotulo)}">${LAPIS_SVG}</button>`;
+}
+
+// Caderno para o corretor (Universo › Documentos). Os dados dele vão pela sessão do navegador, nunca no endereço.
+const CADERNO_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6zM9.5 8h5M9.5 12h5M9.5 16h3"/></svg>';
+const ROTULO_CADERNO = 'Novo caderno para este corretor';
+const botaoCaderno = (id) => `<button type="button" class="editar-nome js-caderno" data-id="${escapeHTML(id)}" title="${ROTULO_CADERNO}" aria-label="${ROTULO_CADERNO}">${CADERNO_SVG}</button>`;
+function abrirCaderno(c) {
+  sessionStorage.setItem('universo:caderno', JSON.stringify({ radar_id: c.id, nome: c.nome, empresa: c.empresa || '', whatsapp: c.whatsapp || '', telefone: c.telefone || '',
+    email: c.email || '', instagram: c.instagram || '', regioes: c.regioes_atuacao || [] }));
+  location.href = '/#/documentos/novo-caderno/corretor';
 }
 
 function linkOuTexto(href, texto, classe = '') {

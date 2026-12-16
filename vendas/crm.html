@@ -251,16 +251,17 @@ async function mudarOportunidade(o, campos) {
 async function abrirFicha(id) {
   history.replaceState(null, '', '#' + id);
   if (!painelAberto()) abrirPainel('<p class="ui-carregando">Carregando…</p>', { titulo: 'Oportunidade', etiqueta: V2.etiqueta('', 'comercial') });
-  let o, contato, propostas, interacoes, clientes;
+  let o, contato, propostas, interacoes, clientes, cadernos;
   let contratos = [], projetos = [];
   try {
     o = await Universo.ler('oportunidades', id);
     let vincs;
-    [contato, propostas, interacoes, vincs] = await Promise.all([
+    [contato, propostas, interacoes, vincs, cadernos] = await Promise.all([
       o.contato_pessoa_id ? Universo.talvez('pessoas', o.contato_pessoa_id) : null,
       Universo.listar('propostas', { oportunidade_id: id, limite: 100 }),
       Universo.listar('interacoes', { sobre_id: id, limite: 100 }),
-      Universo.listar('vinculos', { de_id: id, papel: 'cliente', limite: 50 })
+      Universo.listar('vinculos', { de_id: id, papel: 'cliente', limite: 50 }),
+      Universo.listar('cadernos', { oportunidade_id: id, leve: 1, limite: 50 }).catch(() => ({ itens: [] }))
     ]);
     // contrato e projeto (o projeto nasce do contrato principal assinado)
     const reais = propostas.itens.filter(p => !p.simulacao);
@@ -340,6 +341,14 @@ async function abrirFicha(id) {
       ] })),
       vazio: 'Nenhuma proposta ainda.',
     })) })}
+
+    ${cadernos.itens.length ? V2.secao({ titulo: 'Cadernos', n: cadernos.itens.length, corpo: V2.bandeja(V2.lista({
+      colunas: 'minmax(0,1fr) 110px',
+      linhas: cadernos.itens.map(c => ({ href: `/#/documentos/${c.id}`, celulas: [
+        { html: V2.nome((c.titulo || 'Sem título').replace(/\s+/g, ' '), { contexto: fmtDia(c.data) }) },
+        { html: V2.quando(c.situacao === 'emitido' ? 'Emitido' : 'Rascunho', c.situacao === 'emitido' ? 'ok' : ''), fim: true },
+      ] })),
+    })) }) : ''}
 
     ${secaoContrato(o, propostas.itens, contratos, projetos)}
 

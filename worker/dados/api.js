@@ -43,6 +43,7 @@
 //   codigo, revisao } traz uma proposta antiga. Com o PDF congelado (arquivo_pdf_id), cálculo e valores travam.
 // documentos: nascem rascunho; PATCH { situacao: 'emitido' } numera CA-/DE-/MI-/AT-/RE-/TE-/DO-AAAA-NNNN pela data e trava o
 // conteúdo; { situacao: 'rascunho' } reabre com o mesmo número (regras.js). apresentacoes: igual, sem número.
+// cadernos: como as apresentacoes; GET e POST cadernos/:id/funil ligam o caderno a um contato e a uma oportunidade (ver cadernos.js).
 //   formularios/…, formularios-links/…, respostas/…  -> formulários e respostas (ver formularios.js)
 // pessoas-sensiveis: só por id (o mesmo da pessoa); só o vendas; cada leitura vai para o histórico.
 
@@ -57,6 +58,7 @@ import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
 import { rotasFormularios, regraFormularios } from './formularios.js';
 import { rotasLinks } from './links.js';
+import { rotasCadernos } from './cadernos.js';
 import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas, listaContratos } from './regras.js';
 
 export { proximoNumero };
@@ -481,7 +483,7 @@ const REFERENCIAS_CONTATO = [
   ['oportunidades', 'cliente_id'], ['oportunidades', 'contato_pessoa_id'],
   ['interacoes', 'pessoa_id'], ['interacoes', 'sobre_id'],
   ['atuacoes', 'pessoa_id'], ['atuacoes', 'organizacao_id'],
-  ['equipe', 'pessoa_id'], ['vinculos', 'de_id'], ['vinculos', 'para_id'], ['arquivos', 'dono_id'],
+  ['equipe', 'pessoa_id'], ['cadernos', 'pessoa_id'], ['vinculos', 'de_id'], ['vinculos', 'para_id'], ['arquivos', 'dono_id'],
 ];
 const CAMPOS_SENSIVEIS = Object.keys(TABELAS.pessoas_sensiveis.campos);
 
@@ -781,6 +783,11 @@ export async function api(env, ferramenta, request, url, cors) {
       const rfo = await rotasFormularios(env, ferramenta, m, partes, corpo, url, request,
         { exigir, criar, gravar, validar, conferirReferencias });
       if (rfo !== undefined) return json(rfo, rfo?.criado ? 201 : 200);
+    }
+
+    if (rota === 'cadernos' && partes[2]) {
+      const rca = await rotasCadernos(env, ferramenta, m, partes, corpo, url, { exigir, criar, gravar, validar });
+      if (rca !== undefined) return json(rca);
     }
 
     if (rota === 'busca' && m === 'GET') return json(await buscar(env, ferramenta, url));
