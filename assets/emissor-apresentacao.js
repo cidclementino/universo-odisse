@@ -15,14 +15,14 @@ import { lerCampo, quebraLinha, limpo, cursorEm, porCursor, colado, negrito, his
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const linha = (t) => String(t || '').replace(/\s+/g, ' ').trim(); // o título tem quebras só para a capa
 const mesAno = (d) => (d ? `${MESES[+d.slice(5, 7) - 1]}/${d.slice(0, 4)}` : '');
-const CAMPOS = ['titulo', 'para', 'tipo', 'data', 'projeto_id'];
+const CAMPOS = ['titulo', 'para', 'tipo', 'data', 'projeto_id', 'roteiro'];
 const lerPaginas = (r) => { try { const p = typeof r.paginas === 'string' ? JSON.parse(r.paginas) : r.paginas; return Array.isArray(p) ? p : []; } catch { return []; } };
 
 export async function abrir(raiz, ctx, { id, base }) {
   if (!id) {
     const A = ctx.marca.apr;
     const reg = { titulo: '', para: '', tipo: 'Apresentação', data: hoje(), projeto_id: null, situacao: 'rascunho', paginas: ['capa', 'indice', 'texto', 'contato'].map((m) => A.novaPagina(m)) };
-    if (base) Object.assign(reg, { titulo: base.titulo, para: base.para, tipo: base.tipo, projeto_id: base.projeto_id, paginas: lerPaginas(base).map((p) => ({ ...p, id: A.idNovo() })) });
+    if (base) Object.assign(reg, { titulo: base.titulo, para: base.para, tipo: base.tipo, projeto_id: base.projeto_id, roteiro: base.roteiro || null, paginas: lerPaginas(base).map((p) => ({ ...p, id: A.idNovo() })) });
     return editar(raiz, ctx, reg, !!base);
   }
   const copia = lerCopia('apresentacoes:' + id);
@@ -58,14 +58,15 @@ function editar(raiz, ctx, reg, gravarJa) {
 
   raiz.innerHTML = `<div class="em">
     <header class="em-barra"><div><a class="em-volta" href="#/documentos">${icone('anterior', 14)}Documentos</a><span class="em-estado" data-estado role="status"></span></div>
-      <div class="em-nome"><span>Apresentação</span><b data-titulo></b></div><div class="em-acoes" data-acoes></div></header>
+      <div class="em-nome"><span data-tipo>Apresentação</span><b data-titulo></b></div><div class="em-acoes" data-acoes></div></header>
     <div class="em-corpo em-corpo--apr"><nav class="ap-fita" aria-label="Páginas" data-fita></nav>
       <div class="ap-mesa" data-mesa><p class="ap-aviso" data-aviso role="status"></p><div class="ap-palco" data-palco><div data-pagina></div><div data-sobre></div></div>
         <div class="ap-pager" data-pager></div></div>
       <aside class="em-lado" aria-label="Dados e modelo" data-lado></aside></div>
-    <div class="em-flutua ap-n" data-n hidden><button type="button" class="em-n" aria-label="Negrito" title="Negrito (Ctrl+B)">N</button></div></div>`;
+    <div class="em-flutua ap-n" data-n hidden><button type="button" class="em-n" aria-label="Negrito" title="Negrito (Ctrl+B)">N</button></div>
+    <div class="em-flutua ap-n" data-tb role="toolbar" aria-label="Tabela" hidden></div></div>`;
   const $ = (s) => raiz.querySelector(s);
-  const mesa = $('[data-mesa]'), palco = $('[data-palco]'), alvo = $('[data-pagina]'), sobre = $('[data-sobre]'), elFita = $('[data-fita]'), lado = $('[data-lado]'), N = $('[data-n]');
+  const mesa = $('[data-mesa]'), palco = $('[data-palco]'), alvo = $('[data-pagina]'), sobre = $('[data-sobre]'), elFita = $('[data-fita]'), lado = $('[data-lado]'), N = $('[data-n]'), TB = $('[data-tb]');
   let K = 0.7;
 
   // ------------------------------------------------------------ página
@@ -78,7 +79,15 @@ function editar(raiz, ctx, reg, gravarJa) {
       el.querySelectorAll('img').forEach((x) => { x.draggable = false; });
       if (volta) { const x = el.querySelector(`[data-c="${CSS.escape(volta.c)}"]`); if (x) porCursor(x, volta.de, volta.ate ?? volta.de); }
     }
-    molduras(); conferir();
+    molduras(); conferir(); medirDesenho();
+  }
+  // o Desenho precisa da proporção da imagem, para a moldura e as bolinhas ficarem exatas
+  async function medirDesenho() {
+    const p = pag(), f = p.fotos?.foto1; if (p.modelo !== 'desenho' || !f?.arq || f.r) return;
+    const u = await arquivos.url(f.arq, 'm').catch(() => null); if (!u) return;
+    const i = new Image(); i.src = u; await i.decode().catch(() => {});
+    if (!i.naturalWidth || f.r) return;
+    f.r = Math.round((i.naturalWidth / i.naturalHeight) * 1e4) / 1e4; if (p === pag()) desenhar(); G.mudou(); fita(M.paginas.indexOf(p));
   }
   function escala() {
     K = Math.max(0.3, Math.min(1, (mesa.clientWidth - 40) / A.L, (mesa.clientHeight - 130) / A.A));
@@ -92,11 +101,12 @@ function editar(raiz, ctx, reg, gravarJa) {
     if (emitido()) { sobre.innerHTML = ''; return; }
     const b = palco.getBoundingClientRect();
     sobre.innerHTML = [...alvo.querySelectorAll('[data-foto]')].map((f) => {
-      const q = f.getBoundingClientRect(), k = f.dataset.foto, x = pag().fotos?.[k];
+      const q = f.getBoundingClientRect(), k = f.dataset.foto, x = pag().fotos?.[k], fixa = f.hasAttribute('data-fixa');
       const pos = `left:${q.left - b.left}px;top:${q.top - b.top}px;width:${q.width}px;height:${q.height}px`;
-      return `<div class="ap-foto" data-moldura="${k}" style="${pos}">${!x?.arq ? `<button type="button" class="em-botao" data-im="trocar">+ Imagem</button>`
-        : `<div><button type="button" data-im="trocar">Trocar</button>${x.inteira ? '' : `<button type="button" data-im="menos" aria-label="Afastar" title="Afastar">−</button><button type="button" data-im="mais" aria-label="Aproximar" title="Aproximar">+</button>`}
-          <button type="button" data-im="inteira" aria-pressed="${!!x.inteira}" title="Mostra a imagem toda, sem cortar">Inteira</button><button type="button" data-im="tirar" aria-label="Tirar a imagem" title="Tirar a imagem">${icone('excluir', 15)}</button></div>`}</div>`;
+      const nome = f.hasAttribute('data-planta') ? '+ Planta ou desenho' : q.height < 60 ? '+ Logo' : '+ Imagem';
+      return `<div class="ap-foto${fixa ? ' is-fixa' : ''}" data-moldura="${k}" style="${pos}">${!x?.arq ? `<button type="button" class="em-botao${q.height < 60 ? ' is-pequeno' : ''}" data-im="trocar">${nome}</button>`
+        : `<div><button type="button" data-im="trocar">Trocar</button>${x.inteira || fixa ? '' : `<button type="button" data-im="menos" aria-label="Afastar" title="Afastar">−</button><button type="button" data-im="mais" aria-label="Aproximar" title="Aproximar">+</button>`}
+          ${fixa ? '' : `<button type="button" data-im="inteira" aria-pressed="${!!x.inteira}" title="Mostra a imagem toda, sem cortar">Inteira</button>`}<button type="button" data-im="tirar" aria-label="Tirar a imagem" title="Tirar a imagem">${icone('excluir', 15)}</button></div>`}</div>`;
     }).join('');
   }
 
@@ -108,7 +118,7 @@ function editar(raiz, ctx, reg, gravarJa) {
   function abrirPagina(i) { if (i < 0 || i >= M.paginas.length) return; document.activeElement?.blur(); H.anota(); n = i; N.hidden = true; desenhar(); fita(-1); painel(); pager(); }
 
   // a lista que a página ainda não tem nasce com os itens do modelo
-  const lista = (k) => { pag().listas ||= {}; return (pag().listas[k] ||= JSON.parse(JSON.stringify(A.LISTAS[k].itens))); };
+  const lista = (k) => { pag().listas ||= {}; return (pag().listas[k] ||= JSON.parse(JSON.stringify(A.itensDaLista(pag(), k)))); };
   function porCampo(c, texto) {
     const [k, i, f] = c.split('.');
     if (f) lista(k)[i][f] = texto; else (pag().campos ||= {})[c] = texto;
@@ -125,21 +135,25 @@ function editar(raiz, ctx, reg, gravarJa) {
     const el = ev.target.closest?.('[data-c]'); if (!el) return;
     const t = ev.inputType, uma = el.hasAttribute('data-uma');
     if (t === 'insertParagraph' || t === 'insertLineBreak') { ev.preventDefault(); if (uma) proximo(el, 1); else quebraLinha(el); return; }
-    if (t === 'insertFromPaste' || t === 'insertFromDrop') { ev.preventDefault(); const x = colado(ev); if (x) document.execCommand('insertText', false, uma ? x.replace(/\s+/g, ' ') : x); return; }
+    if (t === 'insertFromPaste' || t === 'insertFromDrop') { ev.preventDefault(); const x = colado(ev); if (/^(tab|cols)\./.test(el.dataset.c) && /[\t\n]/.test(x)) return colarTabela(el.dataset.c, x); if (x) document.execCommand('insertText', false, uma ? x.replace(/\s+/g, ' ') : x); return; }
     if (/^format(?!Bold)/.test(t)) ev.preventDefault();
     if (t === 'historyUndo' || t === 'historyRedo') { ev.preventDefault(); t === 'historyUndo' ? H.desfaz() : H.refaz(); }
   });
   const proximo = (el, anda) => { const l = [...alvo.querySelectorAll('[data-c]')], x = l[l.indexOf(el) + anda]; if (x) porCursor(x, 0, 1e6); else el.blur(); };
   alvo.addEventListener('keydown', (ev) => {
     const el = ev.target.closest?.('[data-c]'); if (!el) return;
+    if (ev.key === 'Tab' && !ev.shiftKey && el.dataset.c.startsWith('tab.') && el === [...alvo.querySelectorAll('[data-c^="tab."]')].at(-1) && lista('tab').length < A.LISTAS.tab.max) { ev.preventDefault(); lista('tab').push({}); mudou({ tudo: true }); return desenhar({ onde: { c: `tab.${lista('tab').length - 1}.c0`, de: 0 } }); }
     if (ev.key === 'Tab') { ev.preventDefault(); proximo(el, ev.shiftKey ? -1 : 1); }
     if (ev.key === 'Escape') el.blur();
   });
   alvo.addEventListener('click', (ev) => {
     const mais = ev.target.closest('[data-mais]')?.dataset.mais, menos = ev.target.closest('[data-menos]')?.dataset.menos;
-    if (mais) { const l = lista(mais); l.push({}); mudou({ tudo: true }); desenhar();
+    if (mais) { const l = lista(mais), com = ev.target.closest('[data-mais]').dataset.com, u = l.at(-1);
+      l.push(com ? { [com]: '' } : mais === 'crono' ? { de: u?.ate ? diaDepois(u.ate) : u?.de || hoje(), ate: u?.ate ? diaDepois(u.ate, 30) : '' } : {}); if (mais === 'crono') painel(); mudou({ tudo: true }); desenhar();
       const x = [...alvo.querySelectorAll(`[data-c^="${mais}.${l.length - 1}."]`)][0]; if (x) porCursor(x, 0); }
-    if (menos) { const [k, i] = menos.split('.'), l = lista(k); l.splice(+i, 1);
+    if (menos) { const [k, i] = menos.split('.'), l = lista(k), [fora] = l.splice(+i, 1);
+      if (fora.g !== undefined && l[+i] && l[+i].g === undefined) l[+i].g = fora.g; // a linha que abria o grupo saiu: a próxima abre
+      if (k === 'crono' || k === 'equipe') painel();
       if (A.LISTAS[k].foto) for (let j = +i; j <= l.length; j++) { const f = pag().fotos || {}; if (f[`${k}${j + 1}`]) f[`${k}${j}`] = f[`${k}${j + 1}`]; else delete f[`${k}${j}`]; }
       document.activeElement?.blur(); mudou({ tudo: true }); desenhar(); }
   });
@@ -147,12 +161,71 @@ function editar(raiz, ctx, reg, gravarJa) {
   const aoSelecionar = () => {
     if (!raiz.isConnected) { document.removeEventListener('selectionchange', aoSelecionar); return; }
     const s = getSelection(), el = s.rangeCount && !s.isCollapsed ? s.anchorNode.parentElement?.closest('[data-c]') : null;
-    if (!el || !alvo.contains(el) || /oda-(titulo|capa|sub)/.test(el.className)) { N.hidden = true; return; }
+    if (!el || !alvo.contains(el) || /oda-(titulo|capa|sub)/.test(el.className) || /^(tab|cols|crono|ambientes)\./.test(el.dataset.c)) { N.hidden = true; return; }
     const q = s.getRangeAt(0).getBoundingClientRect();
     N.hidden = false; Object.assign(N.style, { left: `${q.left + q.width / 2 - 18}px`, top: `${Math.max(8, q.top - 44)}px` });
   };
   document.addEventListener('selectionchange', aoSelecionar);
   N.addEventListener('mousedown', (ev) => { ev.preventDefault(); negrito(); });
+
+  // ------------------------------------------------------------ desenho: as bolinhas dos ambientes
+  // clicar na planta põe a próxima: a primeira linha da legenda que ainda não tem lugar, ou uma nova
+  const naPlanta = (ev) => { const q = alvo.querySelector('[data-planta]').getBoundingClientRect(), d = (v) => Math.round(Math.min(100, Math.max(0, v)) * 100) / 100; return { x: d(((ev.clientX - q.left) / q.width) * 100), y: d(((ev.clientY - q.top) / q.height) * 100) }; };
+  alvo.addEventListener('click', (ev) => {
+    if (emitido() || !ev.target.closest('[data-planta]') || !pag().fotos?.foto1?.arq) return;
+    const l = lista('ambientes'); let i = l.findIndex((a) => a.x == null);
+    if (i < 0) { if (l.length >= A.LISTAS.ambientes.max) return toque(`A legenda vai até ${A.LISTAS.ambientes.max} ambientes.`); i = l.push({}) - 1; }
+    Object.assign(l[i], naPlanta(ev)); mudou({ tudo: true }); desenhar({ onde: { c: `ambientes.${i}.nome`, de: 0, ate: 1e6 } });
+  });
+  alvo.addEventListener('pointerdown', (ev) => {
+    const p = ev.target.closest('[data-pino]'); if (!p || emitido() || ev.button) return;
+    ev.preventDefault(); const a = lista('ambientes')[+p.dataset.pino]; let andou = false; p.setPointerCapture(ev.pointerId);
+    const anda = (m) => { andou = true; Object.assign(a, naPlanta(m)); p.style.left = a.x + '%'; p.style.top = a.y + '%'; };
+    const fim = () => { p.removeEventListener('pointermove', anda); if (andou) mudou({ tudo: true }); else { const c = alvo.querySelector(`[data-c="ambientes.${p.dataset.pino}.nome"]`); if (c) porCursor(c, 0, 1e6); } };
+    p.addEventListener('pointermove', anda); p.addEventListener('pointerup', fim, { once: true });
+  });
+  // duplo clique na bolinha: sai da planta, e o ambiente fica na legenda
+  alvo.addEventListener('dblclick', (ev) => { const p = ev.target.closest('[data-pino]'); if (!p || emitido()) return; const a = lista('ambientes')[+p.dataset.pino]; delete a.x; delete a.y; mudou({ tudo: true }); desenhar(); });
+
+  // ------------------------------------------------------------ tabela
+  const naTabela = () => /^(tab|cols)\.(\d+)\.(?:c(\d+)|t)$/.exec(document.activeElement?.dataset?.c || '');
+  function barraTabela() {
+    const m = emitido() ? null : naTabela();
+    if (!m || pag().modelo !== 'tabela' || !alvo.contains(document.activeElement)) { TB.hidden = true; return; }
+    const j = +(m[1] === 'cols' ? m[2] : m[3]), cols = A.itensDaLista(pag(), 'cols'), b = (d, r, on) => `<button type="button" data-t="${d}"${on == null ? '' : ` aria-pressed="${on}"`}>${r}</button>`;
+    TB.innerHTML = `${b('linha', '+ Linha')}${b('col+', '+ Coluna')}${b('col-', '− Coluna')}<span></span>${b('dir', 'À direita', !!cols[j]?.dir)}${b('total', 'Última é o total', !!pag().total)}`;
+    TB.hidden = false;
+    const q = alvo.querySelector('.oda-tabela').getBoundingClientRect(); Object.assign(TB.style, { left: `${q.left}px`, top: `${q.top - TB.offsetHeight - 8}px` });
+  }
+  alvo.addEventListener('focusin', barraTabela);
+  alvo.addEventListener('focusout', () => setTimeout(barraTabela));
+  mesa.addEventListener('scroll', barraTabela);
+  TB.addEventListener('mousedown', (ev) => ev.preventDefault());
+  TB.addEventListener('click', (ev) => {
+    const d = ev.target.closest('[data-t]')?.dataset.t, m = naTabela(); if (!d || !m) return;
+    const cols = lista('cols'), tab = lista('tab'), i = m[1] === 'cols' ? -1 : +m[2]; let j = +(m[1] === 'cols' ? m[2] : m[3]), l = i;
+    // as células se chamam c0, c1…: pôr ou tirar uma coluna anda com as seguintes
+    const refaz = (f) => tab.forEach((r, n) => { const v = f(cols.map((_, k) => r[`c${k}`] ?? '')); tab[n] = Object.fromEntries(v.map((x, k) => [`c${k}`, x])); });
+    if (d === 'linha') { if (tab.length >= A.LISTAS.tab.max) return toque(`A tabela vai até ${A.LISTAS.tab.max} linhas.`); tab.splice(i + 1, 0, {}); l = i + 1; }
+    if (d === 'col+') { if (cols.length >= A.LISTAS.cols.max) return toque(`A tabela vai até ${A.LISTAS.cols.max} colunas.`); refaz((v) => [...v.slice(0, j + 1), '', ...v.slice(j + 1)]); cols.splice(j + 1, 0, {}); j++; }
+    if (d === 'col-') { if (cols.length <= A.LISTAS.cols.min) return; refaz((v) => v.filter((_, k) => k !== j)); cols.splice(j, 1); j = Math.max(0, j - 1); }
+    if (d === 'dir') cols[j].dir = !cols[j].dir;
+    if (d === 'total') pag().total = !pag().total;
+    mudou({ tudo: true }); desenhar({ onde: { c: l < 0 ? `cols.${j}.t` : `tab.${l}.c${j}`, de: 0, ate: 1e6 } }); barraTabela();
+  });
+  function colarTabela(c, texto) { // pedaço de planilha: preenche a partir da célula
+    const [k, i, f] = c.split('.'), cols = lista('cols'), tab = lista('tab'), j0 = k === 'cols' ? +i : +f.slice(1); let l = k === 'cols' ? -1 : +i, sobrou = false;
+    for (const ls of texto.split('\n').map((x) => x.split('\t').map((y) => y.trim()))) {
+      ls.forEach((v, n) => {
+        const j = j0 + n; while (cols.length <= j && cols.length < A.LISTAS.cols.max) cols.push({});
+        if (j >= cols.length) { sobrou = true; return; }
+        if (l < 0) cols[j].t = v; else if (l < A.LISTAS.tab.max) { while (tab.length <= l) tab.push({}); tab[l][`c${j}`] = v; } else sobrou = true;
+      });
+      l++;
+    }
+    if (sobrou) toque(`Nem tudo coube: até ${A.LISTAS.tab.max} linhas e ${A.LISTAS.cols.max} colunas.`);
+    mudou({ tudo: true }); desenhar({ onde: { c, de: 0 } });
+  }
 
   // ------------------------------------------------------------ imagens
   const moldura = (ev) => ev.target.closest('[data-moldura]')?.dataset.moldura || ev.target.closest('[data-foto]')?.dataset.foto;
@@ -200,7 +273,7 @@ function editar(raiz, ctx, reg, gravarJa) {
   // arrastar a imagem dentro da moldura
   alvo.addEventListener('pointerdown', (ev) => {
     const f = ev.target.closest('[data-foto]'), k = f?.dataset.foto, d = pag().fotos?.[k], img = f?.querySelector('img');
-    if (emitido() || !img || d.inteira || ev.button) return;
+    if (emitido() || !img || d.inteira || ev.button || f.hasAttribute('data-fixa')) return;
     ev.preventDefault(); document.activeElement?.blur();
     const q = f.getBoundingClientRect(), z = d.z || 1, e = Math.max(q.width / img.naturalWidth, q.height / img.naturalHeight) * z;
     // quanto a imagem sobra em cada eixo, na tela
@@ -285,21 +358,70 @@ function editar(raiz, ctx, reg, gravarJa) {
     const p = pag(), m = A.modelo(p.modelo), rola = lado.scrollTop, ss = A.secoes(M.paginas), s = p.abre && ss.find((x) => x.pagina === n + 1);
     const dois = (x) => String(x).padStart(2, '0');
     lado.innerHTML = `<section class="em-sec"><div class="em-sec__cab"><h2>Dados da apresentação</h2><small>Valem em todas as páginas</small></div><div class="ui-bandeja"><div class="ui-cartao">
-        <label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label><label class="em-campo">Título<textarea name="titulo" rows="3" maxlength="300" title="Enter quebra a linha na capa"${emitido() ? ' disabled' : ''}></textarea></label>${campo('para', 'Para', 'placeholder="Opcional" maxlength="300"')}
-        <div class="em-dois">${campo('tipo', 'Tipo na capa', 'maxlength="80" placeholder="Opcional"')}${campo('data', 'Data', 'type="date" required')}</div></div></div></section>
+        <label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label><label class="em-campo">Título<textarea name="titulo" rows="3" maxlength="300" title="Enter quebra a linha na capa"${emitido() ? ' disabled' : ''}></textarea></label>${M.roteiro ? campo('roteiro', 'Nome do roteiro', 'maxlength="60"') : ''}${campo('para', 'Para', 'placeholder="Opcional" maxlength="300"')}
+        <div class="em-dois">${campo('tipo', 'Tipo na capa', 'maxlength="80" placeholder="Opcional"')}${campo('data', 'Data', 'type="date" required')}</div>${M.roteiro || emitido() ? '' : '<button type="button" class="em-fraco" data-vira>Salvar como roteiro</button>'}</div></div></section>
       ${emitido() ? '' : `<hr class="em-regra"><section class="em-sec"><div class="em-sec__cab"><h2>Modelo da página</h2></div>
         <div class="ap-linha"><span>Fundo</span>${segmentado([{ id: 'principal', rotulo: 'Branco' }, { id: 'secundario', rotulo: 'Azul' }], p.fundo || 'principal', 'fundo', 'Fundo da página')}</div>
         ${m.variantes ? `<div class="ap-linha"><span>Variante</span>${segmentado(m.variantes.map((v) => ({ id: v.id, rotulo: v.nome })), p.variante || 'a', 'variante', 'Variante do modelo')}</div>` : ''}
         ${['capa', 'indice'].includes(m.id) ? '' : `<div class="ap-abre"><div class="ap-linha"><b>Abre seção</b>${segmentado([{ id: 'sim', rotulo: 'Sim' }, { id: 'nao', rotulo: 'Não' }], p.abre ? 'sim' : 'nao', 'abre', 'Abre seção')}</div>
           ${p.abre ? `<label class="em-campo">Nome da seção<input name="secao" autocomplete="off" maxlength="120" placeholder="${esc(limpo(p.campos?.titulo || '').replace(/\s+/g, ' ') || 'O título da página')}"></label>
             <p>Entra no índice como seção ${dois(s.numero)}, página ${dois(s.pagina)}. Número, nome e página se atualizam sozinhos, e as páginas seguintes levam o nome no topo.</p>` : '<p>A página que abre uma seção entra no índice e dá nome ao topo das seguintes.</p>'}</div>`}
-        <div class="ap-modelos">${A.MODELOS.map((x) => `<button type="button" data-modelo="${x.id}" aria-pressed="${x.id === m.id}"><span class="em-mini" aria-hidden="true"><span></span></span>${esc(x.nome)}</button>`).join('')}</div></section>`}`;
-    for (const k of CAMPOS) if (k !== 'projeto_id') lado.querySelector(`[name="${k}"]`).value = M[k] || '';
+        ${doModelo(p)}
+        ${A.GRUPOS.map((g) => `<h3 class="ap-grupo">${g}</h3><div class="ap-modelos">${A.doGrupo(g).map((x) => `<button type="button" data-modelo="${x.id}" aria-pressed="${x.id === m.id}"><span class="em-mini" aria-hidden="true"><span></span></span>${esc(x.nome)}</button>`).join('')}</div>`).join('')}</section>`}`;
+    for (const k of CAMPOS) { const i = lado.querySelector(`[name="${k}"]`); if (i && k !== 'projeto_id') i.value = M[k] || ''; }
     if (p.abre) { const i = lado.querySelector('[name="secao"]'); if (i) i.value = p.abre.nome || ''; }
     porProjetos();
-    lado.querySelectorAll('.ap-modelos .em-mini > span').forEach((el, i) => { const no = exemplo(A.MODELOS[i].id); el.replaceChildren(no); el.style.transform = `scale(${(el.parentElement.clientWidth || 131) / A.L})`; });
+    lado.querySelectorAll('[data-modelo] .em-mini > span').forEach((el) => { const no = exemplo(el.closest('[data-modelo]').dataset.modelo); el.replaceChildren(no); el.style.transform = `scale(${(el.parentElement.clientWidth || 131) / A.L})`; });
     lado.scrollTop = rola;
   }
+  // o que só um modelo tem: as datas do cronograma, as pessoas da equipe, a ajuda do desenho
+  let pessoas = null;
+  const diaDepois = (d, n = 1) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  function doModelo(p) {
+    if (p.modelo === 'desenho') return `<p class="ap-dica">${p.fotos?.foto1?.arq ? 'Clique na planta para marcar o próximo ambiente e escreva o nome na legenda. Arraste a bolinha para ajustar; dois cliques nela tiram a marca.' : 'Envie a planta como imagem. Ela entra inteira, e o branco do arquivo some no papel.'}</p>`;
+    if (p.modelo === 'equipe') {
+      if (!pessoas) { pessoas = []; api('/api/v1/equipe/quadro').then((r) => { if (r.status === 200) { pessoas = r.itens.filter((x) => x.ativo); if (pag().modelo === 'equipe') painel(); } }, () => {}); }
+      const la = A.itensDaLista(p, 'equipe');
+      return pessoas.length ? `<div class="ap-abre"><b>Pessoas da Equipe</b>${pessoas.map((x) => `<button type="button" class="ap-pessoa" data-pessoa="${esc(x.id)}" aria-pressed="${la.some((y) => y.eqp === x.id)}"><span>${esc(x.nome_assinatura || x.nome)}</span><small>${esc(x.cargo || '')}</small></button>`).join('')}</div>` : '';
+    }
+    if (p.modelo !== 'crono') return '';
+    const l = A.itensDaLista(p, 'crono');
+    return `<div class="ap-abre"><b>Linhas</b>${l.map((x, i) => `<div class="ap-crono" data-linha="${i}"><div class="ap-linha"><input data-cr="nome" value="${esc(x.nome || '')}" placeholder="Nome da etapa" aria-label="Nome da linha ${i + 1}" maxlength="80"><button type="button" class="em-ic" data-cr-tirar="${i}" aria-label="Tirar a linha ${i + 1}" title="Tirar a linha">${icone('fechar', 14)}</button></div>
+        <div class="em-dois"><label class="em-campo">Início<input type="date" data-cr="de" value="${esc(x.de || '')}"></label><label class="em-campo">Fim<input type="date" data-cr="ate" value="${esc(x.ate || '')}"></label></div>
+        <div class="ap-linha"><label><input type="checkbox" data-cr="quem"${x.quem === 'terceiros' ? ' checked' : ''}> ${esc(p.campos?.quem2 || 'Terceiros')}</label><label><input type="checkbox" data-cr="marco"${x.marco ? ' checked' : ''}> Aprovação no fim</label></div></div>`).join('')}
+      ${l.length < A.LISTAS.crono.max ? '<button type="button" class="ap-mais" data-cr-mais>+ Linha</button>' : ''}<p>Sem data de fim, a linha vira um marco. O eixo se ajusta sozinho às datas.</p></div>`;
+  }
+  lado.addEventListener('input', (ev) => {
+    const c = ev.target.dataset.cr, i = ev.target.closest('[data-linha]')?.dataset.linha; if (!c) return;
+    const x = lista('crono')[+i], v = ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value;
+    if (c === 'quem') x.quem = v ? 'terceiros' : ''; else x[c] = v;
+    if (c === 'de' && x.ate && v && x.ate < v) { x.ate = v; ev.target.closest('[data-linha]').querySelector('[data-cr="ate"]').value = v; }
+    desenhar(); mudou();
+  });
+  lado.addEventListener('click', async (ev) => {
+    const t = ev.target.closest('[data-cr-tirar]')?.dataset.crTirar, pe = ev.target.closest('[data-pessoa]')?.dataset.pessoa;
+    if (t != null) { if (lista('crono').length < 2) return toque('O cronograma precisa de uma linha.'); lista('crono').splice(+t, 1); mudou({ tudo: true }); desenhar(); painel(); }
+    if (ev.target.closest('[data-cr-mais]')) { const l = lista('crono'), u = l.at(-1); l.push({ de: u?.ate ? diaDepois(u.ate) : u?.de || hoje(), ate: u?.ate ? diaDepois(u.ate, 30) : '' }); mudou({ tudo: true }); desenhar(); painel(); lado.querySelector(`[data-linha="${l.length - 1}"] [data-cr="nome"]`)?.focus(); }
+    if (pe) {
+      const p = pag(), x = pessoas.find((y) => y.id === pe), l = lista('equipe'), i = l.findIndex((y) => y.eqp === pe), f = (p.fotos ||= {});
+      if (i >= 0) { l.splice(i, 1); for (let j = i; j <= l.length; j++) { if (f[`equipe${j + 1}`]) f[`equipe${j}`] = f[`equipe${j + 1}`]; else delete f[`equipe${j}`]; } if (!l.length) l.push({}); } else {
+        const livre = l.findIndex((y, j) => !y.eqp && !y.nome && !f[`equipe${j}`]?.arq); // ocupa os lugares vazios antes de abrir outro
+        if (livre < 0 && l.length >= A.LISTAS.equipe.max) return toque(`A página vai até ${A.LISTAS.equipe.max} pessoas.`);
+        const j = livre < 0 ? l.push({}) - 1 : livre;
+        l[j] = { eqp: x.id, nome: x.nome_assinatura || x.nome, cargo: x.cargo || '', texto: [x.titulo, x.registro_formatado].filter(Boolean).join(' · ') };
+        if (x.foto_id) f[`equipe${j}`] = { arq: x.foto_id, x: 50, y: 50, z: 1 };
+        // com alguém do cadastro na página, os lugares que sobraram vazios saem
+        for (let v = l.length - 1; v >= 0; v--) if (!l[v].nome && !f[`equipe${v}`]?.arq && l.length > 1) { l.splice(v, 1); for (let w = v; w <= l.length; w++) { if (f[`equipe${w + 1}`]) f[`equipe${w}`] = f[`equipe${w + 1}`]; else delete f[`equipe${w}`]; } }
+      }
+      mudou({ tudo: true }); desenhar(); painel();
+    }
+    if (ev.target.closest('[data-vira]')) {
+      const nome = prompt('Nome do roteiro. Ele aparece em Nova apresentação, e esta apresentação continua como está.', M.tipo || ''); if (!nome?.trim()) return;
+      const r = await api('/api/v1/apresentacoes', { method: 'POST', body: JSON.stringify({ titulo: M.titulo || null, tipo: M.tipo || null, paginas: M.paginas, roteiro: nome.trim().slice(0, 60) }) }).catch(() => ({}));
+      apagarCopia('documentos:arquivo'); toque(r.status === 201 || r.status === 200 ? `Roteiro ${nome.trim()} salvo` : 'Não foi possível salvar o roteiro: ' + (r.erro || 'sem conexão'));
+    }
+  });
+  alvo.addEventListener('click', (ev) => { const i = ev.target.closest('[data-crono]')?.dataset.crono; if (i == null) return; const el = lado.querySelector(`[data-linha="${i}"]`); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.querySelector('[data-cr="de"]')?.focus({ preventScroll: true }); });
   const prontos = new Map(); // as miniaturas dos modelos são sempre as mesmas
   const exemplo = (id) => { if (!prontos.has(id)) prontos.set(id, A.desenharPagina(A.novaPagina(id), { rec: marca.rec, titulo: '', tipo: 'Portfólio', ano: '2026', para: '', paginas: [{ abre: { nome: 'Projetos' } }], n: 4 }, 'exemplo')); return prontos.get(id); };
   const porProjetos = () => { const s = lado.querySelector('[name="projeto_id"]'); if (!s) return; s.innerHTML = `<option value="">Nenhum</option>${projetos.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}`; s.value = M.projeto_id || ''; };
@@ -307,6 +429,7 @@ function editar(raiz, ctx, reg, gravarJa) {
     const k = ev.target.name; if (!k) return;
     if (k === 'secao') { pag().abre.nome = ev.target.value; desenhar(); clearTimeout(lado._f); lado._f = setTimeout(fita, 300); return mudou(); }
     if (k === 'data' && !ev.target.value) return;
+    if (k === 'roteiro' && !ev.target.value.trim()) return; // roteiro tem sempre nome
     M[k] = ev.target.value;
     if (k === 'projeto_id') return emitido() ? void G.mandar({ projeto_id: M.projeto_id || null }).then(() => toque('Salvo'), (e) => toque('Não foi possível salvar: ' + e.message)) : G.mudou();
     desenhar(); clearTimeout(lado._f); lado._f = setTimeout(fita, 300); mudou();
@@ -315,7 +438,8 @@ function editar(raiz, ctx, reg, gravarJa) {
     const s = ev.target.closest('[data-segmentado]'), mo = ev.target.closest('[data-modelo]')?.dataset.modelo, p = pag();
     if (s) {
       const { segmentado: g, valor: v } = s.dataset;
-      if (g === 'fundo') p.fundo = v; if (g === 'variante') p.variante = v;
+      if (g === 'fundo') p.fundo = v;
+      if (g === 'variante') { if (p.modelo === 'texto' && (v === 'b') === (p.fundo !== 'secundario')) p.fundo = v === 'b' ? 'secundario' : 'principal'; p.variante = v; } // a frase pede o azul
       if (g === 'abre') p.abre = v === 'sim' ? p.abre || { nome: '' } : null;
     } else if (mo && mo !== p.modelo) {
       const antes = A.modelo(p.modelo), novo = A.modelo(mo);
@@ -330,12 +454,12 @@ function editar(raiz, ctx, reg, gravarJa) {
 
   // ------------------------------------------------------------ barra, PDF, emitir
   function barra() {
-    $('[data-titulo]').textContent = linha(M.titulo) || 'Sem título';
+    $('[data-titulo]').textContent = M.roteiro || linha(M.titulo) || 'Sem título'; $('[data-tipo]').textContent = M.roteiro ? 'Roteiro' : 'Apresentação';
     document.title = `${linha(M.titulo) || 'Apresentação'} — Documentos — Odisse`;
     const e = emitido();
     const html = `<button type="button" class="em-ic" data-ac="duplicar" aria-label="Duplicar" title="Duplicar">${icone('duplicar')}</button>
       ${G.reg.id ? `<button type="button" class="em-ic" data-ac="arquivar" aria-label="Arquivar" title="Arquivar">${icone('excluir')}</button>` : ''}${acao('Apresentar', { dados: { ac: 'apresentar' } })}
-      ${e ? acao('Reabrir', { dados: { ac: 'reabrir' }, titulo: 'Volta a rascunho' }) + acao('Baixar PDF', { principal: true, dados: { ac: 'baixar' } }) : acao('Ver PDF', { dados: { ac: 'ver' } }) + acao('Emitir', { principal: true, dados: { ac: 'emitir' } })}`;
+      ${e ? acao('Reabrir', { dados: { ac: 'reabrir' }, titulo: 'Volta a rascunho' }) + acao('Baixar PDF', { principal: true, dados: { ac: 'baixar' } }) : acao('Ver PDF', { dados: { ac: 'ver' } }) + (M.roteiro ? acao('Começar daqui', { principal: true, dados: { ac: 'comecar' }, titulo: 'Nova apresentação com estas páginas' }) : acao('Emitir', { principal: true, dados: { ac: 'emitir' } }))}`;
     const a = $('[data-acoes]'); if (a._html !== html) { a.innerHTML = html; a._html = html; }
     if (e) $('[data-estado]').textContent = `Emitida em ${curta(G.reg.emitido_em)}`;
   }
@@ -369,6 +493,10 @@ function editar(raiz, ctx, reg, gravarJa) {
   const acoes = {
     async emitir() {
       if (!linha(M.titulo)) { toque('Dê um título antes de emitir.'); lado.querySelector('[name="titulo"]').focus(); return; }
+      // quem parte de um roteiro esquece página: avisa antes de travar
+      const cheio = (x) => String(x ?? '').trim(), vazias = M.paginas.map((p, i) => (['capa', 'indice', 'contato'].includes(p.modelo) || Object.values(p.campos || {}).some(cheio) || Object.values(p.fotos || {}).some((f) => f.arq)
+        || Object.values(p.listas || {}).some((l) => l.some((x) => ['nome', 'texto', 'v', 'c0', 'c1'].some((k) => cheio(x[k])))) ? 0 : i + 1)).filter(Boolean);
+      if (vazias.length && !confirm(`${vazias.length === 1 ? 'A página' : 'As páginas'} ${vazias.join(', ')} ${vazias.length === 1 ? 'está' : 'estão'} sem conteúdo. Emitir assim mesmo?`)) return;
       if (!confirm(`Emitir ${linha(M.titulo)}?\n\nO PDF fica guardado e o conteúdo, travado. Para mudar depois, é só reabrir.`)) return;
       document.activeElement?.blur(); H.anota();
       toque('Montando o PDF…');
@@ -387,9 +515,10 @@ function editar(raiz, ctx, reg, gravarJa) {
       if (!confirm('Reabrir esta apresentação?\n\nVolta a rascunho. Ao emitir de novo, sai um PDF novo; o anterior continua guardado.')) return;
       await G.mandar({ situacao: 'rascunho' }); M = doReg(G.reg); $('[data-estado]').textContent = ''; tudo(); H.anota();
     },
-    async duplicar() { await G.garantir(); ctx.duplicar('#/documentos/nova-apresentacao', { ...G.reg, titulo: M.titulo ? `${M.titulo} (cópia)` : '' }); },
+    async comecar() { await G.garantir(); ctx.duplicar('#/documentos/nova-apresentacao', { ...G.reg, roteiro: null }); },
+    async duplicar() { await G.garantir(); ctx.duplicar('#/documentos/nova-apresentacao', { ...G.reg, roteiro: M.roteiro ? `${M.roteiro} (cópia)` : null, titulo: M.titulo && !M.roteiro ? `${M.titulo} (cópia)` : M.titulo }); },
     async arquivar() {
-      if (!confirm('Arquivar esta apresentação?')) return;
+      if (!confirm(M.roteiro ? `Arquivar o roteiro ${M.roteiro}? Ele sai de Nova apresentação; o que já foi feito a partir dele não muda.` : 'Arquivar esta apresentação?')) return;
       await G.agora();
       const r = await api(`/api/v1/apresentacoes/${G.reg.id}/arquivar`, { method: 'POST', body: JSON.stringify({ versao: G.reg.versao }) });
       if (r.status >= 400) throw new Error(r.erro || r.status);

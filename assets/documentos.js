@@ -88,7 +88,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
           <div class="em-novo__acoes">${Object.entries(TIPOS).map(([id, t]) => `<a class="em-botao" href="#/documentos/novo/${id}">${t.nome}</a>`).join('')}</div></div>
           <span class="em-mini em-mini--folha" aria-hidden="true"><span data-mini="folha"></span></span></div>`)}
         ${bandeja(`<div class="em-novo"><div class="em-novo__txt"><h2>Nova apresentação</h2><p>Páginas A4 na horizontal, montadas com os modelos.</p>
-          <div class="em-novo__acoes"><a class="em-botao" href="#/documentos/nova-apresentacao">Em branco</a><button type="button" class="em-botao" data-outra>A partir de outra</button></div></div>
+          <div class="em-novo__acoes"><span data-roteiros></span><a class="em-botao" href="#/documentos/nova-apresentacao">Em branco</a><button type="button" class="em-botao" data-outra>A partir de outra</button></div></div>
           <span class="em-minis" aria-hidden="true"><span class="em-mini em-mini--pagina"><span data-mini="capa"></span></span><span class="em-mini em-mini--pagina"><span data-mini="projeto"></span></span></span></div>`)}
       </div>
       <div data-arquivo></div></div>`;
@@ -96,21 +96,22 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
     let itens = lerCopia('documentos:arquivo');
     const desenhar = () => {
       const alvo = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-      const vistos = (itens || []).filter((x) => (filtro === 'todos' || (filtro === 'apresentacoes') === x.apr) && (!alvo
+      const vistos = (itens || []).filter((x) => (filtro === 'roteiros' ? x.roteiro : !x.roteiro && (filtro === 'todos' || (filtro === 'apresentacoes') === x.apr)) && (!alvo
         || [x.codigo, x.nome, x.para, x.tipo].join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(alvo)));
       const foco = document.activeElement?.matches?.('[data-busca-doc]') ? document.activeElement.selectionStart : null;
       caixa.innerHTML = secao({ titulo: 'Arquivo', n: itens ? vistos.length : null,
-        lado: segmentado([{ id: 'todos', rotulo: 'Todos' }, { id: 'documentos', rotulo: 'Documentos' }, { id: 'apresentacoes', rotulo: 'Apresentações' }], filtro, 'arquivo', 'O que mostrar')
+        lado: segmentado([{ id: 'todos', rotulo: 'Todos' }, { id: 'documentos', rotulo: 'Documentos' }, { id: 'apresentacoes', rotulo: 'Apresentações' }, { id: 'roteiros', rotulo: 'Roteiros' }], filtro, 'arquivo', 'O que mostrar')
           + `<label class="em-busca">${icone('busca', 14, 1.8)}<input type="search" data-busca-doc placeholder="Código, assunto, pessoa" aria-label="Buscar no arquivo" value="${esc(q)}"></label>`,
         corpo: itens ? bandeja(lista({ colunas: '128px minmax(0,1.6fr) 160px minmax(0,1fr) 96px 104px', colunasCelular: 'minmax(0,1fr) auto',
           regua: [{ texto: 'Nº', celular: false }, { texto: 'Nome' }, { texto: 'Tipo', celular: false }, { texto: 'Para', celular: false }, { texto: 'Situação' }, { texto: 'Data', celular: false }],
           vazio: q ? 'Nada com essa busca.' : 'Nenhum documento ainda.',
           linhas: vistos.map((x) => ({ href: `#/documentos/${x.id}`, celulas: [
             { html: esc(x.codigo || '—'), celular: false }, { html: `<span class="ui-nome"><b>${esc(x.nome)}</b></span>` }, { html: esc(x.tipo), celular: false },
-            { html: esc(x.para || '—'), celular: false }, { html: quando(x.emitido ? 'Emitido' : 'Rascunho', x.emitido ? 'ok' : '') }, { html: esc(x.quando), celular: false }] })) }))
+            { html: esc(x.para || '—'), celular: false }, { html: quando(x.roteiro ? 'Roteiro' : x.emitido ? 'Emitido' : 'Rascunho', x.emitido ? 'ok' : '') }, { html: esc(x.quando), celular: false }] })) }))
           : '<p class="u-apoio">Carregando…</p>' });
       if (foco != null) { const i = caixa.querySelector('[data-busca-doc]'); i.focus(); i.setSelectionRange(foco, foco); }
     };
+    const roteiros = () => { const el = raiz.querySelector('[data-roteiros]'); if (el) el.outerHTML = `<span data-roteiros>${(itens || []).filter((x) => x.roteiro).map((x) => `<button type="button" class="em-botao" data-roteiro="${esc(x.id)}">${esc(x.roteiro)}</button>`).join('')}</span>`; };
     const dia = (iso) => {
       const d = new Date(iso), h = new Date(), de = (x) => x.toLocaleDateString('pt-BR');
       if (de(d) === de(h)) return `hoje, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
@@ -122,19 +123,20 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
       const novos = [
         ...d.itens.map((x) => ({ id: x.id, apr: false, em: x.atualizado_em, codigo: x.codigo, nome: x.assunto || x.titulo || 'Sem assunto', tipo: TIPOS[tipoDe(x)]?.nome || x.tipo,
           para: (x.destinatario || '').split('\n')[0], emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
-        ...a.itens.map((x) => ({ id: x.id, apr: true, em: x.atualizado_em, codigo: '', nome: (x.titulo || 'Sem título').replace(/\s+/g, ' '), tipo: `Apresentação · ${x.n_paginas} pág.`, para: x.para,
+        ...a.itens.map((x) => ({ id: x.id, apr: true, roteiro: x.roteiro || '', em: x.atualizado_em, codigo: '', nome: x.roteiro || (x.titulo || 'Sem título').replace(/\s+/g, ' '), tipo: `Apresentação · ${x.n_paginas} pág.`, para: x.para,
           emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
       ].sort((x, y) => (x.em < y.em ? 1 : -1));
       gravarCopia('documentos:arquivo', novos);
-      if (!igual(novos, itens) && caixa.isConnected) { itens = novos; desenhar(); }
+      if (!igual(novos, itens) && caixa.isConnected) { itens = novos; desenhar(); roteiros(); }
     };
     raiz.addEventListener('click', (ev) => {
       const s = ev.target.closest('[data-segmentado="arquivo"]');
       if (s) { filtro = s.dataset.valor; desenhar(); }
       if (ev.target.closest('[data-outra]')) deOutra();
+      const ro = ev.target.closest('[data-roteiro]'); if (ro) comecarDe(ro.dataset.roteiro);
     });
     raiz.addEventListener('input', (ev) => { if (ev.target.matches('[data-busca-doc]')) { q = ev.target.value; desenhar(); } });
-    desenhar();
+    desenhar(); roteiros();
     carregar();
     miniaturas(raiz);
   }
@@ -153,22 +155,24 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
   const pagina = (m, id, variante) => m.apr.desenharPagina(m.apr.novaPagina(id, variante ? { variante } : {}), { rec: m.rec, titulo: '', tipo: 'Portfólio', ano: '2026', para: '',
     paginas: [{ abre: { nome: 'Projetos' } }], n: 4 }, 'exemplo');
 
-  // Nova apresentação a partir de outra: as páginas vão, o registro é novo
+  // de um roteiro ou de outra apresentação: as páginas vão, o registro é novo
+  async function comecarDe(id) {
+    const o = await api('/api/v1/apresentacoes/' + id).catch(() => ({}));
+    if (o.status !== 200) { toque('Não foi possível ler essa apresentação.'); return false; }
+    ctx.duplicar('#/documentos/nova-apresentacao', { ...o.registro, roteiro: null });
+    return true;
+  }
   async function deOutra() {
     gaveta.abrir({ titulo: 'A partir de outra', texto: 'A nova começa com as mesmas páginas e imagens. A original não muda.', corpo: '<div data-outras><p class="u-apoio">Carregando…</p></div>' });
     const r = await api('/api/v1/apresentacoes?limite=200&leve=1').catch(() => ({}));
     const c = document.querySelector('.ui-gaveta [data-outras]');
     if (!c) return;
     if (r.status !== 200) { c.innerHTML = '<p class="u-apoio">Não foi possível ler as apresentações.</p>'; return; }
-    c.innerHTML = bandeja(lista({ colunas: 'minmax(0,1fr) auto', vazio: 'Nenhuma apresentação ainda.', linhas: r.itens.map((x) => ({ abre: x.id, dados: { outra: x.id }, celulas: [
+    c.innerHTML = bandeja(lista({ colunas: 'minmax(0,1fr) auto', vazio: 'Nenhuma apresentação ainda.', linhas: r.itens.filter((x) => !x.roteiro).map((x) => ({ abre: x.id, dados: { outra: x.id }, celulas: [
       { html: `<span class="ui-nome"><b>${esc((x.titulo || 'Sem título').replace(/\s+/g, ' '))}</b></span>` }, { html: `${x.n_paginas} pág.`, fim: true }] })) }));
     c.addEventListener('click', async (ev) => {
       const l = ev.target.closest('[data-outra]');
-      if (!l) return;
-      const o = await api('/api/v1/apresentacoes/' + l.dataset.outra);
-      if (o.status !== 200) { toque('Não foi possível ler essa apresentação.'); return; }
-      gaveta.fechar(true);
-      ctx.duplicar('#/documentos/nova-apresentacao', o.registro);
+      if (l && await comecarDe(l.dataset.outra)) gaveta.fechar(true);
     });
     c.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.target.closest('[data-outra]')?.click(); });
   }
@@ -201,7 +205,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
         Object.assign(alvo.style, { width: '794px', transform: `scale(${alvo.parentElement.clientWidth / 794})` });
       }
       const g = raiz.querySelector('[data-paginas]');
-      const todos = m.apr.MODELOS.flatMap((x) => (x.variantes || [{ id: 'a', nome: '' }]).map((v) => ({ x, v })));
+      const todos = m.apr.GRUPOS.flatMap(m.apr.doGrupo).flatMap((x) => (x.variantes || [{ id: 'a', nome: '' }]).map((v) => ({ x, v })));
       g.innerHTML = todos.map(({ x, v }) => `<figure><span class="em-mini em-mini--pagina"><span></span></span><figcaption>${esc(x.nome)}${v.nome ? ` <small>${esc(v.nome)}</small>` : ''}</figcaption></figure>`).join('');
       g.querySelectorAll('.em-mini > span').forEach((el, i) => { el.style.transform = `scale(${el.parentElement.clientWidth / 1123})`; el.replaceChildren(pagina(m, todos[i].x.id, todos[i].v.id)); });
     } catch { raiz.querySelectorAll('[data-folha], [data-paginas]').forEach((f) => { f.innerHTML = '<p class="u-apoio">Prévia indisponível.</p>'; }); }
