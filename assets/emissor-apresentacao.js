@@ -13,6 +13,7 @@ import { lerCampo, quebraLinha, limpo, cursorEm, porCursor, colado, negrito, his
   lerProjetos, hoje, curta } from './emissor-comum.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const linha = (t) => String(t || '').replace(/\s+/g, ' ').trim(); // o título tem quebras só para a capa
 const mesAno = (d) => (d ? `${MESES[+d.slice(5, 7) - 1]}/${d.slice(0, 4)}` : '');
 const CAMPOS = ['titulo', 'para', 'tipo', 'data', 'projeto_id'];
 const lerPaginas = (r) => { try { const p = typeof r.paginas === 'string' ? JSON.parse(r.paginas) : r.paginas; return Array.isArray(p) ? p : []; } catch { return []; } };
@@ -284,7 +285,7 @@ function editar(raiz, ctx, reg, gravarJa) {
     const p = pag(), m = A.modelo(p.modelo), rola = lado.scrollTop, ss = A.secoes(M.paginas), s = p.abre && ss.find((x) => x.pagina === n + 1);
     const dois = (x) => String(x).padStart(2, '0');
     lado.innerHTML = `<section class="em-sec"><div class="em-sec__cab"><h2>Dados da apresentação</h2><small>Valem em todas as páginas</small></div><div class="ui-bandeja"><div class="ui-cartao">
-        <label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label>${campo('titulo', 'Título', 'maxlength="300"')}${campo('para', 'Para', 'placeholder="Opcional" maxlength="300"')}
+        <label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label><label class="em-campo">Título<textarea name="titulo" rows="3" maxlength="300" title="Enter quebra a linha na capa"${emitido() ? ' disabled' : ''}></textarea></label>${campo('para', 'Para', 'placeholder="Opcional" maxlength="300"')}
         <div class="em-dois">${campo('tipo', 'Tipo na capa', 'maxlength="80" placeholder="Opcional"')}${campo('data', 'Data', 'type="date" required')}</div></div></div></section>
       ${emitido() ? '' : `<hr class="em-regra"><section class="em-sec"><div class="em-sec__cab"><h2>Modelo da página</h2></div>
         <div class="ap-linha"><span>Fundo</span>${segmentado([{ id: 'principal', rotulo: 'Branco' }, { id: 'secundario', rotulo: 'Azul' }], p.fundo || 'principal', 'fundo', 'Fundo da página')}</div>
@@ -329,8 +330,8 @@ function editar(raiz, ctx, reg, gravarJa) {
 
   // ------------------------------------------------------------ barra, PDF, emitir
   function barra() {
-    $('[data-titulo]').textContent = M.titulo || 'Sem título';
-    document.title = `${M.titulo || 'Apresentação'} — Documentos — Odisse`;
+    $('[data-titulo]').textContent = linha(M.titulo) || 'Sem título';
+    document.title = `${linha(M.titulo) || 'Apresentação'} — Documentos — Odisse`;
     const e = emitido();
     const html = `<button type="button" class="em-ic" data-ac="duplicar" aria-label="Duplicar" title="Duplicar">${icone('duplicar')}</button>
       ${G.reg.id ? `<button type="button" class="em-ic" data-ac="arquivar" aria-label="Arquivar" title="Arquivar">${icone('excluir')}</button>` : ''}${acao('Apresentar', { dados: { ac: 'apresentar' } })}
@@ -338,7 +339,7 @@ function editar(raiz, ctx, reg, gravarJa) {
     const a = $('[data-acoes]'); if (a._html !== html) { a.innerHTML = html; a._html = html; }
     if (e) $('[data-estado]').textContent = `Emitida em ${curta(G.reg.emitido_em)}`;
   }
-  const nomePdf = () => nomeArquivo(M.titulo || 'Apresentação', M.data);
+  const nomePdf = () => nomeArquivo(linha(M.titulo) || 'Apresentação', M.data);
   async function gerar() {
     const p = await lerPdf(), ids = [...new Set(M.paginas.flatMap((x) => Object.values(x.fotos || {}).map((f) => f.arq)).filter(Boolean))];
     const g = new Map(); let falta = 0;
@@ -346,7 +347,7 @@ function editar(raiz, ctx, reg, gravarJa) {
     if (falta) throw new Error(`${falta} ${falta === 1 ? 'imagem não carregou' : 'imagens não carregaram'}`);
     const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px';
     document.body.append(caixa);
-    try { const els = M.paginas.map((x, i) => A.desenharPagina(x, contexto(i, (a) => g.get(a) || ''), 'final')); caixa.append(...els); return await p.pdfDasPaginas(els, { jsPDF: p.jsPDF, titulo: M.titulo || 'Apresentação' }); }
+    try { const els = M.paginas.map((x, i) => A.desenharPagina(x, contexto(i, (a) => g.get(a) || ''), 'final')); caixa.append(...els); return await p.pdfDasPaginas(els, { jsPDF: p.jsPDF, titulo: linha(M.titulo) || 'Apresentação' }); }
     finally { caixa.remove(); }
   }
   const congelar = async () => { const blob = await gerar(), id = await arquivos.pdf(blob, nomePdf(), G.reg.id); await G.mandar({ arquivo_pdf_id: id }); return blob; };
@@ -367,8 +368,8 @@ function editar(raiz, ctx, reg, gravarJa) {
   }
   const acoes = {
     async emitir() {
-      if (!M.titulo) { toque('Dê um título antes de emitir.'); lado.querySelector('[name="titulo"]').focus(); return; }
-      if (!confirm(`Emitir ${M.titulo}?\n\nO PDF fica guardado e o conteúdo, travado. Para mudar depois, é só reabrir.`)) return;
+      if (!linha(M.titulo)) { toque('Dê um título antes de emitir.'); lado.querySelector('[name="titulo"]').focus(); return; }
+      if (!confirm(`Emitir ${linha(M.titulo)}?\n\nO PDF fica guardado e o conteúdo, travado. Para mudar depois, é só reabrir.`)) return;
       document.activeElement?.blur(); H.anota();
       toque('Montando o PDF…');
       await G.garantir();

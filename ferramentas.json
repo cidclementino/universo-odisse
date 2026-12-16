@@ -60,7 +60,7 @@
     {
       "id": "emissao",
       "nome": "Documentos",
-      "descricao": "Cartas, ofícios, declarações, memorandos e apresentações",
+      "descricao": "Cartas, ofícios, declarações, memorandos, atas, relatórios, termos e apresentações",
       "rota": "documentos",
       "separada": true
     },
@@ -295,7 +295,7 @@
       "id": "emissao",
       "nome": "Documentos",
       "secao": "emissao",
-      "descricao": "Cartas, ofícios, declarações, memorandos e apresentações, escritos na própria página",
+      "descricao": "Cartas, ofícios, declarações, memorandos, atas, relatórios, termos e apresentações, escritos na própria página",
       "url": "https://universo.odisse.com.br/#/documentos",
       "acesso": "interna",
       "status": "no-ar"

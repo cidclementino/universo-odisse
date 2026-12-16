@@ -39,6 +39,8 @@ const d1 = await criar({ tipo: 'declaracao', oficio: true, data: '2026-11-18', a
 ok(d1.oficio === 0 && (await emitir(d1)).codigo === 'DE-2026-0001', 'declaração tem sequência própria e nunca é ofício');
 ok((await emitir(await criar({ tipo: 'memorando', data: '2027-01-05' }))).codigo === 'MI-2027-0001', 'memorando de 2027 começa do 0001');
 ok((await emitir(await criar({ tipo: 'livre', data: '2026-12-16' }))).codigo === 'DO-2026-0001', 'livre: DO-2026-0001');
+for (const [t, s] of [['ata', 'AT'], ['relatorio', 'RE'], ['termo', 'TE']]) ok((await emitir(await criar({ tipo: t, data: '2026-12-16' }))).codigo === s + '-2026-0001', `${t}: ${s}-2026-0001`);
+ok((await pedir('POST', 'documentos', { tipo: 'bilhete' })).status === 422, 'tipo desconhecido é recusado');
 ok((await criar({ tipo: 'carta', data: '2027-02-01', situacao: 'emitido' })).codigo === 'CA-2027-0001', 'criar já emitido numera na hora; a sequência recomeça no ano novo');
 let of = await criar({ tipo: 'carta', oficio: 1 });
 ok(/^\d{4}-\d{2}-\d{2}$/.test(of.data), 'sem data, grava a data de hoje');
@@ -71,8 +73,9 @@ ok((await pedir('GET', 'documentos', null, 'vendas')).status === 200, 'o vendas 
 // apresentações
 let a = (await chamar('POST', 'apresentacoes', {})).registro;
 ok(a.paginas === '[]' && a.situacao === 'rascunho' && a.data && !('codigo' in a), 'apresentação nasce rascunho, com data e sem número');
-a = await mudar(a, { titulo: 'Portfólio do estúdio', paginas: [{ id: 'p1', modelo: 'capa', campos: { texto: 'Olá' } }] }, 'apresentacoes');
+a = await mudar(a, { titulo: 'Portfólio\ndo estúdio', paginas: [{ id: 'p1', modelo: 'capa', campos: { texto: 'Olá' } }] }, 'apresentacoes');
 ok(JSON.parse(a.paginas)[0].modelo === 'capa', 'páginas guardadas como JSON');
+ok(a.titulo === 'Portfólio\ndo estúdio', 'o título guarda as quebras de linha');
 a = await mudar(a, { situacao: 'emitido' }, 'apresentacoes');
 ok(a.emitido_em && (await tenta(a, { titulo: 'x' }, 'apresentacoes')).status === 409, 'emitida, não muda');
 a = await mudar(a, { situacao: 'rascunho' }, 'apresentacoes');

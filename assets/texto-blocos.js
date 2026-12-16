@@ -23,8 +23,8 @@ const celulas = (l) => l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1')
 const alinhar = (c) => { c = c.trim(); return c.startsWith(':') && c.endsWith(':') ? 'centro' : c.endsWith(':') ? 'direita' : 'esquerda'; };
 // junta as linhas de um parágrafo: espaço entre elas, ou quebra de verdade depois de uma barra no fim
 const juntar = (ls) => ls.map((l) => { const t = l.trim(); return t.endsWith('\\') ? t.slice(0, -1).trimEnd() + '\n' : t + ' '; }).join('').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
-const ITEM = /^\s*[-•–]\s+/;
-const NUM = /^\s*\d+[.)]\s+/;
+const ITEM = /^\s*[-•–](\s+|$)/;
+const NUM = /^\s*\d+[.)](\s+|$)/;
 
 function tabela(linhas) {
   let cab = null, alinh = [], total = null;
@@ -53,8 +53,9 @@ export function textoEmBlocos(texto) {
   const fechaPar = () => {
     if (!par.length) return;
     const t = juntar(par.map((l) => l.replace(/^\s*\\(?=\S)/, '')));
+    const aberto = par.length === 1 && par[0].trim() === '\\'; // parágrafo à espera de texto, abaixo de uma seção
     par = [];
-    if (!t) return;
+    if (!t) { if (aberto) out.push(''); return; }
     const m = t.match(/^\*\*([\s\S]+)\*\*$/);
     out.push(m && !m[1].includes('**') ? { tipo: 'paragrafo', texto: m[1].trim(), negrito: true } : t);
   };
@@ -123,20 +124,41 @@ const SINAL = { esquerda: '---', centro: ':---:', direita: '---:' };
 export function textoDosBlocos(blocos) {
   let out = '', antes = '';
   for (const b of blocos) {
+    const lista = ['item', 'numero'].includes(b.tipo);
     let t = '';
     if (b.tipo === 'tabela') {
       const sep = `|${b.colunas.map((c) => SINAL[c.alinhar] || SINAL.esquerda).join('|')}|`;
       t = [linhaTab(b.colunas.map((c) => c.titulo)), sep, ...b.linhas.map(linhaTab), ...(b.total ? [`|${b.colunas.map(() => '---').join('|')}|`, linhaTab(b.total)] : [])].join('\n');
     } else {
-      if (!b.texto.trim()) continue;
-      if (b.tipo === 'secao') t = '# ' + b.texto.trim().replace(/\s+/g, ' ');
+      // vazio não se guarda, a não ser o que espera texto: item de lista e o parágrafo logo abaixo de uma seção
+      if (!b.texto.trim() && !(lista || (b.tipo === 'texto' && antes === 'secao'))) continue;
+      if (b.tipo === 'texto' && !b.texto.trim()) t = '\\';
+      else if (b.tipo === 'secao') t = '# ' + b.texto.trim().replace(/\s+/g, ' ');
       else if (b.tipo === 'item') t = '- ' + quebrado(b.texto, '  ');
       else if (b.tipo === 'numero') t = '1. ' + quebrado(b.texto, '  ');
       else if (b.tipo === 'nota') t = '> ' + quebrado(b.texto, '> ');
       else t = quebrado(b.texto.trim().split('\n').map((l) => (MARCA.test(l) ? '\\' + l.trim() : l)).join('\n'));
     }
-    if (out) out += ['item', 'numero'].includes(b.tipo) && antes === b.tipo ? '\n' : '\n\n';
+    if (out) out += lista && antes === b.tipo ? '\n' : '\n\n';
     out += t; antes = b.tipo;
   }
+  return out;
+}
+
+// O que vai para a folha: sem linha de tabela vazia, sem item vazio e sem a seção que só tinha isso. Título sozinho fica.
+export function semVazios(blocos) {
+  const cheio = (c) => String(c ?? '').trim();
+  const out = []; let secao = null, veio = 0, ficou = 0;
+  const fecha = () => { if (secao && veio && !ficou) out.splice(out.indexOf(secao), 1); };
+  for (const x of blocos) {
+    if (x?.tipo === 'secao') { fecha(); secao = x; veio = ficou = 0; out.push(x); continue; }
+    veio++;
+    let y = x;
+    if (typeof x === 'string') { if (!cheio(x)) continue; }
+    else if (x.tipo === 'lista') { y = { ...x, itens: x.itens.filter(cheio) }; if (!y.itens.length) continue; }
+    else if (x.tipo === 'tabela') { y = { ...x, linhas: x.linhas.filter((l) => l.some(cheio)) }; if (!y.linhas.length && !x.total) continue; }
+    ficou++; out.push(y);
+  }
+  fecha();
   return out;
 }

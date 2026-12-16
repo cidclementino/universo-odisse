@@ -1,7 +1,7 @@
 // Documentos (#/documentos): a entrada dos dois editores e o arquivo do que já foi feito.
 //
 //   #/documentos                         Novo documento · Nova apresentação · Arquivo (rascunhos e emitidos)
-//   #/documentos/novo/<tipo>             folha padrão: carta, oficio, declaracao, memorando ou livre (emissor-documento.js)
+//   #/documentos/novo/<tipo>             folha padrão: carta, oficio, declaracao, memorando, ata, relatorio, termo ou livre (emissor-documento.js)
 //   #/documentos/nova-apresentacao       páginas A4 na horizontal, com os modelos da Marca (emissor-apresentacao.js)
 //   #/documentos/<doc_… | apr_…>         o editor do que já existe
 //
@@ -10,7 +10,7 @@
 
 import { cabecalho, secao, lista, bandeja, segmentado, quando, acao, icone, gaveta, toque } from '../base/v2/componentes.js';
 import { lerCopia, gravarCopia, igual } from './memoria.js';
-import { textoEmBlocos } from './texto-blocos.js';
+import { textoEmBlocos, semVazios } from './texto-blocos.js';
 import { lerMarca, hoje, curta } from './emissor-comum.js';
 
 export const TIPOS = {
@@ -18,13 +18,17 @@ export const TIPOS = {
   oficio: { nome: 'Ofício', tipo: 'carta', oficio: 1 },
   declaracao: { nome: 'Declaração', tipo: 'declaracao' },
   memorando: { nome: 'Memorando', tipo: 'memorando' },
+  ata: { nome: 'Ata', tipo: 'ata' },
+  relatorio: { nome: 'Relatório', tipo: 'relatorio' },
+  termo: { nome: 'Termo', tipo: 'termo' },
   livre: { nome: 'Livre', tipo: 'livre' },
 };
 export const tipoDe = (d) => (d.tipo === 'carta' && d.oficio ? 'oficio' : d.tipo);
 export const lerAssinaturas = (d) => { try { return (typeof d.assinaturas === 'string' ? JSON.parse(d.assinaturas) : d.assinaturas) || []; } catch { return []; } };
 
 // Registro do banco → conteúdo para o montador da Marca, na folha padrão. Os dados de identificação não têm rótulo na
-// folha; a ordem deles é da Marca, e o que estiver vazio não aparece. O tipo só sai por extenso em ofício e memorando.
+// folha; a ordem deles é da Marca, e o que estiver vazio não aparece. O tipo sai por extenso, menos em
+// carta, declaração e livre. Em ata e termo, quem não tem rubrica (o cliente, um participante) ganha uma linha para assinar.
 // `rubricas` (equipe_id → endereço da imagem) só na emissão; sem ele, quem tem rubrica aparece com a caixa do lugar dela.
 export function paraMontador(d, rubricas = null) {
   const t = tipoDe(d);
@@ -32,10 +36,10 @@ export function paraMontador(d, rubricas = null) {
     modelo: 'padrao', miolo: 'texto', quebras: true,
     identificacao: {
       interlocutor: d.destinatario || '', assunto: d.assunto || d.titulo || '', referencia: d.referencia || '', local: d.local || '', data: d.data || '',
-      tipo: ['oficio', 'memorando'].includes(t) ? TIPOS[t].nome : '', codigo: d.codigo || 'Rascunho',
+      tipo: !['carta', 'declaracao', 'livre'].includes(t) ? TIPOS[t].nome : '', codigo: d.codigo || 'Rascunho',
     },
-    saudacao: d.saudacao || '', blocos: textoEmBlocos(d.corpo), fecho: d.fecho || '',
-    assinaturas: lerAssinaturas(d).map((a) => ({ nome: a.nome, cargo: a.cargo, registro: a.registro,
+    saudacao: d.saudacao || '', blocos: semVazios(textoEmBlocos(d.corpo)), fecho: d.fecho || '',
+    assinaturas: lerAssinaturas(d).map((a) => ({ nome: a.nome, cargo: a.cargo, registro: a.registro, linha: ['ata', 'termo'].includes(t) && !(a.equipe_id && a.rubrica),
       rubrica: !a.equipe_id || !a.rubrica ? undefined : rubricas ? rubricas[a.equipe_id] : 'caixa' })),
     anexos: d.anexos || '',
   };
@@ -118,7 +122,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
       const novos = [
         ...d.itens.map((x) => ({ id: x.id, apr: false, em: x.atualizado_em, codigo: x.codigo, nome: x.assunto || x.titulo || 'Sem assunto', tipo: TIPOS[tipoDe(x)]?.nome || x.tipo,
           para: (x.destinatario || '').split('\n')[0], emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
-        ...a.itens.map((x) => ({ id: x.id, apr: true, em: x.atualizado_em, codigo: '', nome: x.titulo || 'Sem título', tipo: `Apresentação · ${x.n_paginas} pág.`, para: x.para,
+        ...a.itens.map((x) => ({ id: x.id, apr: true, em: x.atualizado_em, codigo: '', nome: (x.titulo || 'Sem título').replace(/\s+/g, ' '), tipo: `Apresentação · ${x.n_paginas} pág.`, para: x.para,
           emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
       ].sort((x, y) => (x.em < y.em ? 1 : -1));
       gravarCopia('documentos:arquivo', novos);
@@ -157,7 +161,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
     if (!c) return;
     if (r.status !== 200) { c.innerHTML = '<p class="u-apoio">Não foi possível ler as apresentações.</p>'; return; }
     c.innerHTML = bandeja(lista({ colunas: 'minmax(0,1fr) auto', vazio: 'Nenhuma apresentação ainda.', linhas: r.itens.map((x) => ({ abre: x.id, dados: { outra: x.id }, celulas: [
-      { html: `<span class="ui-nome"><b>${esc(x.titulo || 'Sem título')}</b></span>` }, { html: `${x.n_paginas} pág.`, fim: true }] })) }));
+      { html: `<span class="ui-nome"><b>${esc((x.titulo || 'Sem título').replace(/\s+/g, ' '))}</b></span>` }, { html: `${x.n_paginas} pág.`, fim: true }] })) }));
     c.addEventListener('click', async (ev) => {
       const l = ev.target.closest('[data-outra]');
       if (!l) return;
@@ -171,7 +175,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
 
   // ---- Biblioteca › Modelos de documentos ------------------------------------------
   const MODELOS = () => [
-    { id: 'padrao', nome: 'Folha padrão', desc: 'Cartas, ofícios, declarações e memorandos. Propostas, contratos e balanços saem nela também.', doc: paraMontador(EXEMPLO()), branco: { modelo: 'padrao', miolo: 'vazio' } },
+    { id: 'padrao', nome: 'Folha padrão', desc: 'Cartas, ofícios, declarações, memorandos, atas, relatórios e termos. Propostas, contratos e balanços saem nela também.', doc: paraMontador(EXEMPLO()), branco: { modelo: 'padrao', miolo: 'vazio' } },
     ...BRANCAS,
   ];
   async function ligarModelos(raiz) {
