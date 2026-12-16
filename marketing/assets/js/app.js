@@ -1,4 +1,4 @@
-// Universo — publicações do Odisse: posts 3:4 (Instagram) e pins 2:3 (Pinterest).
+// Universo — publicações do Odisse: posts 3:4 e stories 9:16 (Instagram) e pins 2:3 (Pinterest).
 // Duas vistas: início (subpágina do formato: criar + arquivo, nas peças da base/v2) e editor de uma publicação.
 // O editor é o mesmo para todos os formatos; muda o canvas, o repertório de modelos e os campos do canal.
 // Gerar arquivos (exportar, enviar ao pool) funciona com qualquer publicação, aberta ou não: as funções recebem
@@ -9,7 +9,7 @@ import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
 import { renderEstrategia } from './pagina-estrategia.js';
-import { mao, lerMao } from './marks.js';
+import { mao, lerMao, lerEmblema } from './marks.js';
 import { lerArquivo, tratar } from './imaging.js';
 import * as video from './video.js';
 import * as local from './store.js';
@@ -19,7 +19,7 @@ import { renderPadroes } from './pagina-padroes.js';
 import { renderMetricas } from './pagina-metricas.js';
 import {
   ehV2, SISTEMA, FORMATOS, COMBINACOES, TEXTOS, universaisDo, SEQUENCIA, CARD_NOVO, cardV2, universalDe, varianteDe, codigoV2,
-  corDe, slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2, esquemaV2,
+  corDe, slotsV2, renderCardV2, conferirTextos, tratamentoDiagrama, temDiagrama, nomeV2, esquemaV2, trechosDe, TONS,
 } from './universais.js';
 import { abas, cabecalho, segmentado, secao, bandeja, lista, etiqueta, quando, acao, link, icone, medidor, gaveta, esc } from '/base/v2/componentes.js';
 
@@ -48,16 +48,18 @@ const prefs = (() => {
 // ---------------------------------------------------------------------------
 // Guias de composição (só no editor; não entram na exportação)
 
-/** Guias na altura do canvas do formato (1440 no post, 1620 no pin). O recorte quadrado só existe no post. */
+/** Guias na altura do canvas do formato (1440 no post, 1920 no story, 1620 no pin). O recorte quadrado só existe no post; a área livre, no story. */
 const guiasSvg = (alt) => `<svg class="guias" viewBox="0 0 1080 ${alt}" preserveAspectRatio="none" aria-hidden="true">
   <g class="g-diagonais"><path d="M0 0L1080 ${alt}M1080 0L0 ${alt}"/></g>
   <g class="g-tercos"><path d="M360 0V${alt}M720 0V${alt}M0 ${alt / 3}H1080M0 ${(2 * alt) / 3}H1080"/></g>
   ${alt === 1440 ? '<g class="g-quadrado"><path class="veu-q" d="M0 0H1080V180H0ZM0 1260H1080V1440H0Z"/><rect x="0" y="180" width="1080" height="1080"/></g>' : ''}
+  ${alt === 1920 ? '<g class="g-livre"><path class="veu-q" d="M0 0H1080V250H0ZM0 1670H1080V1920H0Z"/><path d="M0 250H1080M0 1670H1080"/></g>' : ''}
 </svg>`;
 const GUIAS = [
   ['diagonais', 'Diagonais', 'Diagonais do card, de canto a canto'],
   ['tercos', 'Terços', 'Regra dos terços: o card dividido em três, na horizontal e na vertical'],
   ['quadrado', '1080×1080', 'Recorte quadrado do grid do perfil (y 180 a 1260)', '3x4'],
+  ['livre', 'Área livre', 'O que o Instagram cobre no story: 250 px no topo e 250 px na base', '9x16'],
 ];
 
 function renderGuias() {
@@ -78,16 +80,21 @@ const imagens = new Map(); // ref → dataURL original
 const nucleo = () => NUCLEOS[pub.nucleo];
 const cardAtivo = () => pub?.cards[pub.ativo];
 
-// Formatos: '3x4' (posts do Instagram, padrão das publicações antigas) e 'pin' (Pinterest).
+// Formatos: '3x4' (posts do Instagram, padrão das publicações antigas), '9x16' (stories) e 'pin' (Pinterest).
 const formatoDe = (p) => p?.formato || '3x4';
 const ehPin = (p = pub) => formatoDe(p) === 'pin';
+const ehStory = (p = pub) => formatoDe(p) === '9x16';
+/** "1080 × 1440": o tamanho dos arquivos do formato. */
+const tamanhoDe = (p = pub) => `${FORMATOS[formatoDe(p)].larg} × ${FORMATOS[formatoDe(p)].alt}`;
+/** Classe de proporção das miniaturas ('' no post). */
+const classeDoFormato = (f) => ({ pin: ' is-pin', '9x16': ' is-story' }[f] || '');
 const altDe = (p = pub) => FORMATOS[formatoDe(p)].canvas[1];
 /** Subpáginas de Publicações: [rota, formato, nome]. */
-const SUBPAGINAS = [['posts', '3x4', 'Posts 3:4'], ['pins', 'pin', 'Pins 2:3']];
+const SUBPAGINAS = [['posts', '3x4', 'Posts 3:4'], ['stories', '9x16', 'Stories 9:16'], ['pins', 'pin', 'Pins 2:3']];
 const rotaDoFormato = (f) => SUBPAGINAS.find((x) => x[1] === f)?.[0] || 'posts';
 let formatoInicio = prefs.get('formatoInicio', '3x4');
 /** As informações padrão lembradas por núcleo são separadas por formato. */
-const chaveGlobais = (nucleoId, formato) => (formato === 'pin' ? 'globais-pin:' : 'globais:') + nucleoId;
+const chaveGlobais = (nucleoId, formato) => ({ pin: 'globais-pin:', '9x16': 'globais-story:' }[formato] || 'globais:') + nucleoId;
 
 /** Card novo: o universal pedido, na cor dada; o pin já nasce com os campos do Pinterest. */
 function novoCard(modelo, variante, cor, p) {
@@ -96,7 +103,7 @@ function novoCard(modelo, variante, cor, p) {
   return c;
 }
 
-/** Publicação nova (posts ou pins). O núcleo começa no Estúdio e se troca no editor. */
+/** Publicação nova (posts, stories ou pins). O núcleo começa no Estúdio e se troca no editor. */
 async function novaPublicacao(formato = '3x4', nucleoId = 'estudio') {
   const agora = new Date().toISOString();
   const p = {
@@ -351,7 +358,7 @@ function limparHtml(html) {
 // ===========================================================================
 // INÍCIO — criar e arquivo (peças da base/v2)
 //
-// Abas (Posts 3:4 · Pins 2:3) → Cabeçalho → os cartões de núcleo para criar → Seção Arquivo: busca, núcleo,
+// Abas (Posts 3:4 · Stories 9:16 · Pins 2:3) → Cabeçalho → os cartões de núcleo para criar → Seção Arquivo: busca, núcleo,
 // Ativas/Arquivadas, ordem e vista (Grade · Lista). Cada publicação mostra a situação no pool, as datas
 // automáticas (criada, último salvamento, envio) e a ação do momento: Enviar ao pool, ou Abrir no calendário.
 // Alterada depois do envio: o pool é atualizado sozinho, em segundo plano (uma publicação de cada vez).
@@ -426,15 +433,16 @@ function selecionadas() {
 
 function renderInicio() {
   const el = $('#inicio');
-  const fmt = formatoInicio, pins = fmt === 'pin';
+  const fmt = formatoInicio, pins = fmt === 'pin', stories = fmt === '9x16';
+  const novo = pins ? 'Novo projeto de pins' : stories ? 'Nova sequência de stories' : 'Nova publicação';
   const doFormato = resumos.filter((r) => (r.formato || '3x4') === fmt);
   const ativas = doFormato.filter((r) => !r.arquivado);
   const narq = doFormato.length - ativas.length;
   if (!narq) ui.arquivadas = false;
-  const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : q === 1 ? 'publicação' : 'publicações');
+  const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : stories ? (q === 1 ? 'sequência' : 'sequências') : q === 1 ? 'publicação' : 'publicações');
   const tiles = `<button type="button" class="tile tile-unico" data-criar="${fmt}">
       <span class="tile-mao">${mao(50)}</span>
-      <span class="tile-txt"><b>${pins ? 'Novo projeto de pins' : 'Nova publicação'}</b><small>${pins ? 'Pins 2:3' : 'Posts 3:4'} · cards universais. O núcleo se escolhe no editor.</small></span>
+      <span class="tile-txt"><b>${novo}</b><small>${SUBPAGINAS.find((x) => x[1] === fmt)[2]} · cards universais. O núcleo se escolhe no editor.</small></span>
       <span class="tile-mais">+ Criar</span>
       <span class="tile-qtd">${ativas.length} ${unid(ativas.length)}</span>
     </button>`;
@@ -449,7 +457,7 @@ function renderInicio() {
     </div>`;
   el.innerHTML = `<div class="mk-pagina">
     ${abas('Publicações', SUBPAGINAS.map(([r, f, nome]) => ({ href: `#/publicacoes/${r}`, rotulo: nome, ativa: f === fmt })))}
-    ${cabecalho(pins ? 'Novo projeto de pins' : 'Nova publicação', '', link('Padrões dos cards', '#/padroes'))}
+    ${cabecalho(novo, '', link('Padrões dos cards', '#/padroes'))}
     <div class="nucleo-tiles">${tiles}</div>
     <div class="mk-pb-arquivo">${secao({ titulo: ui.arquivadas ? 'Arquivadas' : 'Arquivo', n: ui.arquivadas ? narq : ativas.length, corpo: `${filtros}<div class="mk-espaco" id="pbCorpo"></div>` })}</div>
   </div>`;
@@ -466,7 +474,7 @@ function renderArquivo() {
   if (!sel.length) {
     corpo.innerHTML = bandeja(`<p class="mk-vazio">${ui.busca || ui.filtro !== 'todos' ? 'Nada encontrado com esse filtro.'
       : ui.arquivadas ? 'Nenhuma publicação arquivada.'
-        : doFormato ? '' : pins ? 'Os projetos de pins que você criar aparecem aqui.' : 'As publicações que você criar aparecem aqui.'}</p>`);
+        : doFormato ? '' : pins ? 'Os projetos de pins que você criar aparecem aqui.' : formatoInicio === '9x16' ? 'Os stories que você criar aparecem aqui.' : 'As publicações que você criar aparecem aqui.'}</p>`);
     return;
   }
   if (ui.vista === 'lista') {
@@ -479,7 +487,7 @@ function renderArquivo() {
         const n = NUCLEOS[r.nucleo] || NUCLEOS.estudio;
         const [txt, tom] = textoSituacao(r);
         return { abre: r.id, celulas: [
-          { html: `<span class="mk-th ${pins ? 'is-p' : 'is-l'}" style="aspect-ratio:${pins ? '2 / 3' : '3 / 4'}">${r.capa ? `<img src="${r.capa}" alt="">` : ''}</span>` },
+          { html: `<span class="mk-th ${pins ? 'is-p' : 'is-l'}" style="aspect-ratio:${pool.proporcaoDe(formatoInicio)}">${r.capa ? `<img src="${r.capa}" alt="">` : ''}</span>` },
           { html: `<span class="mk-tit"><b>${esc(r.titulo || 'Sem título')}</b><small>${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}</small></span>` },
           { html: etiqueta(n.nome), celular: false },
           { html: `<button type="button" class="mk-link" data-pb-pool="${esc(r.id)}">${quando(txt, tom)}</button>`, celular: false },
@@ -506,7 +514,7 @@ function cartao(r) {
   const capa = r.capa ? `<img src="${r.capa}" alt="">` : `<span class="mk-pb-sem-capa">${mao(40)}</span>`;
   const enviada = s.itens.length && r.enviadoEm ? `<dt>Enviada</dt><dd${s.alterada ? ' class="is-atencao"' : ''}>${dataHora(r.enviadoEm)}</dd>` : '';
   return `<article class="mk-pb" data-pb="${esc(r.id)}">
-    <a class="mk-pb__capa${pins ? ' is-pin' : ''}" href="#/p/${esc(r.id)}">${capa}<em>${r.ncards}</em></a>
+    <a class="mk-pb__capa${classeDoFormato(r.formato)}" href="#/p/${esc(r.id)}">${capa}<em>${r.ncards}</em></a>
     <div class="mk-pb__tx">
       <a class="mk-pb__nome" href="#/p/${esc(r.id)}" title="${esc(nomeDoResumo(r))}">${esc(nomeDoResumo(r))}</a>
       <span class="mk-pb__meta">${n.nome} · ${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}${legado(r) ? ' · sistema anterior' : ''}</span>
@@ -552,7 +560,7 @@ function abrirMenu(botao) {
   }
   m.innerHTML = `<a role="menuitem" href="#/p/${esc(id)}">Abrir no editor</a>
     <button type="button" role="menuitem" data-pb-duplicar="${esc(id)}">Duplicar</button>
-    <button type="button" role="menuitem" data-pb-baixar="${esc(id)}">${pins ? 'Baixar lote (.zip)' : 'Baixar carrossel (.zip)'}</button>
+    <button type="button" role="menuitem" data-pb-baixar="${esc(id)}">${pins ? 'Baixar lote (.zip)' : r.formato === '9x16' ? 'Baixar stories (.zip)' : 'Baixar carrossel (.zip)'}</button>
     ${r.arquivado ? `<button type="button" role="menuitem" data-pb-restaurar="${esc(id)}">Restaurar</button>`
       : `<button type="button" role="menuitem" data-pb-arquivar="${esc(id)}">Arquivar</button>`}`;
   botao.after(m);
@@ -751,16 +759,17 @@ function renderEditor() {
   document.title = `${tituloDe(pub)} · Universo`;
   const pin = ehPin();
   document.body.classList.toggle('editor-pin', pin);
+  carregarEmblema();
   $('#btVoltar').href = `#/publicacoes/${rotaDoFormato(formatoDe(pub))}`;
   $('#voltarRot').textContent = SUBPAGINAS.find((x) => x[1] === formatoDe(pub))[2];
   $('#cardRot').textContent = pin ? 'Dados do pin' : 'Dados do card';
   $('#btExportarCard').textContent = pin ? 'Exportar pin' : 'Exportar card';
   $('#btExportarTudo').textContent = 'Exportar tudo';
-  $('#btExportarCard').title = pin ? 'O pin em destaque, em JPG 1000 × 1500' : 'O card em destaque, em JPG 1080 × 1440';
+  $('#btExportarCard').title = `${pin ? 'O pin' : 'O card'} em destaque, em JPG ${tamanhoDe()}`;
   $('#btExportarTudo').title = pin ? 'Todos os pins em JPG, num .zip com o textos.txt' : 'Todos os cards em JPG, num .zip';
   $('#btPool').title = pin
     ? 'Envia os pins ao pool de mídias (imagem e textos), para agendar no Calendário. Depois, as alterações vão sozinhas para o pool.'
-    : 'Envia o carrossel ao pool de mídias, para agendar no Calendário. Depois, as alterações vão sozinhas para o pool.';
+    : `Envia ${ehStory() ? 'a sequência de stories' : 'o carrossel'} ao pool de mídias, para agendar no Calendário. Depois, as alterações vão sozinhas para o pool.`;
   // pool por baixo: a situação no pool e o aviso, no painel de imagens, de foto que já está no pool
   const alvo = pub;
   renderSituacao();
@@ -770,6 +779,13 @@ function renderEditor() {
   renderTrilho();
   renderModelos();
   renderImagens();
+}
+
+/** Stories: o emblema é o avatar do núcleo, lido da Marca; redesenha quando chega. */
+function carregarEmblema() {
+  if (!ehStory()) return;
+  const alvo = pub, nuc = pub.nucleo;
+  lerEmblema(nuc).then(() => { if (pub === alvo && pub.nucleo === nuc) { renderTrilho(); renderModelos(); } }).catch((e) => aviso(e.message));
 }
 
 /** Situação no pool, na barra do editor, e o Enviar ao pool quando falta algo lá. */
@@ -797,15 +813,15 @@ function datasDaPublicacao(tarefa = tarefas.get(pub.id) || '') {
 /** Dados da publicação: núcleo, título, código do artefato e da publicação; nos pins, também link, créditos e origem. */
 function renderGlobais() {
   const g = pub.globais;
-  const pin = ehPin();
+  const pin = ehPin(), story = ehStory();
   const campo = (k, rot, valor, ph, dica, tipo = 'text') => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="${tipo}" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
   const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
   let h = `
-    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info('Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
+    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info(story ? 'Define o emblema dos stories (o avatar do núcleo na Marca) e separa as publicações no arquivo.' : 'Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
       <select data-k="__nucleo">${nucleos}</select></label>
-    ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', pin ? 'Entra no cabeçalho, no nome dos arquivos e na campanha dos links (utm_campaign).' : 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
-    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
-    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no cabeçalho e no nome dos arquivos.')}`;
+    ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', pin ? 'Entra no cabeçalho, no nome dos arquivos e na campanha dos links (utm_campaign).' : story ? 'Entra no nome dos arquivos.' : 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
+    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', story ? 'Código do projeto. Não aparece nos stories.' : 'Código do projeto. Entra no cabeçalho dos cards.')}
+    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no nome dos arquivos' + (story ? '.' : ' e no cabeçalho.'))}`;
   if (pin) {
     h += campo('link', 'Link de destino padrão', g.link, 'https://projetos.odisse.com.br/…', 'Página do projeto, da peça ou do texto (nunca a página inicial). Vale para os pins sem link próprio.', 'url');
     h += campo('creditos', 'Créditos', g.creditos, '', 'Fecham a descrição de cada pin: núcleo e parceiros, quando houver (fornecedor, fotógrafo).');
@@ -847,11 +863,13 @@ const EX_MINI = {
   titulo: 'Lorem ipsum dolor sit amet.',
   corpo: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
   legenda: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
+  link: 'Lorem ipsum dolor:', rotulo: 'Lorem ipsum', dado: 'Dolor sit amet',
 };
 /** Os universais do formato, um de cada (variante A), sempre na combinação padrão. */
 function renderModelos() {
   const c = cardAtivo();
   $('#modelos').classList.toggle('pins', ehPin());
+  $('#modelos').classList.toggle('stories', ehStory());
   $('#modelos').innerHTML = `<div class="modelos modelos-v2">${universaisDo(formatoDe(pub)).map((u) => `
     <button class="modelo ${c?.modelo === u.id ? 'ativo' : ''}" data-modelo="${u.id}">
       <div class="mini">${renderCardV2({ card: cardV2('m', u.id, 'A'), indice: 0, total: 2, pub, modo: 'catalogo', exemplo: EX_MINI, cor: 'cor1' })}</div>
@@ -1134,14 +1152,26 @@ function renderOpcoes() {
   const atual = corDe(c, pub);
   const u = universalDe(c), va = varianteDe(c);
   const variantes = u.variantes.length > 1 ? `<div class="v2-op"><span class="v2-op__rot">Variante <small>${va.id} · ${esc(va.nome)}</small></span>
-      <div class="v2-var${ehPin() ? ' is-pin' : ''}" role="group" aria-label="Variante">${u.variantes.map((v) =>
+      <div class="v2-var${classeDoFormato(formatoDe(pub))}" role="group" aria-label="Variante">${u.variantes.map((v) =>
         `<button type="button" data-variante-card="${v.id}" class="${va.id === v.id ? 'ativo' : ''}" aria-pressed="${va.id === v.id}" title="${v.id} · ${esc(v.nome)}">${esquemaV2(v, altDe())}<span>${v.id}</span></button>`).join('')}</div></div>` : '';
   el.innerHTML = `<h3>Personalização${info(`${u.cod} · ${u.nome}. O universal se escolhe à direita; aqui, a variante e a combinação de cor deste card.`)}</h3>
     ${variantes}
     <div class="v2-op"><span class="v2-op__rot">Combinação <small>${esc(COMBINACOES[atual].nome)}</small></span>
       <div class="v2-cores" role="group" aria-label="Combinação do card">
         ${Object.entries(COMBINACOES).map(([k, cc]) => `<button type="button" data-cor-card="${k}" class="${atual === k ? 'ativo' : ''}" aria-pressed="${atual === k}" title="${esc(cc.nome)}" style="--f:${cc.fundo};--t:${cc.tinta}"><b>Aa</b></button>`).join('')}
-      </div></div>`;
+      </div></div>${opcoesDoPoster(c)}`;
+}
+
+/** Pôster com texto (stories U-12 e U-14): emblema acima do título e cor do texto em cada trecho da foto. */
+function opcoesDoPoster(c) {
+  const trechos = trechosDe(c);
+  if (!trechos) return '';
+  const seg = (rot, dica, dado, atual, opcoes) => `<div class="v2-op"><span class="v2-op__rot">${rot}${info(dica)}</span>
+      <div class="seg" role="group" aria-label="${rot}">${opcoes.map(([v, r]) =>
+        `<button type="button" ${dado}="${v}" class="${atual === v ? 'ativo' : ''}" aria-pressed="${atual === v}">${r}</button>`).join('')}</div></div>`;
+  const nome = (t) => (trechos.length === 1 ? 'Texto sobre a foto' : t === 'topo' ? 'Texto no topo' : 'Texto na base');
+  return seg('Emblema', 'O emblema do núcleo, acima do título. O título não muda de altura. Ele fica na margem de 250 px do topo, abaixo da linha do perfil: confira no Instagram.', 'data-emblema-card', c.emblema ? '1' : '', [['', 'Sem emblema'], ['1', 'Acima do título']])
+    + trechos.map((t) => seg(nome(t), 'A cor do texto conforme a foto: a da combinação, clara ou escura.', `data-trecho="${t}" data-tom-card`, c.tons?.[t] || '', TONS)).join('');
 }
 
 function atualizarImgNoCard(cardId, slot) {
@@ -1258,7 +1288,7 @@ function irPara(i) {
   renderImagens();
 }
 
-/** Card novo pelo +: U-03 A (pin: P-02 A), na cor do card ativo; o pin novo herda pasta, link e tipo do ativo. */
+/** Card novo pelo +: U-03 A, nos posts e nos stories (pin: P-02 A), na cor do card ativo; o pin novo herda pasta, link e tipo do ativo. */
 function adicionarCard(depois = true) {
   const [m, v] = CARD_NOVO[formatoDe(pub)];
   const ativo = cardAtivo();
@@ -1362,7 +1392,7 @@ function naVez(fn) {
 }
 
 async function montarCard(p, i, card = p.cards[i]) {
-  await lerMao(); // sem a mão, o card não sai
+  await (ehStory(p) ? lerEmblema(p.nucleo) : lerMao()); // sem a mão (ou o emblema do núcleo, no story), o card não sai
   const host = $('#exportador');
   host.innerHTML = renderCardV2({ card, indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
   const no = host.firstElementChild;
@@ -1373,7 +1403,7 @@ async function montarCard(p, i, card = p.cards[i]) {
 }
 
 /** JPG otimizado, sRGB, qualidade 0,86 (bom equilíbrio para redes que recomprimem).
- *  Post: 1080 × 1440. Pin: 1000 × 1500, desenhado em 1080 × 1620 e reduzido. */
+ *  Post: 1080 × 1440. Story: 1080 × 1920. Pin: 1000 × 1500, desenhado em 1080 × 1620 e reduzido. */
 const QUALIDADE_JPG = 0.86;
 /** O card (ou um dos quadros do card animado) em canvas, no tamanho final do formato. Chamar dentro de naVez. */
 async function canvasDoCard(p, i, card = p.cards[i]) {
@@ -1424,7 +1454,6 @@ function baixar(url, nome) {
 }
 
 async function exportarCard() {
-  const pin = ehPin();
   const c = cardAtivo();
   const anim = video.ehAnimado(c);
   aviso(anim ? 'Gerando vídeo…' : 'Gerando JPG…');
@@ -1432,7 +1461,7 @@ async function exportarCard() {
   const u = URL.createObjectURL(await gerarArquivo(pub.ativo));
   baixar(u, nomeArquivo(pub.ativo));
   setTimeout(() => URL.revokeObjectURL(u), 4000);
-  const tam = pin ? '1000 × 1500' : '1080 × 1440';
+  const tam = tamanhoDe();
   aviso(anim ? `MP4 exportado em ${tam} (${video.quadros(c).length} imagens, ${segundos(video.duracao(c))}).` : `JPG exportado em ${tam}.`);
   salvarNaNuvem({ silencioso: true });
 }
@@ -1481,7 +1510,7 @@ async function exportarTudo(p = pub, { progresso = aviso } = {}) {
   setTimeout(() => URL.revokeObjectURL(u), 4000);
   aviso(pin
     ? `Lote exportado (.zip, com textos.txt).${pendentes ? ` ${pendentes} ${pendentes === 1 ? 'pin tem' : 'pins têm'} avisos — veja o textos.txt.` : ''}`
-    : 'Carrossel exportado (.zip).');
+    : ehStory(p) ? 'Stories exportados (.zip).' : 'Carrossel exportado (.zip).');
   if (p === pub) salvarNaNuvem({ silencioso: true });
 }
 
@@ -1509,7 +1538,7 @@ async function fontesDe(indices, p = pub) {
 }
 
 /**
- * Envia ao pool: cada pin vira um item (pl-<card>); o carrossel inteiro, um item (pl-<publicação>).
+ * Envia ao pool: cada pin vira um item (pl-<card>); o carrossel (ou a sequência de stories) inteiro, um item (pl-<publicação>).
  * Reenviar substitui imagens e textos e mantém dia, situação e origem; o que já foi publicado não muda.
  * `auto` (reenvio automático, depois de alterar o que já estava no pool): só atualiza o que já está lá; pins
  * novos entram pelo Enviar ao pool. Grava `enviadoEm` (a hora do envio) e salva a publicação.
@@ -1678,7 +1707,7 @@ async function rotear() {
     await abrirPublicacao(decodeURIComponent(m[1]));
     irCard();
   } else {
-    // Publicações: a subpágina do formato (#/publicacoes/posts, #/publicacoes/pins); sem ela, a última aberta
+    // Publicações: a subpágina do formato (#/publicacoes/posts, /stories, /pins); sem ela, a última aberta
     const sub = location.hash.match(/^#\/publicacoes\/([\w-]+)/)?.[1];
     const f = SUBPAGINAS.find((x) => x[0] === sub);
     if (!f) { history.replaceState(null, '', `#/publicacoes/${rotaDoFormato(formatoInicio)}`); }
@@ -1897,7 +1926,16 @@ function ligarEventos() {
     const cc = e.target.closest('[data-cor-card]');
     if (cc) { cardAtivo().cor = cc.dataset.corCard; salvar(); renderTrilho(); renderImagens(); return; }
     const cv = e.target.closest('[data-variante-card]');
-    if (cv) aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard);
+    if (cv) { aplicarUniversal(cardAtivo().modelo, cv.dataset.varianteCard); return; }
+    const em = e.target.closest('[data-emblema-card]');
+    const tm = e.target.closest('[data-tom-card]');
+    if (!em && !tm) return;
+    const c = cardAtivo();
+    if (em) c.emblema = !!em.dataset.emblemaCard;
+    else c.tons = { ...(c.tons || {}), [tm.dataset.trecho]: tm.dataset.tomCard };
+    salvar();
+    renderTrilho();
+    renderOpcoes();
   });
   // Pinterest: campos do pin ativo
   const pinEl = $('#pinterest');

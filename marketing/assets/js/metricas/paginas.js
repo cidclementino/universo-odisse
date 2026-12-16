@@ -152,7 +152,7 @@ const COLS = [
 
 function opcoesPub(p, resumos) {
   const atual = p.vinc?.pub || '';
-  const lista = resumos.filter((r) => (r.formato || '3x4') !== 'pin' && (!r.arquivado || r.id === atual)).sort((a, b) => (b.criado || '').localeCompare(a.criado || ''));
+  const lista = resumos.filter((r) => (r.formato || '3x4') === '3x4' && (!r.arquivado || r.id === atual)).sort((a, b) => (b.criado || '').localeCompare(a.criado || ''));
   const rot = (r) => `${r.criado ? dataCurta(r.criado.slice(0, 10)) + ' · ' : ''}${NUCLEOS[r.nucleo]?.nome || ''} · ${r.titulo || 'sem título'}`;
   return `<option value="">${p.vinc && !p.vinc.pub ? 'Sem publicação' : '— ligar —'}</option>
     ${p.vinc && !p.vinc.pub ? '' : '<option value="-">Sem publicação</option>'}

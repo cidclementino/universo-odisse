@@ -1,11 +1,12 @@
 // Padrões (#/padroes): as combinações de cor e os estilos de texto dos cards (editáveis) e o catálogo dos
-// universais (posts 3:4 e pins 2:3). As edições aparecem na hora, nesta página; valem para todos os cards depois de
+// universais (posts 3:4, stories 9:16 e pins 2:3). As edições aparecem na hora, nesta página; valem para todos os cards depois de
 // "Salvar padrões" (padroes.js grava na nuvem). Saindo da página sem salvar, volta o gravado.
 
 import {
-  UNIVERSAIS, PINS, COMBINACOES, TEXTOS, CORES_FABRICA, TEXTOS_FABRICA, FAMILIAS, FAMILIA_NOME, PESOS_DA_FAMILIA,
+  universaisDo, COMBINACOES, TEXTOS, CORES_FABRICA, TEXTOS_FABRICA, FAMILIAS, FAMILIA_NOME, PESOS_DA_FAMILIA,
   renderCardV2, aplicarPadroes,
 } from './universais.js';
+import { lerEmblema } from './marks.js';
 import * as PD from './padroes.js';
 import { cabecalho, secao, segmentado, acao, esc } from '/base/v2/componentes.js';
 
@@ -13,6 +14,7 @@ const EX = {
   titulo: 'Lorem ipsum dolor sit amet, consectetur.',
   corpo: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
   legenda: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+  link: 'Lorem ipsum dolor:', rotulo: 'Lorem ipsum', dado: 'Dolor sit amet',
 };
 const EX_CAPA = { ...EX, titulo: 'Lorem ipsum dolor sit.' };
 const PUB = { nucleo: 'arquitetos', titulo: 'Título', globais: { artefato: 'Código do artefato', codigo: '001' } };
@@ -87,14 +89,14 @@ function textos() {
 }
 
 function catalogo() {
-  const lista = est.formato === 'pin' ? PINS : UNIVERSAIS;
+  const lista = universaisDo(est.formato);
   const pub = { ...PUB, formato: est.formato };
   const total = lista.reduce((s, u) => s + u.variantes.length, 0);
   let n = 0;
   return lista.map((u) => `<div class="mk-cat-grupo"><h3 class="mk-cat-tit">${u.cod} · ${esc(u.nome)}${u.variantes.length > 1 ? ` <small>${u.variantes.length} variantes</small>` : ''}</h3>
     <p class="mk-cat-desc">${esc(u.desc)}</p><div class="mk-cat-fila">${u.variantes.map((v) => {
-      const html = renderCardV2({ card: { modelo: u.id, variante: v.id, campos: {}, imgs: {} }, indice: n++, total, pub, modo: 'catalogo', cor: est.cor, exemplo: u.id === 'u01' ? EX_CAPA : EX });
-      return `<figure class="mk-cat-peca"><div class="mk-cat-moldura${est.formato === 'pin' ? ' is-pin' : ''}">${html}</div><figcaption><b>${v.id}</b> · ${esc(v.nome)}</figcaption></figure>`;
+      const html = renderCardV2({ card: { modelo: u.id, variante: v.id, campos: {}, imgs: {} }, indice: n++, total, pub, modo: 'catalogo', cor: est.cor, exemplo: u.id === 'u01' || u.id === 's01' ? EX_CAPA : EX });
+      return `<figure class="mk-cat-peca"><div class="mk-cat-moldura${{ pin: ' is-pin', '9x16': ' is-story' }[est.formato] || ''}">${html}</div><figcaption><b>${v.id}</b> · ${esc(v.nome)}</figcaption></figure>`;
     }).join('')}</div></div>`).join('');
 }
 
@@ -104,7 +106,7 @@ function desenhar() {
   // dez combinações não cabem em Segmentados: as mesmas amostras do editor
   const cores = `<span class="v2-cores" role="group" aria-label="Combinação">${Object.entries(rasc.cores).map(([k, c]) =>
     `<button type="button" data-pd-cor="${k}" class="${est.cor === k ? 'ativo' : ''}" aria-pressed="${est.cor === k}" aria-label="${esc(c.nome)}" title="${esc(c.nome)}" style="--f:${c.fundo};--t:${c.tinta}"><b>Aa</b></button>`).join('')}</span>`;
-  const formatos = segmentado([{ id: '3x4', rotulo: 'Posts 3:4' }, { id: 'pin', rotulo: 'Pins 2:3' }], est.formato, 'pd-formato', 'Formato');
+  const formatos = segmentado([{ id: '3x4', rotulo: 'Posts 3:4' }, { id: '9x16', rotulo: 'Stories 9:16' }, { id: 'pin', rotulo: 'Pins 2:3' }], est.formato, 'pd-formato', 'Formato');
   const rolagem = raiz.scrollTop;
   raiz.innerHTML = `<div class="mk-pagina">
     ${cabecalho('Padrões dos cards', 'Combinações de cor, estilos de texto e universais · valem para todos os cards', acoes)}
@@ -180,6 +182,6 @@ export async function renderPadroes(el, _sub = '', opc = {}) {
   avisar = opc.aviso || avisar;
   ligar();
   rasc = doUso();
-  await document.fonts.ready;
+  await Promise.all([document.fonts.ready, lerEmblema(PUB.nucleo).catch(() => {})]); // o emblema dos stories
   desenhar();
 }

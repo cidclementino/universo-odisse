@@ -97,7 +97,7 @@ const nomeNuc = (n) => NUCLEOS[n]?.nome || '';
 const dataCurta = pool.dataCurta;
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const proporcao = (pid, fid) => ({ '3x4': '3 / 4', pin: '2 / 3', '9x16': '9 / 14', video: '9 / 14' }[plano.formato(pid, fid)?.peca] || '3 / 4');
-const thumb = (it, cls = '') => `<span class="mk-th${cls}" style="aspect-ratio:${it?.formato === 'pin' ? '2 / 3' : '3 / 4'}">${it?.miniatura ? `<img src="${it.miniatura}" alt="" draggable="false" loading="lazy">` : ''}${it?.imagens?.length > 1 ? `<em>${it.imagens.length}</em>` : ''}</span>`;
+const thumb = (it, cls = '') => `<span class="mk-th${cls}" style="aspect-ratio:${pool.proporcaoDe(it?.formato)}">${it?.miniatura ? `<img src="${it.miniatura}" alt="" draggable="false" loading="lazy">` : ''}${it?.imagens?.length > 1 ? `<em>${it.imagens.length}</em>` : ''}</span>`;
 
 function selos(it) {
   const s = [];
@@ -348,7 +348,7 @@ function cartaoSemana(c, hoje) {
     const it = c.item;
     const st = it.status === 'publicado' ? 'publicado' : it.dia < hoje ? 'atraso' : 'agendado';
     return `<div class="mk-cg is-${st} is-solto${classeConf(c)}" draggable="true" data-item="${esc(it.id)}" data-abre="i:${esc(it.id)}" tabindex="0">${topo('fora da grade', it.nucleo)}
-      <div class="mk-cg__img" style="aspect-ratio:${it.formato === 'pin' ? '2 / 3' : '3 / 4'}">${it.miniatura ? `<img src="${it.miniatura}" alt="" draggable="false" loading="lazy">` : ''}</div>
+      <div class="mk-cg__img" style="aspect-ratio:${pool.proporcaoDe(it.formato)}">${it.miniatura ? `<img src="${it.miniatura}" alt="" draggable="false" loading="lazy">` : ''}</div>
       <div class="mk-cg__tx"><b>${esc(it.titulo || it.projeto || 'Sem título')}</b>${quando(STATUS_NOME[it.status] || '', st === 'atraso' ? 'atraso' : '', { pequeno: true })}</div></div>`;
   }
   const p = c.pauta;
@@ -596,7 +596,7 @@ function gavetaItem(id) {
   }).join('');
   const copia = (rot, k, v) => (v ? `<div class="mk-copia"><div><span>${rot}</span>${acao('Copiar', { dados: { copiar: k } })}</div><p>${esc(v)}</p></div>` : '');
   const campos = [
-    ['Imagem', `<span class="mk-gv-img" style="aspect-ratio:${it.formato === 'pin' ? '2 / 3' : '3 / 4'}"><img src="${it.miniatura || ''}" alt="" data-g-img></span>${it.imagens?.length > 1 ? `<small class="mk-mudo">${it.imagens.length} imagens</small>` : ''}`],
+    ['Imagem', `<span class="mk-gv-img" style="aspect-ratio:${pool.proporcaoDe(it.formato)}"><img src="${it.miniatura || ''}" alt="" data-g-img></span>${it.imagens?.length > 1 ? `<small class="mk-mudo">${it.imagens.length} imagens</small>` : ''}`],
     ['Projeto', esc(`${it.projeto || '—'} · Odisse ${nomeNuc(it.nucleo)}`)],
     ['Plataforma', esc([plano.nomePlataforma(it.rede), it.pin?.pastaNome].filter(Boolean).join(' · '))],
     ['Dia', campoData('dia', it.dia)],

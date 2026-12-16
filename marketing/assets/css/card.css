@@ -1,4 +1,4 @@
-/* Card — post 1080 × 1440 e pin 1080 × 1620 (exportado em 1000 × 1500). Figma "publicações - padrão".
+/* Card — post 1080 × 1440, story 1080 × 1920 e pin 1080 × 1620 (exportado em 1000 × 1500). Figma "publicações - padrão".
    Margem 20 · cabeçalho em y 20 (30 px) · conteúdo a partir de y 70.
    As combinações de cor (--fundo, --tinta) e os estilos de texto (família, peso, corpo, entrelinha, tracking)
    vêm de universais.js (aplicarPadroes → <style id="padroes-cards">), editáveis na página Padrões. */
@@ -36,6 +36,7 @@
 }
 .card2 * { box-sizing: border-box; }
 .card2.pin { height: 1620px; }
+.card2.story { height: 1920px; }
 .card2 > * { position: absolute; }
 
 /* Cabeçalho: mão (avatar do Estúdio, lido da Marca) + identificação, Pub_rótulo 18/21 */
@@ -68,6 +69,17 @@
 .card2 .c2-corpo p + p { margin-top: 20px; }
 .card2 .c2-txt b { font-weight: 700; }
 
+/* Stories 9:16: emblema do núcleo na base (ou acima do título, no pôster com texto), lista e área do link */
+.card2 .c2-emb { left: 0; top: 1600px; width: 1080px; height: 70px; display: flex; justify-content: center; z-index: 3; pointer-events: none; }
+.card2 .c2-emb.topo { top: 162px; height: 64px; }
+.card2 .c2-emb .mark { flex: none; display: block; }
+.card2 .c2-corpo.forte { font-weight: 700; }
+.card2 .c2-fio { background: currentColor; z-index: 2; }
+.card2 .c2-img.livre .c2-p.a, .card2 .c2-img.livre .c2-p.b { top: 260px; }
+.card2 .c2-img.livre .c2-p.c, .card2 .c2-img.livre .c2-p.d { bottom: 260px; }
+.card2 .c2-area { display: flex; align-items: center; justify-content: center; border: 4px dashed currentColor; z-index: 2;
+  font: 400 32px/1 'Public Sans', sans-serif; pointer-events: none; }
+
 /* ---- Somente no editor ------------------------------------------------ */
 .card2.editar [contenteditable] { outline: none; cursor: text; }
 .card2.editar [contenteditable]:empty::before { content: attr(data-ph); opacity: .42; }
@@ -76,6 +88,7 @@
 .card2.editar .c2-txt.estoura { box-shadow: 0 0 0 3px rgba(214, 64, 48, .85); }
 .card2.editar .c2-img { cursor: grab; }
 .card2.editar .c2-img[data-vazio] { cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.card2.editar .c2-img.fundo[data-vazio] { align-items: flex-end; padding-bottom: 560px; } /* longe dos textos */
 .card2 .c2-vazio {
   font: 600 26px/1 'Public Sans', sans-serif; letter-spacing: .06em; text-transform: uppercase;
   color: #141414; background: rgba(251,248,241,.9); padding: 18px 26px; border-radius: 999px;

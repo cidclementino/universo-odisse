@@ -1,4 +1,4 @@
-// Pool de mídias: o que saiu do editor pronto para publicar (pins do Pinterest, carrosséis do Instagram),
+// Pool de mídias: o que saiu do editor pronto para publicar (pins do Pinterest, carrosséis e stories do Instagram),
 // com o dia no calendário, a situação e a origem. Cada item guarda as imagens exportadas (JPG, em img:<ref>)
 // e as fotos de origem (hash + recorte), para avisar quando a mesma imagem volta.
 //
@@ -11,6 +11,8 @@ import * as nuvem from './nuvem.js';
 
 export const STATUS = [['pronto', 'No pool'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
 export const ORIGENS = [['acervo', 'Acervo'], ['fluxo', 'Fluxo contínuo'], ['imprensa', 'Imprensa']];
+/** Proporção da miniatura (aspect-ratio) pelo formato do item ou da publicação. */
+export const proporcaoDe = (formato) => ({ pin: '2 / 3', '9x16': '9 / 16' }[formato] || '3 / 4');
 export const REDES = [['pinterest', 'Pinterest'], ['instagram', 'Instagram']];
 
 const CHAVE = 'pool';

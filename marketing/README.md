@@ -1,6 +1,6 @@
 # Marketing — universo.odisse.com.br/marketing/
 
-Publicações (posts 3:4 e pins 2:3), Estratégia, Calendário editorial (com o pool de mídias) e Métricas, dentro da
+Publicações (posts 3:4, stories 9:16 e pins 2:3), Estratégia, Calendário editorial (com o pool de mídias) e Métricas, dentro da
 casca do Universo (`/base/v2/casca.js`). `marketing.odisse.com.br` (repo marketing-odisse) só redireciona para cá;
 aquele repo guarda a **API** (Worker + KV), descrita no README dele.
 
@@ -14,9 +14,9 @@ aquele repo guarda a **API** (Worker + KV), descrita no README dele.
 - **Versões:** `python3 marketing/tools/versionar.py` antes de cada commit que mude JS ou CSS (import map e `?v=`
   no index.html). O service worker (`sw.js`, cache `marketing-estatico`) só vale para esta pasta.
 
-## Publicações (`#/publicacoes/posts`, `#/publicacoes/pins`)
+## Publicações (`#/publicacoes/posts`, `/stories`, `/pins`)
 
-Nas peças da `base/v2`. Abas Posts 3:4 · Pins 2:3 → Cabeçalho → **um** cartão de criar (o núcleo se escolhe no editor)
+Nas peças da `base/v2`. Abas Posts 3:4 · Stories 9:16 · Pins 2:3 → Cabeçalho → **um** cartão de criar (o núcleo se escolhe no editor)
 → Seção **Arquivo**: busca, Segmentados de núcleo, Ativas/Arquivadas, ordem e vista (Grade ou Lista).
 
 - **Cada publicação** mostra a capa, o nome (título + código da publicação), o núcleo, os cards, a **situação no
@@ -51,6 +51,22 @@ Nas peças da `base/v2`. Abas Posts 3:4 · Pins 2:3 → Cabeçalho → **um** ca
 - **Salvamento:** rascunho contínuo neste navegador (IndexedDB); nuvem ao criar, no Salvar (Ctrl+S), ao exportar,
   ao sair do editor e a cada 20 minutos se houver alteração.
 
+### Stories 9:16 (Instagram)
+
+Mesma base do 3:4 em 1080 × 1920 (`STORIES` em `universais.js`, modelos `s01`…`s14`, códigos U-01…U-14).
+
+- **Área livre:** o Instagram cobre 250 px no topo e 250 px na base; ali fica só o fundo ou a foto (guia **Área livre**
+  no editor). Conteúdo de y 250 a 1560, sem cabeçalho; o título abre sempre em y 250.
+- **Emblema:** o avatar do núcleo, lido da Marca (`marks.js`, `emblema`), centralizado na base (y 1600, 70 px). Sem emblema
+  no Pôster (U-02). Nos de pôster com texto (U-12 e U-14) é opcional, acima do título (y 162, 64 px): `card.emblema`.
+- **U-01 a U-11:** os mesmos do 3:4; só o que ia até a base encurta. U-10 C: título, corpo, imagem e link.
+- **U-12 Pôster com texto** (A link na base, B link no topo) · **U-13 Lista** (A rótulo e dado, 4 linhas; B números, 3
+  linhas) · **U-14 Lista sobre pôster** (A e B). Linha vazia não sai no arquivo. Campos: `link`, `rotulo1`, `dado1`…
+- **Área do link:** marca no editor onde a figurinha entra; a figurinha se põe no Instagram e a área não sai no arquivo.
+- **Cor do texto sobre a foto** (U-12 e U-14): a da combinação, clara ou escura, por trecho (`card.tons.topo`, `.base`).
+- **Pool:** a sequência inteira é um item (`formato: '9x16'`); entra nos encaixes cujo formato tem a peça 9:16 (Estratégia ›
+  Plataformas). Não participa do vínculo automático das Métricas, que é dos posts.
+
 ### Pins 2:3 (Pinterest)
 
 Segue `odisse-estrategia-pinterest.pdf`. Cada publicação de pins é um projeto (peça ou texto); o + acrescenta um pin
@@ -70,7 +86,7 @@ grupo).
 
 Nas peças da `base/v2`. **Combinações de cor** (10: nome, fundo e texto, com contraste e RGB), **Estilos de texto**
 (Pub_título_001, Pub_título_002, Pub_corpo, Pub_rótulo: família, peso, corpo, entrelinha, tracking e caixa) e o
-catálogo dos **Universais** (posts e pins, em qualquer combinação). As edições aparecem na hora, só nesta página, até
+catálogo dos **Universais** (posts, stories e pins, em qualquer combinação). As edições aparecem na hora, só nesta página, até
 **Salvar padrões** (`padroes.js` → `cfg:padroes-cards`, versão 2, só a diferença para a fábrica de `universais.js`);
 saindo sem salvar, volta o gravado. Gravados, valem para todos os cards, inclusive os que já existem.
 
@@ -88,14 +104,14 @@ assets/css/card.css           o card (fontes Coda e Public Sans, cabeçalho, ima
 assets/css/app.css            interface: editor e as peças mk- das páginas da v2
 assets/fonts/                 Coda 800 e Public Sans 400/700 (OFL), hospedadas para a exportação
 assets/js/app.js              rotas, Publicações (arquivo), editor, exportação, envio ao pool
-assets/js/universais.js       universais (posts e pins), combinações, estilos de texto, desenho do card
+assets/js/universais.js       universais (posts, stories e pins), combinações, estilos de texto, desenho do card
 assets/js/padroes.js · pagina-padroes.js   padrões editados (nuvem) e a página Padrões
 assets/js/pinterest.js        pins: pastas, campos, UTMs, textos.txt
 assets/js/pool.js             pool de mídias: itens, repetição, distribuição
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
 assets/js/video.js            card animado: sequência de imagens e o MP4
-assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho (lida de marca.odisse.com.br), leitura de imagem e duas cores
+assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho e os emblemas dos núcleos (lidos de marca.odisse.com.br), leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
 vendor/                       html-to-image, JSZip e mp4-muxer (MIT)

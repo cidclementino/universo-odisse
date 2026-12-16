@@ -13,8 +13,8 @@ export const POR_IMAGEM = 2.5;  // padrão, em segundos
 export const POR_IMAGEM_MIN = 1;
 export const POR_IMAGEM_MAX = 10;
 export const FPS = 30;
-/** Duração mínima do vídeo em cada rede (Instagram: carrossel; Pinterest: pin de vídeo). */
-export const MINIMO = { '3x4': 3, pin: 4 };
+/** Duração mínima do vídeo em cada rede (Instagram: carrossel e story; Pinterest: pin de vídeo). */
+export const MINIMO = { '3x4': 3, '9x16': 3, pin: 4 };
 
 /** A área de imagem que pode alternar (só quando o universal tem uma área só), ou null. */
 export function slotAnimavel(card) {

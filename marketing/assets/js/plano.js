@@ -186,7 +186,7 @@ export function conflitosNoPeriodo(ini, fim) {
 export function porSemana(pid, fase = faseAtualDe(pid), { soPool = false } = {}) {
   const p = plataforma(pid);
   const g = gradeDe(pid, fase);
-  const doPool = (e) => !soPool || ['3x4', 'pin'].includes(G.formatoDe(p, e.formato)?.peca);
+  const doPool = (e) => !soPool || ['3x4', '9x16', 'pin'].includes(G.formatoDe(p, e.formato)?.peca);
   const conta = (sem) => (sem || []).flat().filter(doPool).reduce((s, e) => s + (p?.modo === 'cota' ? Number(e.cota) || 0 : 1), 0);
   return Math.max(conta(g.A), conta(g.B || g.A));
 }
