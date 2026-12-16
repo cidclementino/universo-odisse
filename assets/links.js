@@ -1,7 +1,8 @@
 // Estúdio › Links (#/links): o editor da página de links do Odisse (links.odisse.com.br, no lugar do Linktree).
 //
 // Como nos formulários: a folha à esquerda é a página como ela sai (esquema Branco ou Azul, assinatura da Marca, o
-// destaque, seções e links, cartões com capa 16:9); clique num item para editá-lo no painel. O que se muda é o
+// destaque, seções e links, cartões com capa 16:9); clique num item para editá-lo no painel. Link novo entra ali
+// mesmo: o fio com + entre dois links (e depois do último), ou a espera da seção vazia. O que se muda é o
 // rascunho, gravado sozinho; "Publicar alterações" põe no ar. Aba Cliques: visitas e cliques por link.
 // Servidor: worker/dados/links.js. Página pública: repositório links-odisse.
 
@@ -21,6 +22,7 @@ export function criarLinks({ esc, api, apiBinario }) {
   let itens = [];          // rascunho dos itens (editado aqui)
   let textos = { apoio: '', fundo: 'claro' };
   let sel = null;          // id do item aberto no painel
+  let ins = null;          // inserindo um link na folha: { i (posição em itens), texto, url, aviso }
   let aba = 'links';
   let C = null;            // cliques
   let sujo = false;
@@ -37,6 +39,17 @@ export function criarLinks({ esc, api, apiBinario }) {
   const hora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const pendente = () => P && JSON.stringify(P.publicado) !== JSON.stringify(rascunho());
   const hojeBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  // endereço como o servidor guarda; null = não serve
+  const arrumarUrl = (u) => {
+    let s = u.trim();
+    if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(s)) return 'mailto:' + s;
+    if (!/^(https?:\/\/|mailto:|tel:)/i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
+    if (!/^https?:/i.test(s)) return s;
+    try { return new URL(s).hostname.includes('.') ? s : null; } catch { return null; }
+  };
+  // a seta diz para onde vai, como na página: → segue no Odisse; ↗ abre um site de fora
+  const externo = (url) => /^https?:/i.test(url || '') && !/^https?:\/\/([^/]+\.)?odisse\.com\.br(\/|$)/i.test(url);
+  const seta = (fora) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${fora ? 'M7 17 17 7M9 7h8v8' : 'M4 12h16M14 6l6 6-6 6'}"/></svg>`;
   const foraDoPrazo = (x) => (x.de && x.de > hojeBR()) || (x.ate && x.ate < hojeBR());
   // capa enviada: o arquivo é privado no Universo, então a folha mostra pelo próprio navegador (blob)
   const blobs = new Map();
@@ -111,18 +124,49 @@ export function criarLinks({ esc, api, apiBinario }) {
     const fora = foraDoPrazo(x) ? ' is-fora' : '';
     const ferr = `<span class="lk-ferr"><button type="button" class="lk-ic" data-mover="-1" data-id="${esc(x.id)}" aria-label="Subir"${i === 0 ? ' disabled' : ''}>${icone('acima', 14)}</button><button type="button" class="lk-ic" data-mover="1" data-id="${esc(x.id)}" aria-label="Descer"${i === itens.length - 1 ? ' disabled' : ''}>${icone('baixo', 14)}</button></span>`;
     if (x.tipo === 'secao') return `<div class="lk-it lk-sec${s}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-sec__t" data-estilo="titulo-secao">${esc(x.texto || 'Seção')}</span>${ferr}</div>`;
-    if (x.destaque) return `<div class="lk-it lk-dest${s}${fora}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-dest__b" data-estilo="botao">${esc(x.texto || 'Destaque')} →</span>${ferr}</div>`;
+    if (x.destaque) return `<div class="lk-it lk-dest${s}${fora}" data-it="${esc(x.id)}" tabindex="0"><span class="lk-dest__b" data-estilo="botao">${esc(x.texto || 'Destaque')} ${seta(externo(x.url))}</span>${ferr}</div>`;
     const prazo = foraDoPrazo(x) ? `<small data-estilo="apoio">${x.de && x.de > hojeBR() ? `entra em ${x.de.split('-').reverse().join('/')}` : 'fora do ar'}</small>` : '';
     const capa = x.imagem ? `<span class="lk-capa"${urlImagem(x.imagem) ? ` style="background-image:url('${esc(urlImagem(x.imagem))}')"` : ''}></span>` : '';
-    return `<div class="lk-it lk-lnk${x.imagem ? ' is-cartao' : ''}${s}${fora}" data-it="${esc(x.id)}" tabindex="0">${capa}<span class="lk-lnk__l"><span>${esc(x.texto || 'Link sem texto')}${x.explicacao ? `<small data-estilo="apoio">${esc(x.explicacao)}</small>` : ''}${prazo}</span><span aria-hidden="true">↗</span></span>${ferr}</div>`;
+    return `<div class="lk-it lk-lnk${x.imagem ? ' is-cartao' : ''}${s}${fora}" data-it="${esc(x.id)}" tabindex="0">${capa}<span class="lk-lnk__l"><span><b>${esc(x.texto || 'Link sem texto')}</b>${x.explicacao ? `<small data-estilo="apoio">${esc(x.explicacao)}</small>` : ''}${prazo}</span>${seta(externo(x.url))}</span>${ferr}</div>`;
+  }
+
+  // ---- inserir na folha
+  const fio = (i, nome, fim) => `<div class="lk-vao"><button type="button" class="lk-fio${fim ? ' is-fim' : ''}" data-inserir="${i}" aria-label="${esc(fim ? `Novo link${nome ? ` em ${nome}` : ''}` : 'Inserir link aqui')}"><i>${icone('mais', 13, 2.2)}</i></button></div>`;
+  const espera = (i, nome) => `<button type="button" class="lk-espera" data-inserir="${i}">${icone('mais', 16, 2.2)}<span>Novo link${nome ? ` em ${esc(nome)}` : ''}</span></button>`;
+  const formulario = () => `<form class="lk-form" data-lk-form novalidate>
+      <label><span>Texto</span><input data-ins="texto" value="${esc(ins.texto)}" maxlength="120" placeholder="Nome do link" autocomplete="off"></label>
+      <label><span>Endereço</span><input data-ins="url" value="${esc(ins.url)}" placeholder="Cole aqui" spellcheck="false" autocomplete="off"></label>
+      <div class="lk-form__fim"><span data-ins-aviso role="status">${esc(ins.aviso)}</span><button type="button" data-lk="cancelar-link">Cancelar</button><button type="submit" class="is-ok">Inserir</button></div>
+    </form>`;
+  const VAO = '<div class="lk-vao"></div>';
+
+  // os itens com os lugares de inserir: entre dois links, depois do último de cada seção e na seção vazia
+  function itensHtml() {
+    const ehLink = (x) => x?.tipo === 'link' && !x.destaque;
+    const partes = [];
+    let nome = '';
+    itens.forEach((x, i) => {
+      if (x.tipo === 'secao') nome = x.texto || 'Seção';
+      const antes = itens[i - 1];
+      if (ehLink(x) && antes && antes.tipo === 'link') partes.push(ins?.i === i ? `${VAO}${formulario()}${VAO}` : fio(i, nome));
+      partes.push(itemFolha(x, i));
+      const prox = itens[i + 1];
+      if (prox && prox.tipo !== 'secao') return;
+      // fim do grupo
+      if (ins?.i === i + 1) partes.push(ehLink(x) ? VAO : '', formulario());
+      else if (ehLink(x)) partes.push(fio(i + 1, nome, true));
+      else if (x.tipo === 'secao') partes.push(espera(i + 1, nome));
+    });
+    if (!itens.length) partes.push(ins ? formulario() : espera(0, ''));
+    return partes.join('');
   }
 
   function folha() {
     return `<div class="lk-folha" data-estilo="corpo" data-esquema="${textos.fundo === 'azul' ? 'azul' : 'branco'}">
       <a class="lk-assin" data-assinatura href="https://www.odisse.com.br" target="_blank" rel="noopener" aria-label="Odisse">ODISSE</a>
-      <p class="lk-apoio">${esc(textos.apoio) || '<span class="lk-vazio">Linha de apoio (opcional)</span>'}</p>
-      <div class="lk-itens">${itens.length ? itens.map(itemFolha).join('') : '<p class="lk-vazio">Nenhum link ainda.</p>'}</div>
-      <div class="lk-mais"><button type="button" data-lk="novo-link">${icone('mais', 13, 2.2)}Link</button><button type="button" data-lk="novo-secao">${icone('mais', 13, 2.2)}Seção</button></div>
+      <p class="lk-apoio">${esc(textos.apoio)}</p>
+      <div class="lk-itens">${itensHtml()}</div>
+      <div class="lk-mais"><button type="button" data-lk="novo-secao">${icone('mais', 13, 2.2)}Nova seção</button></div>
       <div class="lk-base">Base: as redes da Marca · Privacidade</div>
     </div>`;
   }
@@ -134,8 +178,8 @@ export function criarLinks({ esc, api, apiBinario }) {
     if (!x) {
       return `<div class="lk-p"><div class="lk-p__cab"><h3 class="lk-p__tit">Página</h3></div>
         <div class="lk-p__linha"><span class="lk-p__rot">Fundo</span>${segmentado([{ id: 'claro', rotulo: 'Branco' }, { id: 'azul', rotulo: 'Azul' }], textos.fundo, 'lk-fundo', 'Fundo')}</div>
-        ${linha('Linha de apoio', `<input data-pg="apoio" value="${esc(textos.apoio)}" maxlength="200" placeholder="Projetos, pesquisa e publicações.">`, 'Fica logo abaixo da assinatura da Marca.')}
-        <p class="lk-p__apoio">Clique num link da folha para editá-lo. A base da página traz sozinha as redes do <code>odisse.json</code> da Marca.</p></div>`;
+        ${linha('Linha de apoio', `<input data-pg="apoio" value="${esc(textos.apoio)}" maxlength="200" placeholder="Uma linha, opcional">`, 'Fica logo abaixo da assinatura da Marca. Vazia, não aparece.')}
+        <p class="lk-p__apoio">Clique num link da folha para editá-lo; passe o mouse entre dois links para inserir outro. A base da página traz sozinha as redes do <code>odisse.json</code> da Marca.</p></div>`;
     }
     const cab = `<div class="lk-p__cab"><h3 class="lk-p__tit">${x.tipo === 'secao' ? 'Seção' : 'Link'}</h3><button type="button" class="lk-ic" data-lk="fechar" aria-label="Fechar">${icone('fechar', 14)}</button></div>`;
     const fim = `<div class="lk-p__fim"><button type="button" class="ui-acao" data-lk="duplicar">Duplicar</button><button type="button" class="ui-acao lk-perigo" data-lk="excluir">Excluir</button></div>`;
@@ -187,7 +231,7 @@ export function criarLinks({ esc, api, apiBinario }) {
     if (!pagina) return;
     if (!P) { pagina.innerHTML = cabecalho('Links', '') + `<p class="u-apoio ui-carregando">${erro ? 'Não foi possível carregar: ' + esc(erro) : 'Carregando…'}</p>`; return; }
     const ativo = document.activeElement;
-    const foco = ativo && pagina.contains(ativo) && (ativo.dataset.f || ativo.dataset.pg) ? { f: ativo.dataset.f, pg: ativo.dataset.pg, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
+    const foco = ativo && pagina.contains(ativo) && (ativo.dataset.f || ativo.dataset.pg || ativo.dataset.ins) ? { f: ativo.dataset.f, pg: ativo.dataset.pg, ins: ativo.dataset.ins, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
     pagina.innerHTML = `${cabecalho('Links', '')}
       <div class="lk-estado" data-estado>${estadoHtml()}</div>
       ${segmentado([{ id: 'links', rotulo: `Links ${itens.filter((x) => x.tipo === 'link').length}` }, { id: 'cliques', rotulo: 'Cliques' }], aba, 'lk-aba', 'Vista')}
@@ -195,13 +239,37 @@ export function criarLinks({ esc, api, apiBinario }) {
     const a = pagina.querySelector('[data-assinatura]');
     if (a) lerAssinatura().then((svg) => { if (svg && a.isConnected) { a.innerHTML = svg; a.querySelector('svg')?.setAttribute('aria-hidden', 'true'); } });
     if (foco) {
-      const el = pagina.querySelector(foco.f ? `[data-f="${foco.f}"]` : `[data-pg="${foco.pg}"]`);
+      const el = pagina.querySelector(foco.f ? `[data-f="${foco.f}"]` : foco.pg ? `[data-pg="${foco.pg}"]` : `[data-ins="${foco.ins}"]`);
       if (el) { el.focus(); try { el.setSelectionRange(foco.ini, foco.fim); } catch { /* data, checkbox */ } }
     }
   }
 
   // ---------------------------------------------------------------- ações
   const item = () => itens.find((y) => y.id === sel);
+
+  function abrirInserir(i, aviso = 'Enter insere') {
+    ins = { i, texto: '', url: '', aviso }; sel = null;
+    desenhar();
+    pagina.querySelector('[data-ins="texto"]')?.focus();
+  }
+  function avisarInserir(aviso, campo) {
+    ins.aviso = aviso;
+    const a = pagina.querySelector('[data-ins-aviso]'); if (a) a.textContent = aviso;
+    pagina.querySelector(`[data-ins="${campo}"]`)?.focus();
+  }
+  // Enter no texto leva ao endereço; com os dois, insere e já abre o próximo logo abaixo
+  function inserirLink() {
+    const texto = ins.texto.trim();
+    if (!texto) return avisarInserir('Falta o texto', 'texto');
+    if (!ins.url.trim()) return avisarInserir(document.activeElement?.dataset.ins === 'texto' ? 'Agora o endereço' : 'Falta o endereço', 'url');
+    const url = arrumarUrl(ins.url);
+    if (!url) return avisarInserir('Endereço inválido', 'url');
+    const i = ins.i;
+    itens.splice(i, 0, { id: novoId(), tipo: 'link', texto, url });
+    ins = null;
+    mudou({ redesenhar: false });
+    abrirInserir(i + 1, 'Inserido. Mais um?');
+  }
 
   async function publicar(b) {
     await salvar();
@@ -250,7 +318,7 @@ export function criarLinks({ esc, api, apiBinario }) {
     if (pagina.dataset.lkLigado) return;
     pagina.dataset.lkLigado = '1';
     pagina.addEventListener('click', async (ev) => {
-      const b = ev.target.closest('[data-lk], [data-mover], [data-it], [data-segmentado]');
+      const b = ev.target.closest('[data-lk], [data-inserir], [data-mover], [data-it], [data-segmentado]');
       if (!b) return;
       if (b.dataset.segmentado) {
         const g = b.dataset.segmentado; const v = b.dataset.valor;
@@ -259,22 +327,23 @@ export function criarLinks({ esc, api, apiBinario }) {
         if (g === 'lk-dias') { C = { ...C, dias: Number(v) }; return lerCliques(Number(v)); }
         return;
       }
+      if (b.dataset.inserir) return abrirInserir(Number(b.dataset.inserir));
       if (b.dataset.mover) {
-        ev.stopPropagation();
+        ev.stopPropagation(); ins = null;
         const i = itens.findIndex((y) => y.id === b.dataset.id); const j = i + Number(b.dataset.mover);
         if (i < 0 || j < 0 || j >= itens.length) return;
         [itens[i], itens[j]] = [itens[j], itens[i]];
         return mudou();
       }
       const q = b.dataset.lk;
-      if (!q && b.dataset.it) { sel = b.dataset.it === sel ? null : b.dataset.it; return desenhar(); }
+      if (q === 'cancelar-link') { ins = null; return desenhar(); }
+      if (!q && b.dataset.it) { ins = null; sel = b.dataset.it === sel ? null : b.dataset.it; return desenhar(); }
       if (q === 'copiar') { try { await navigator.clipboard.writeText(PUBLICA); toque('Link copiado'); } catch { prompt('Copie o link:', PUBLICA); } return; }
       if (q === 'publicar') return publicar(b);
-      if (q === 'novo-link' || q === 'novo-secao') {
-        const novo = q === 'novo-link' ? { id: novoId(), tipo: 'link', texto: '', url: '' } : { id: novoId(), tipo: 'secao', texto: '' };
-        const i = itens.findIndex((y) => y.id === sel);
-        itens.splice(i >= 0 ? i + 1 : itens.length, 0, novo);
-        sel = novo.id; mudou();
+      if (q === 'novo-secao') {
+        const novo = { id: novoId(), tipo: 'secao', texto: '' };
+        itens.push(novo);
+        ins = null; sel = novo.id; mudou();
         return pagina.querySelector('[data-f="texto"]')?.focus();
       }
       if (q === 'fechar') { sel = null; return desenhar(); }
@@ -282,11 +351,14 @@ export function criarLinks({ esc, api, apiBinario }) {
       if (q === 'excluir') { const x = item(); if (!x) return; itens = itens.filter((y) => y !== x); sel = null; return mudou(); }
       if (q === 'capa-link') return capaDoLink(b);
     });
+    pagina.addEventListener('submit', (ev) => { if (ev.target.matches('[data-lk-form]')) { ev.preventDefault(); inserirLink(); } });
     pagina.addEventListener('keydown', (ev) => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-it]')) { ev.preventDefault(); sel = ev.target.dataset.it; desenhar(); }
+      if (ev.key === 'Escape' && ins && ev.target.closest('[data-lk-form]')) { ins = null; return desenhar(); }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[data-it]')) { ev.preventDefault(); ins = null; sel = ev.target.dataset.it; desenhar(); }
     });
     pagina.addEventListener('input', (ev) => {
       const t = ev.target;
+      if (t.dataset.ins) { if (ins) ins[t.dataset.ins] = t.value; return; }
       if (t.dataset.pg === 'apoio') { textos.apoio = t.value; return mudou({ redesenhar: false }), atualizarFolha(); }
       const x = item();
       if (!x || !t.dataset.f || t.type === 'checkbox' || t.type === 'date') return;

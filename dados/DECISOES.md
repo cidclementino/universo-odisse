@@ -267,7 +267,9 @@ repositório; rotas versionadas.
   (GitHub Pages + Worker `links-odisse`, ponto de entrada `Links`). Conteúdo no banco, nada no git.
 - Como os formulários: rascunho gravado sozinho, "Publicar" põe no ar. Itens: seção ou link; link com explicação,
   **destaque** (o botão cheio, no topo; um só), **capa 16:9** (enviada, ou a capa do próprio link lida do og:image)
-  e **prazo** (de/até: campanhas entram e saem sozinhas). Topo = assinatura da Marca; base = redes do `odisse.json`.
+  e **prazo** (de/até: campanhas entram e saem sozinhas). Link novo entra na própria folha: o fio com + entre dois links
+  e depois do último de cada seção (a seção vazia mostra a espera tracejada). Cada link é o botão secundário da Marca;
+  a seta → segue no Odisse e ↗ abre um site de fora. Topo = assinatura da Marca; base = redes do `odisse.json`.
 - Links do próprio Odisse levam `origem=links` (formulários, funil, métricas). Visitas e cliques contados por dia,
   sem cookies (aba Cliques).
 

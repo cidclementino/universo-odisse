@@ -1,5 +1,5 @@
 /* Estúdio › Links (assets/links.js). A folha repete o desenho de links.odisse.com.br (esquema Branco ou Azul e
-   estilos de texto da marca, assinatura horizontal, nada de caixas); o painel segue os blocos do Universo. */
+   estilos de texto da marca, assinatura horizontal, links no contorno do botão secundário); o painel segue os blocos do Universo. */
 
 .lk-estado { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 14px; font-size: 13px; }
 .lk-url { color: var(--ui-texto); text-underline-offset: 3px; }
@@ -14,27 +14,53 @@
 .lk-folha [data-estilo="titulo-secao"] { font-size: 1.375rem; }
 .lk-assin { display: block; color: inherit; line-height: 0; }
 .lk-assin svg { width: 100%; height: auto; display: block; }
-.lk-apoio { margin: 18px 0 18px; }
-.lk-vazio { color: var(--texto-secundario); font-style: italic; }
+.lk-apoio { margin: 18px 0 0; }
+.lk-apoio:empty { display: none; }
+.lk-itens { margin-top: 18px; }
 .lk-it { position: relative; border-radius: 4px; cursor: pointer; outline: none; }
 .lk-it:hover, .lk-it:focus-visible { background: var(--lk-veu); }
 .lk-it.is-sel { box-shadow: 0 0 0 2px var(--texto); }
 .lk-it.is-fora { opacity: .45; }
-.lk-dest { margin: 2px 0 4px; padding: 4px; }
-.lk-dest__b { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 28px; box-sizing: border-box; border-radius: var(--odisse-raio-botao); background: var(--acento); color: var(--sobre-acento); text-align: center; }
-.lk-sec { margin-top: 28px; padding: 4px 0; }
+.lk-dest__b { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 12px 28px; box-sizing: border-box; border-radius: var(--odisse-raio-botao); background: var(--acento); color: var(--sobre-acento); text-align: center; }
+.lk-sec { margin-top: 22px; padding: 6px 0; }
+.lk-sec + .lk-lnk, .lk-sec + .lk-form, .lk-sec + .lk-espera { margin-top: 6px; }
 .lk-sec__t { display: block; }
-.lk-lnk { padding: 11px 6px; margin: 0 -6px; border-bottom: 1px solid var(--contorno); border-radius: 0; }
-.lk-lnk__l { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lk-lnk { border: 1px solid var(--texto); border-radius: var(--odisse-raio-botao); }
+.lk-lnk__l { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 56px; padding: 12px 16px; box-sizing: border-box; }
+.lk-lnk__l b { display: block; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .lk-lnk small { display: block; color: var(--texto-secundario); }
-.lk-capa { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--superficie) center / cover no-repeat; margin-bottom: 10px; }
+.lk-lnk__l svg, .lk-dest__b svg { flex: none; }
+.lk-capa { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--superficie) center / cover no-repeat; }
 .lk-capa.is-vazia { display: flex; align-items: center; justify-content: center; font: 12px var(--ui-fonte, Inter, sans-serif); color: var(--ui-texto-3); background: var(--ui-fundo-2, #F2F4F6); }
-.lk-ferr { position: absolute; right: -36px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; }
-.lk-it.is-sel .lk-ferr, .lk-it:hover .lk-ferr { display: flex; }
+/* subir e descer ficam dentro da folha, na margem ao lado do item */
+.lk-ferr { position: absolute; right: -26px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; }
+.lk-it.is-sel .lk-ferr, .lk-it:hover .lk-ferr, .lk-it:focus-within .lk-ferr { display: flex; }
 .lk-ic { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ui-texto-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .lk-ic:hover { background: var(--ui-fundo-2, #EEF1F4); color: var(--ui-texto); }
 .lk-ic:disabled { opacity: .3; cursor: default; }
-.lk-folha .lk-ic { color: var(--texto); }
+.lk-folha .lk-ic { width: 24px; color: var(--texto); }
+.lk-folha .lk-ic:hover { background: var(--lk-veu); }
+
+/* ---- inserir: um fio com + entre dois links e depois do último; a seção vazia mostra a espera tracejada.
+   O fio ocupa o vão que já existe entre os links: nada muda de lugar quando ele aparece. */
+.lk-vao { position: relative; height: 10px; }
+.lk-fio { position: absolute; z-index: 2; left: 0; top: 50%; width: 100%; height: 22px; transform: translateY(-50%); padding: 0; border: 0; background: none; cursor: pointer; opacity: 0; display: flex; align-items: center; justify-content: center; transition: opacity .12s; }
+.lk-fio::before { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--acento); }
+.lk-fio i { position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--acento); color: var(--sobre-acento); display: flex; align-items: center; justify-content: center; }
+.lk-fio:hover, .lk-fio:focus-visible { opacity: 1; }
+.lk-espera { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px dashed var(--texto-secundario); border-radius: var(--odisse-raio-botao); background: none; color: var(--texto-secundario); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.lk-espera:hover, .lk-espera:focus-visible { border-style: solid; border-color: var(--texto); color: var(--texto); }
+/* sem mouse (celular), o + do fim de cada seção fica à vista */
+@media (hover: none) { .lk-fio.is-fim { opacity: 1; } }
+.lk-form { border: 2px solid var(--texto); border-radius: var(--odisse-raio-botao); overflow: hidden; }
+.lk-form label { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--contorno); }
+.lk-form label span { flex: none; width: 70px; font-size: 14px; color: var(--texto-secundario); }
+.lk-form input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.lk-form input::placeholder { color: var(--texto-secundario); opacity: 1; }
+.lk-form__fim { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 14px; font-size: 14px; color: var(--texto-secundario); }
+.lk-form__fim span { flex: 1; }
+.lk-form__fim button { min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lk-form__fim .is-ok { padding: 0 16px; border-radius: var(--odisse-raio-botao); background: var(--acento); color: var(--sobre-acento); font-weight: 700; }
 .lk-mais { display: flex; gap: 16px; margin-top: 14px; }
 .lk-mais button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: var(--texto-secundario); font: 600 12.5px var(--ui-fonte, Inter, sans-serif); cursor: pointer; }
 .lk-mais button:hover { color: var(--texto); text-decoration: underline; text-underline-offset: 3px; }
