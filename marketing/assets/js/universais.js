@@ -11,7 +11,7 @@
 // cima com aplicarPadroes(), que também gera o CSS de cores e textos (<style id="padroes-cards">).
 
 import { esc } from '/base/v2/componentes.js';
-import { mao, emblema } from './marks.js';
+import { mao } from './marks.js';
 import { NUCLEOS } from './nucleos.js';
 
 export const SISTEMA = 2;
@@ -184,7 +184,10 @@ export const PINS = [
 
 // ---- Stories 9:16 (canvas 1080 × 1920) ------------------------------------------------------
 // O Instagram cobre 250 px no topo e 250 px na base: ali fica só o fundo (ou a foto). O conteúdo vai de y 250 a 1560 e
-// o emblema do núcleo, centralizado na base, de 1600 a 1670. Não há cabeçalho. O título abre sempre em y 250.
+// a mão do Odisse (a mesma dos posts, em todos os núcleos), centralizada na base, de 1600 a 1670. Não há cabeçalho.
+// O título abre sempre em y 250. Nas variantes com `flui`, ele cresce em quantas linhas precisar e empurra o que vem
+// abaixo: o corpo, a lista e o link descem e a imagem encurta, com a base no lugar. `flui` é o y em que a pilha termina;
+// as alturas das peças são mínimas. Peça com `fixa` não entra na pilha.
 // Nos de pôster com texto (U-12 e U-14) o emblema é opcional, acima do título (y 162 a 226): ligado ou não, nada se
 // move, e o conteúdo pode descer até 1670.
 // U-01 a U-11 são os mesmos do 3:4 (mesmas áreas e variantes); só o que ia até a base encurta.
@@ -194,7 +197,7 @@ const a = (y) => ({ k: 'a', x: 240, y, w: 600, h: 100 });
 const desce = (pecas, dy) => pecas.map((p) => ({ ...p, y: p.y + dy }));
 const FUNDO = i(0, 0, 1080, 1920, { pontos: false, fundo: true });
 const TOPO = { tom: 'topo' };
-const BASE = { tom: 'base' };
+const BASE = { tom: 'base', fixa: true };
 /** Linhas da lista: fio, rótulo e dado. `numeros`: o dado em Pub_título_001. */
 const linhas = (n, { numeros = false, ...o } = {}) => Array.from({ length: n }, (_, j) => {
   const y = 365 + j * (numeros ? 215 : 122);
@@ -207,7 +210,7 @@ const linhas = (n, { numeros = false, ...o } = {}) => Array.from({ length: n }, 
 
 export const STORIES = [
   { id: 's01', cod: 'U-01', nome: 'Capa', desc: 'Título no topo, imagem no meio e legenda na base.', variantes: [
-    { id: 'A', nome: 'Título · imagem · legenda', pecas: [t(20, 250, 1040, 280, { capa: true }), i(20, 550, 1040, 910), l(20, 1480, 1040, 80)] },
+    { id: 'A', nome: 'Título · imagem · legenda', flui: 1560, pecas: [t(20, 250, 1040, 280, { capa: true }), i(20, 550, 1040, 910), l(20, 1480, 1040, 80)] },
   ] },
   { id: 's02', cod: 'U-02', nome: 'Pôster', desc: 'Imagem de borda a borda, sem emblema. Os pontos ficam dentro da área livre.', variantes: [
     { id: 'A', nome: 'Imagem plena', semCab: true, pecas: [i(0, 0, 1080, 1920, { pontos: 'livre' })] },
@@ -255,24 +258,24 @@ export const STORIES = [
   ] },
   { id: 's10', cod: 'U-10', nome: 'Texto + imagem', desc: 'Texto no topo, imagem fixa na base; no C, a figurinha de link fica abaixo da imagem.', variantes: [
     { id: 'A', nome: 'Título + imagem', pecas: [t(20, 250, 1040, 620, { meio: true }), i(20, 870, 1040, 690)] },
-    { id: 'B', nome: 'Título + corpo + imagem', pecas: [t(20, 250, 1040, 180), c(20, 450, 1040, 180), i(20, 650, 1040, 910)] },
-    { id: 'C', nome: 'Título + corpo + imagem + link', pecas: [t(20, 250, 1040, 170), c(20, 440, 1040, 120), i(20, 580, 1040, 800), k(20, 1402, 1040, 40), a(1460)] },
+    { id: 'B', nome: 'Título + corpo + imagem', flui: 1560, pecas: [t(20, 250, 1040, 180), c(20, 450, 1040, 180), i(20, 650, 1040, 910)] },
+    { id: 'C', nome: 'Título + corpo + imagem + link', flui: 1560, pecas: [t(20, 250, 1040, 170), c(20, 440, 1040, 120), i(20, 580, 1040, 800), k(20, 1402, 1040, 40), a(1460)] },
   ] },
   { id: 's11', cod: 'U-11', nome: 'Imagem centralizada', desc: 'Imagem de 620 px no eixo do card e corpo centralizado abaixo.', variantes: [
     { id: 'A', nome: '620 × 620', pecas: [i(230, 430, 620, 620), c(20, 1130, 1040, 220, { centro: true })] },
     { id: 'B', nome: '620 × 900', pecas: [i(230, 430, 620, 900), c(20, 1410, 1040, 150, { centro: true })] },
   ] },
   { id: 's12', cod: 'U-12', nome: 'Pôster com texto', desc: 'Foto de borda a borda com título, corpo (opcional) e figurinha de link, na base ou no topo.', variantes: [
-    { id: 'A', nome: 'Link na base', poster: ['topo', 'base'], pecas: [FUNDO, t(20, 250, 1040, 85, { centro: true, ...TOPO }), c(130, 355, 820, 80, { centro: true, ...TOPO }), k(20, 1512, 1040, 40, BASE), { ...a(1566), ...BASE }] },
-    { id: 'B', nome: 'Link no topo', poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, { centro: true, ...TOPO }), c(130, 355, 820, 80, { centro: true, ...TOPO }), k(20, 485, 1040, 40, TOPO), { ...a(540), ...TOPO }] },
+    { id: 'A', nome: 'Link na base', flui: 1492, poster: ['topo', 'base'], pecas: [FUNDO, t(20, 250, 1040, 85, { centro: true, ...TOPO }), c(130, 355, 820, 80, { centro: true, ...TOPO }), k(20, 1512, 1040, 40, BASE), { ...a(1566), ...BASE }] },
+    { id: 'B', nome: 'Link no topo', flui: 1670, poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, { centro: true, ...TOPO }), c(130, 355, 820, 80, { centro: true, ...TOPO }), k(20, 485, 1040, 40, TOPO), { ...a(540), ...TOPO }] },
   ] },
   { id: 's13', cod: 'U-13', nome: 'Lista', desc: 'Título, linhas de rótulo e dado e uma imagem até a base. A linha vazia não aparece no arquivo.', variantes: [
-    { id: 'A', nome: 'Rótulo e dado (4 linhas)', pecas: [t(20, 250, 1040, 85), ...linhas(4), i(20, 873, 1040, 687)] },
-    { id: 'B', nome: 'Números (3 linhas)', pecas: [t(20, 250, 1040, 85), ...linhas(3, { numeros: true }), i(20, 1030, 1040, 530)] },
+    { id: 'A', nome: 'Rótulo e dado (4 linhas)', flui: 1560, pecas: [t(20, 250, 1040, 85), ...linhas(4), i(20, 873, 1040, 687)] },
+    { id: 'B', nome: 'Números (3 linhas)', flui: 1560, pecas: [t(20, 250, 1040, 85), ...linhas(3, { numeros: true }), i(20, 1030, 1040, 530)] },
   ] },
   { id: 's14', cod: 'U-14', nome: 'Lista sobre pôster', desc: 'As duas listas do U-13 sobre uma foto de borda a borda.', variantes: [
-    { id: 'A', nome: 'Rótulo e dado (4 linhas)', poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, TOPO), ...linhas(4, TOPO)] },
-    { id: 'B', nome: 'Números (3 linhas)', poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, TOPO), ...linhas(3, { numeros: true, ...TOPO })] },
+    { id: 'A', nome: 'Rótulo e dado (4 linhas)', flui: 1670, poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, TOPO), ...linhas(4, TOPO)] },
+    { id: 'B', nome: 'Números (3 linhas)', flui: 1670, poster: ['topo'], pecas: [FUNDO, t(20, 250, 1040, 85, TOPO), ...linhas(3, { numeros: true, ...TOPO })] },
   ] },
 ];
 
@@ -355,6 +358,10 @@ const corDoTom = (card, trecho) => ({ claro: COMBINACOES.cor1.fundo, escuro: COM
 
 const pos = (p, card) => {
   const cor = p.tom ? corDoTom(card, p.tom) : '';
+  // na pilha (flui): a altura é a mínima, a distância é a margem, e a imagem fica com o que sobra
+  if (p.solta !== undefined) {
+    return `margin:${p.solta}px 0 0 ${p.x}px;width:${p.w}px;${p.k === 'i' ? 'flex:1 1 0;min-height:200px;' : p.k === 'f' ? `height:${p.h}px;` : `min-height:${p.h}px;`}${cor ? `color:${cor};` : ''}`;
+  }
   return `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;${cor ? `color:${cor};` : ''}`;
 };
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -374,11 +381,11 @@ function cabecalho(pub, indice, total) {
   return `<div class="c2-cab">${mao(30)}<div class="c2-ident">${txt}</div></div>`;
 }
 
-/** Stories: o emblema do núcleo, na base; nos de pôster com texto, acima do título e só se ligado (card.emblema). */
-function emblemaDoStory(v, pub, card) {
+/** Stories: a mão do Odisse na base; nos de pôster com texto, acima do título e só se ligada (card.emblema). */
+function emblemaDoStory(v, card) {
   if (v.semCab || (v.poster && !card.emblema)) return '';
   const cor = v.poster ? corDoTom(card, 'topo') : '';
-  return `<div class="c2-emb${v.poster ? ' topo' : ''}"${cor ? ` style="color:${cor}"` : ''}>${emblema(pub?.nucleo, v.poster ? 64 : 70)}</div>`;
+  return `<div class="c2-emb${v.poster ? ' topo' : ''}"${cor ? ` style="color:${cor}"` : ''}>${mao(v.poster ? 64 : 70)}</div>`;
 }
 
 function imagem(p, chave, card, opc) {
@@ -427,6 +434,20 @@ function fio(p, card, opc) {
 /** Onde a figurinha de link entra, no Instagram: aparece no editor e no catálogo, nunca no arquivo. */
 const areaDoLink = (p, card, opc) => (opc.modo === 'exportar' ? '' : `<div class="c2-area" style="${pos(p, card)}">Figurinha de link</div>`);
 
+/** Variante com `flui`: as peças empilhadas, para o texto que cresce empurrar as de baixo. A peça vazia guarda o lugar. */
+function pilha(v, card, desenhar) {
+  let fim = null, inicio = 0;
+  const soltas = [], fixas = [];
+  v.pecas.forEach((p, n) => {
+    if (p.fundo || p.fixa) { fixas.push(desenhar(p, n)); return; }
+    if (fim === null) { inicio = p.y; fim = p.y; }
+    const q = { ...p, solta: p.y - fim };
+    fim = p.y + p.h;
+    soltas.push(desenhar(q, n) || `<div style="${pos(q, card)}"></div>`);
+  });
+  return `${fixas.join('')}<div class="c2-pilha" style="top:${inicio}px;height:${v.flui - inicio}px">${soltas.join('')}</div>`;
+}
+
 /**
  * Card inteiro (o elemento .card2).
  * opc: { card, indice, total, pub, modo: 'editar' | 'exportar' | 'miniatura' | 'catalogo', fonteImagem, exemplo, cor }
@@ -435,10 +456,11 @@ export function renderCardV2(opc) {
   const { card, indice = 0, total = 1, pub } = opc;
   const v = varianteDe(card);
   const ks = chaves(v.pecas);
-  const pecas = v.pecas.map((p, n) => (p.k === 'i' ? imagem(p, ks[n], card, opc) : p.k === 'f' ? fio(p, card, opc)
-    : p.k === 'a' ? areaDoLink(p, card, opc) : texto(p, ks[n], card, opc))).join('');
+  const desenhar = (p, n) => (p.k === 'i' ? imagem(p, ks[n], card, opc) : p.k === 'f' ? fio(p, card, opc)
+    : p.k === 'a' ? areaDoLink(p, card, opc) : texto(p, ks[n], card, opc));
+  const pecas = v.flui ? pilha(v, card, desenhar) : v.pecas.map(desenhar).join('');
   const story = ehStory(pub);
-  const cab = story ? emblemaDoStory(v, pub, card) : v.semCab ? '' : cabecalho(pub, indice, total);
+  const cab = story ? emblemaDoStory(v, card) : v.semCab ? '' : cabecalho(pub, indice, total);
   const cls = ['card2', ehPin(pub) ? 'pin' : story ? 'story' : '', opc.modo === 'editar' ? 'editar' : ''].filter(Boolean).join(' ');
   return `<div class="${cls}" data-cor="${opc.cor || corDe(card, pub)}">${pecas}${cab}</div>`;
 }
@@ -448,6 +470,13 @@ export function conferirTextos(raiz) {
   raiz?.querySelectorAll('.card2 .c2-txt').forEach((el) => {
     const miolo = el.firstElementChild;
     if (!miolo) return;
+    const pilhaDoTexto = el.closest('.c2-pilha');
+    if (pilhaDoTexto) { // na pilha a caixa cresce; só estoura quando já não cabe no card
+      const ultima = pilhaDoTexto.lastElementChild;
+      const passou = ultima.offsetTop + ultima.offsetHeight > pilhaDoTexto.clientHeight + 1;
+      el.classList.toggle('estoura', passou && el.offsetHeight > parseFloat(el.style.minHeight) + 1);
+      return;
+    }
     // altura das linhas, sem o que o desenho da letra passa da entrelinha (a Coda passa sempre)
     miolo.style.flex = 'none';
     const alto = miolo.offsetHeight;

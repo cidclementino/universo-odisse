@@ -9,7 +9,7 @@ import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
 import { renderEstrategia } from './pagina-estrategia.js';
-import { mao, lerMao, lerEmblema } from './marks.js';
+import { mao, lerMao } from './marks.js';
 import { lerArquivo, tratar } from './imaging.js';
 import * as video from './video.js';
 import * as local from './store.js';
@@ -759,7 +759,6 @@ function renderEditor() {
   document.title = `${tituloDe(pub)} · Universo`;
   const pin = ehPin();
   document.body.classList.toggle('editor-pin', pin);
-  carregarEmblema();
   $('#btVoltar').href = `#/publicacoes/${rotaDoFormato(formatoDe(pub))}`;
   $('#voltarRot').textContent = SUBPAGINAS.find((x) => x[1] === formatoDe(pub))[2];
   $('#cardRot').textContent = pin ? 'Dados do pin' : 'Dados do card';
@@ -779,13 +778,6 @@ function renderEditor() {
   renderTrilho();
   renderModelos();
   renderImagens();
-}
-
-/** Stories: o emblema é o avatar do núcleo, lido da Marca; redesenha quando chega. */
-function carregarEmblema() {
-  if (!ehStory()) return;
-  const alvo = pub, nuc = pub.nucleo;
-  lerEmblema(nuc).then(() => { if (pub === alvo && pub.nucleo === nuc) { renderTrilho(); renderModelos(); } }).catch((e) => aviso(e.message));
 }
 
 /** Situação no pool, na barra do editor, e o Enviar ao pool quando falta algo lá. */
@@ -817,7 +809,7 @@ function renderGlobais() {
   const campo = (k, rot, valor, ph, dica, tipo = 'text') => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="${tipo}" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
   const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
   let h = `
-    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info(story ? 'Define o emblema dos stories (o avatar do núcleo na Marca) e separa as publicações no arquivo.' : 'Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
+    <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info(story ? 'Separa as publicações no arquivo. Não aparece nos stories.' : 'Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
       <select data-k="__nucleo">${nucleos}</select></label>
     ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', pin ? 'Entra no cabeçalho, no nome dos arquivos e na campanha dos links (utm_campaign).' : story ? 'Entra no nome dos arquivos.' : 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
     ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', story ? 'Código do projeto. Não aparece nos stories.' : 'Código do projeto. Entra no cabeçalho dos cards.')}
@@ -1162,7 +1154,7 @@ function renderOpcoes() {
       </div></div>${opcoesDoPoster(c)}`;
 }
 
-/** Pôster com texto (stories U-12 e U-14): emblema acima do título e cor do texto em cada trecho da foto. */
+/** Pôster com texto (stories U-12 e U-14): mão acima do título e cor do texto em cada trecho da foto. */
 function opcoesDoPoster(c) {
   const trechos = trechosDe(c);
   if (!trechos) return '';
@@ -1170,7 +1162,7 @@ function opcoesDoPoster(c) {
       <div class="seg" role="group" aria-label="${rot}">${opcoes.map(([v, r]) =>
         `<button type="button" ${dado}="${v}" class="${atual === v ? 'ativo' : ''}" aria-pressed="${atual === v}">${r}</button>`).join('')}</div></div>`;
   const nome = (t) => (trechos.length === 1 ? 'Texto sobre a foto' : t === 'topo' ? 'Texto no topo' : 'Texto na base');
-  return seg('Emblema', 'O emblema do núcleo, acima do título. O título não muda de altura. Ele fica na margem de 250 px do topo, abaixo da linha do perfil: confira no Instagram.', 'data-emblema-card', c.emblema ? '1' : '', [['', 'Sem emblema'], ['1', 'Acima do título']])
+  return seg('Emblema', 'A mão do Odisse, acima do título. O título não muda de altura. Ele fica na margem de 250 px do topo, abaixo da linha do perfil: confira no Instagram.', 'data-emblema-card', c.emblema ? '1' : '', [['', 'Sem emblema'], ['1', 'Acima do título']])
     + trechos.map((t) => seg(nome(t), 'A cor do texto conforme a foto: a da combinação, clara ou escura.', `data-trecho="${t}" data-tom-card`, c.tons?.[t] || '', TONS)).join('');
 }
 
@@ -1392,7 +1384,7 @@ function naVez(fn) {
 }
 
 async function montarCard(p, i, card = p.cards[i]) {
-  await (ehStory(p) ? lerEmblema(p.nucleo) : lerMao()); // sem a mão (ou o emblema do núcleo, no story), o card não sai
+  await lerMao(); // sem a mão, o card não sai
   const host = $('#exportador');
   host.innerHTML = renderCardV2({ card, indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
   const no = host.firstElementChild;

@@ -69,7 +69,10 @@
 .card2 .c2-corpo p + p { margin-top: 20px; }
 .card2 .c2-txt b { font-weight: 700; }
 
-/* Stories 9:16: emblema do núcleo na base (ou acima do título, no pôster com texto), lista e área do link */
+/* Stories 9:16: a mão do Odisse na base (ou acima do título, no pôster com texto), pilha, lista e área do link */
+.card2 .c2-pilha { left: 0; width: 1080px; display: flex; flex-direction: column; z-index: 2; pointer-events: none; }
+.card2 .c2-pilha > * { position: relative; flex: none; }
+.card2 .c2-pilha > .c2-txt, .card2 .c2-pilha > .c2-img { pointer-events: auto; }
 .card2 .c2-emb { left: 0; top: 1600px; width: 1080px; height: 70px; display: flex; justify-content: center; z-index: 3; pointer-events: none; }
 .card2 .c2-emb.topo { top: 162px; height: 64px; }
 .card2 .c2-emb .mark { flex: none; display: block; }

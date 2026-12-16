@@ -57,8 +57,10 @@ Mesma base do 3:4 em 1080 × 1920 (`STORIES` em `universais.js`, modelos `s01`�
 
 - **Área livre:** o Instagram cobre 250 px no topo e 250 px na base; ali fica só o fundo ou a foto (guia **Área livre**
   no editor). Conteúdo de y 250 a 1560, sem cabeçalho; o título abre sempre em y 250.
-- **Emblema:** o avatar do núcleo, lido da Marca (`marks.js`, `emblema`), centralizado na base (y 1600, 70 px). Sem emblema
+- **Emblema:** a mão do Odisse, a mesma dos posts em todos os núcleos, centralizada na base (y 1600, 70 px). Sem emblema
   no Pôster (U-02). Nos de pôster com texto (U-12 e U-14) é opcional, acima do título (y 162, 64 px): `card.emblema`.
+- **Título:** cresce em quantas linhas precisar e empurra o que vem abaixo (`flui`, em `universais.js`): corpo, lista e
+  link descem e a imagem encurta. O link na base (U-12 A) não se move. Só fica em vermelho o que já não cabe no card.
 - **U-01 a U-11:** os mesmos do 3:4; só o que ia até a base encurta. U-10 C: título, corpo, imagem e link.
 - **U-12 Pôster com texto** (A link na base, B link no topo) · **U-13 Lista** (A rótulo e dado, 4 linhas; B números, 3
   linhas) · **U-14 Lista sobre pôster** (A e B). Linha vazia não sai no arquivo. Campos: `link`, `rotulo1`, `dado1`…
@@ -111,7 +113,7 @@ assets/js/pool.js             pool de mídias: itens, repetição, distribuiçã
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
 assets/js/video.js            card animado: sequência de imagens e o MP4
-assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho e os emblemas dos núcleos (lidos de marca.odisse.com.br), leitura de imagem e duas cores
+assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho (lida de marca.odisse.com.br), leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
 vendor/                       html-to-image, JSZip e mp4-muxer (MIT)

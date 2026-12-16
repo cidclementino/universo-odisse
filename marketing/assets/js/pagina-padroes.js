@@ -6,7 +6,6 @@ import {
   universaisDo, COMBINACOES, TEXTOS, CORES_FABRICA, TEXTOS_FABRICA, FAMILIAS, FAMILIA_NOME, PESOS_DA_FAMILIA,
   renderCardV2, aplicarPadroes,
 } from './universais.js';
-import { lerEmblema } from './marks.js';
 import * as PD from './padroes.js';
 import { cabecalho, secao, segmentado, acao, esc } from '/base/v2/componentes.js';
 
@@ -182,6 +181,6 @@ export async function renderPadroes(el, _sub = '', opc = {}) {
   avisar = opc.aviso || avisar;
   ligar();
   rasc = doUso();
-  await Promise.all([document.fonts.ready, lerEmblema(PUB.nucleo).catch(() => {})]); // o emblema dos stories
+  await document.fonts.ready;
   desenhar();
 }
