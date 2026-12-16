@@ -306,3 +306,8 @@ repositório; rotas versionadas.
   (encerramento, uso de imagens, entrega). O que fica vazio não sai no PDF, nem a seção que só tinha itens vazios. Em ata e termo, quem
   assina sem rubrica ganha uma linha para assinar à mão. Parecer e laudo são relatórios. Aditivo não é documento avulso: pertence ao contrato.
   A lista de tipos mora só no código (`TIPOS_DOCUMENTO`), sem CHECK no banco.
+- **Vinte modelos de página**, em cinco grupos. No **Desenho**, a planta é uma imagem (escala e norte vêm nela) e as bolinhas dos ambientes se
+  marcam no editor, em % da imagem: trocar o arquivo mantém as marcas. **Tabela** aceita colar da planilha. **Cronograma** sai das datas de
+  início e fim de cada linha. **Equipe** copia do cadastro; mudar o cadastro depois não muda a página.
+- **Roteiros** (0043): apresentação com `roteiro` (nome) é um modelo de partida, editado no mesmo editor e nunca emitido. Começar dele copia as
+  páginas. Qualquer apresentação pode ser salva como roteiro. O Institucional nasceu na migração; o conteúdo é do estúdio.

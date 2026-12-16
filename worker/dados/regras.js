@@ -843,6 +843,7 @@ const apresentacoes = {
   async alterar(env, ferramenta, atual, mudancas) {
     if ('data' in mudancas && !mudancas.data) throw new ErroApi(422, 'Data: a apresentação precisa de data');
     if ('paginas' in mudancas && !mudancas.paginas) mudancas.paginas = '[]';
+    if (mudancas.situacao === 'emitido' && (mudancas.roteiro ?? atual.roteiro)) throw new ErroApi(422, 'um roteiro não se emite: comece uma apresentação a partir dele');
     travaDoEmitido(atual, mudancas, ['projeto_id']);
     if (mudancas.situacao === 'emitido') mudancas.emitido_em = agoraISO();
     return [];

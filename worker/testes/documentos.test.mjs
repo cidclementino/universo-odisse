@@ -81,5 +81,12 @@ ok(a.emitido_em && (await tenta(a, { titulo: 'x' }, 'apresentacoes')).status ===
 a = await mudar(a, { situacao: 'rascunho' }, 'apresentacoes');
 const leve = (await chamar('GET', 'apresentacoes?q=portfolio&leve=1')).itens;
 ok(leve.length === 1 && leve[0].n_paginas === 1 && !('paginas' in leve[0]), 'busca pelo título; a lista leve vem sem as páginas, com a contagem');
+const rot = (await chamar('GET', 'apresentacoes?leve=1')).itens.filter((x) => x.roteiro);
+ok(rot.length === 1 && rot[0].roteiro === 'Institucional' && rot[0].n_paginas === 14, 'o roteiro Institucional já existe, com 14 páginas');
+let ri = (await chamar('GET', 'apresentacoes/' + rot[0].id)).registro;
+ok(JSON.parse(ri.paginas).every((p) => p.id && p.modelo), 'as páginas do roteiro são válidas');
+ok((await tenta(ri, { situacao: 'emitido' }, 'apresentacoes')).status === 422, 'roteiro não se emite');
+ri = await mudar(ri, { roteiro: 'Institucional, incorporadoras' }, 'apresentacoes');
+ok(ri.roteiro.endsWith('incorporadoras'), 'roteiro se ajusta como qualquer apresentação');
 ok((await pedir('POST', 'apresentacoes', {}, 'marketing')).status === 403, 'o marketing não cria apresentações');
 console.log('documentos: tudo certo');

@@ -993,6 +993,7 @@ export const TABELAS = {
       data: T('data', { rotulo: 'Data' }),
       projeto_id: T('ref', { prefixos: ['prj'], rotulo: 'Projeto' }),
       paginas: T('json', { max: 600000, rotulo: 'Páginas' }),
+      roteiro: T('texto', { max: 60, rotulo: 'Nome do roteiro' }), // 0043: com nome, é um modelo de partida, não uma apresentação
       situacao: T('lista', { valores: ['rascunho', 'emitido'], rotulo: 'Situação' }),
       arquivo_pdf_id: T('ref', { prefixos: ['arq'], rotulo: 'PDF emitido' }),
     },
