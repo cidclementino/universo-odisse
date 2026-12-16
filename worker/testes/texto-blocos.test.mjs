@@ -1,6 +1,6 @@
 // Teste do conversor de texto em blocos (assets/texto-blocos.js), usado pelos Documentos do Universo.
 // Rodar: node --no-warnings worker/testes/texto-blocos.test.mjs
-import { textoEmBlocos, blocosDoEditor, textoDosBlocos } from '../../assets/texto-blocos.js';
+import { textoEmBlocos, blocosDoEditor, textoDosBlocos, semVazios } from '../../assets/texto-blocos.js';
 
 const ok = (c, msg) => { if (!c) throw new Error('FALHOU: ' + msg); console.log('ok -', msg); };
 const json = (x) => JSON.stringify(x);
@@ -60,4 +60,13 @@ ida.forEach((x, i) => ok(json(volta[i]) === json(x), `ida e volta: ${x.tipo} ${i
 ok(textoDosBlocos(blocosDoEditor(textoDosBlocos(ida))) === textoDosBlocos(ida), 'o texto guardado é estável');
 ok(textoEmBlocos('**a** b **c**')[0] === '**a** b **c**', 'dois trechos em negrito não viram um parágrafo só');
 ok(textoDosBlocos([{ tipo: 'texto', texto: '  ' }, { tipo: 'texto', texto: 'x' }]) === 'x', 'bloco vazio não é guardado');
+
+// estruturas (ata, relatório): o vazio volta igual ao reabrir e não sai na folha
+const { ESTRUTURAS, TERMOS } = await import('../../assets/emissor-tipos.js');
+for (const [k, e] of [...Object.entries(ESTRUTURAS), ...Object.entries(TERMOS).map(([a, b]) => [a, b.corpo])]) {
+  const t = textoDosBlocos(blocosDoEditor(e));
+  ok(json(sem(blocosDoEditor(t.trim()))) === json(sem(blocosDoEditor(e))), `estrutura ${k}: ida e volta`);
+}
+ok(semVazios(textoEmBlocos(ESTRUTURAS.ata)).length === 0 && semVazios(textoEmBlocos(ESTRUTURAS.relatorio)).length === 0, 'estrutura sem preencher não sai na folha');
+ok(semVazios(textoEmBlocos('# Só título\n\n# Outra\n\ntexto')).length === 3, 'título sozinho, escrito por alguém, fica');
 console.log('texto-blocos: tudo certo');

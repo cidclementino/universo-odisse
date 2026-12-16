@@ -59,10 +59,11 @@
 .em-sec .ui-cartao > :where(:last-child) { margin-bottom: 12px; }
 .em-sec .ui-cartao > :where(* + *) { margin-top: 10px; }
 .em-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ui-texto-2); min-width: 0; }
-.em-campo :is(input, select), .em-obs { width: 100%; min-width: 0; height: 32px; box-sizing: border-box; border: 1px solid var(--ui-linha-forte); border-radius: 7px; padding: 0 10px; font: 400 13px var(--ui-fonte); color: var(--ui-texto); background: #fff; }
-.em-obs { height: auto; padding: 8px 10px; line-height: 1.45; resize: vertical; }
-.em-campo :is(input, select):focus, .em-obs:focus { outline: 0; border-color: var(--ui-foco); box-shadow: 0 0 0 1px var(--ui-foco); }
+.em-campo :is(input, select, textarea), .em-obs { width: 100%; min-width: 0; height: 32px; box-sizing: border-box; border: 1px solid var(--ui-linha-forte); border-radius: 7px; padding: 0 10px; font: 400 13px var(--ui-fonte); color: var(--ui-texto); background: #fff; }
+.em-campo textarea, .em-obs { height: auto; padding: 8px 10px; line-height: 1.45; resize: vertical; }
+.em-campo :is(input, select, textarea):focus, .em-obs:focus { outline: 0; border-color: var(--ui-foco); box-shadow: 0 0 0 1px var(--ui-foco); }
 .em-campo :disabled { background: var(--ui-veu); color: var(--ui-texto-2); }
+.em-campo textarea { field-sizing: content; min-height: 72px; resize: none; }
 .em-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .em-dois input[type="date"] { padding: 0 4px 0 8px; font-size: 12.5px; }
 .em-linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block: 0; font-size: 12px; color: var(--ui-texto-2); }
@@ -87,6 +88,7 @@
 .em-folhas .em-vazio:empty::before { content: attr(data-ph); color: #3C6FB4; text-transform: none; pointer-events: none; }
 .em-folhas .odd-doc-titulo.em-vazio:empty::before { font: 400 14px/24px var(--ui-fonte); }
 .em-folhas .odd-corpo [data-b].em-vazio:empty::before { color: color-mix(in srgb, var(--texto-secundario) 80%, transparent); }
+.em-folhas .em-dica::after { content: attr(data-ph); color: color-mix(in srgb, var(--texto-secundario) 80%, transparent); pointer-events: none; }
 .em-clica, .em-folhas .odd-assinaturas { cursor: pointer; }
 .em-clica:hover { text-decoration: underline; text-underline-offset: 3px; }
 .em-fio { position: absolute; height: 2px; margin-top: -1px; background: var(--ui-foco); z-index: 3; }

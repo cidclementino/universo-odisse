@@ -11,6 +11,7 @@ import { acao, icone, toque } from '../base/v2/componentes.js';
 import { seletorAssinantes } from '../base/v1/assinantes.js';
 import { lerCopia, gravarCopia, apagarCopia, imagemGuardada } from './memoria.js';
 import { blocosDoEditor, textoDosBlocos, idBloco } from './texto-blocos.js';
+import { ESTRUTURAS, DICAS, SEM, TERMOS } from './emissor-tipos.js';
 import { TIPOS, tipoDe, paraMontador, lerAssinaturas } from './documentos.js';
 import { ZW, lerCampo, quebraLinha, limpo, fatia, pedacos, emTexto, cursorEm, porCursor, colado, negrito, historico, teclas, gravador, ESTADOS,
   comArquivos, baixar, nomeArquivo, verPdf, lerPdf, lerProjetos, hoje, curta } from './emissor-comum.js';
@@ -33,7 +34,8 @@ export async function abrir(raiz, ctx, { id, tipo, base }) {
     const t = TIPOS[tipo], e = ctx.lerOdisse()?.endereco;
     const reg = { tipo: t.tipo, oficio: t.oficio || 0, situacao: 'rascunho', data: hoje(), local: '', destinatario: '', assunto: tipo === 'declaracao' ? 'Declaração' : '', referencia: '', saudacao: '', corpo: '',
       fecho: t.tipo === 'carta' ? 'Atenciosamente,' : '', anexos: '', assinaturas: '[]', projeto_id: null, observacoes: '' };
-    if (tipo === 'declaracao') reg.local = [e?.cidade || 'João Pessoa', e?.uf || 'PB'].join(' – ');
+    reg.corpo = ESTRUTURAS[tipo] || '';
+    if (tipo === 'declaracao' || tipo === 'termo') reg.local = [e?.cidade || 'João Pessoa', e?.uf || 'PB'].join(' – ');
     if (base) for (const k of CAMPOS) if (k !== 'data') reg[k] = base[k] ?? reg[k];
     return editar(raiz, ctx, reg, { novo: !base });
   }
@@ -88,7 +90,11 @@ function editar(raiz, ctx, reg, { novo }) {
     const d = paraMontador({ ...M, corpo: '', codigo: G.reg.codigo || 'Número ao emitir' });
     const de = (k) => comFim(M[campoDe(k)]) === ZW ? ITENS[k].vazio : comFim(M[campoDe(k)]);
     for (const k of ['assunto', 'referencia', 'local', 'interlocutor']) d.identificacao[k] = de(k);
-    d.saudacao = de('saudacao'); d.fecho = de('fecho'); d.anexos = M.anexos || ITENS.anexos.vazio;
+    d.saudacao = de('saudacao'); d.fecho = de('fecho');
+    const fora = (k) => !M[campoDe(k)] && SEM[tipoDe(M)]?.includes(k);
+    if (fora('interlocutor')) d.identificacao.interlocutor = '';
+    if (fora('saudacao')) d.saudacao = '';
+    if (fora('fecho')) d.fecho = ''; d.anexos = M.anexos || ITENS.anexos.vazio;
     let n = 0;
     d.blocos = M.blocos.map((b, i) => {
       if (b.tipo === 'numero') n = M.blocos[i - 1]?.tipo === 'numero' ? n + 1 : 1;
@@ -142,7 +148,7 @@ function editar(raiz, ctx, reg, { novo }) {
     }
     const d = folhas.querySelector('[data-k="data"]');
     if (d) { d.classList.add('em-clica'); d.title = 'Mudar a data'; }
-    for (const b of M.blocos) {
+    for (const [n, b] of M.blocos.entries()) {
       const ps = [...folhas.querySelectorAll(`[data-b="${b.id}"]`)];
       if (b.tipo === 'tabela') {
         ps.forEach((tb) => {
@@ -161,7 +167,9 @@ function editar(raiz, ctx, reg, { novo }) {
         el.querySelector('.odd-marca')?.setAttribute('contenteditable', 'false');
         const unico = M.blocos.length === 1 && b.tipo === 'texto';
         if (!b.texto && !lista(b)) el.textContent = '';
-        campo(el, `b:${b.id}`, b.texto ? '' : unico ? 'Escreva aqui' : lista(b) ? '' : NOMES[b.tipo]);
+        const antes = M.blocos[n - 1], dica = antes?.tipo === 'secao' ? DICAS[limpo(antes.texto).trim().toLowerCase()] : '';
+        campo(el, `b:${b.id}`, b.texto ? '' : lista(b) ? '' : dica || (unico ? 'Escreva aqui' : NOMES[b.tipo]));
+        if (lista(b) && !b.texto && dica) { el.dataset.ph = dica; el.classList.add('em-dica'); }
       });
     }
   }
@@ -205,6 +213,7 @@ function editar(raiz, ctx, reg, { novo }) {
       if (l === 'c') b.colunas[j].titulo = limpo(texto); else (l === 't' ? b.total : b.linhas[+l])[j] = texto;
     } else {
       const b = M.blocos.find((x) => x.id === a); if (!b) return;
+      el.classList.toggle('em-dica', !texto && !!el.dataset.ph && lista(b));
       const n = limpo(texto).length;
       b.texto = emTexto([...pedacos(fatia(b.texto, 0, el._de)), ...pedacos(texto), ...pedacos(fatia(b.texto, el._de + el._tam))]);
       const anda = n - el._tam; el._tam = n;
@@ -310,7 +319,9 @@ function editar(raiz, ctx, reg, { novo }) {
       const k = el.dataset.h.slice(2);
       if (k === 'interlocutor') return quebraLinha(el);
       if (k === 'saudacao') return irPara(inicioDe(M.blocos[0]));
-      const p = ORDEM[ORDEM.indexOf(k) + 1]; return p && ORDEM.includes(k) ? irPara({ h: `k:${p}`, de: 1e6 }) : el.blur();
+      if (!ORDEM.includes(k)) return el.blur();
+      const p = ORDEM.slice(ORDEM.indexOf(k) + 1).find((x) => folhas.querySelector(`[data-h="k:${x}"]`));
+      return irPara(p ? { h: `k:${p}`, de: 1e6 } : inicioDe(M.blocos[0]));
     }
     if (t === 'insertLineBreak' && (tp === 't' || (tp === 'k' && !el.dataset.h.endsWith('interlocutor')) || M.blocos[blocoDe(el)]?.tipo === 'secao')) return ev.preventDefault();
     if (t === 'insertLineBreak') {
@@ -479,6 +490,7 @@ function editar(raiz, ctx, reg, { novo }) {
     const e = emitido(), off = e ? ' disabled' : '', trava = G.reg.codigo;
     const foco = lado.contains(document.activeElement) ? document.activeElement.name : null;
     lado.innerHTML = `${caixa('Tipo', `<div class="em-tipos">${Object.entries(TIPOS).map(([id, t]) => `<button type="button" data-tp="${id}" aria-pressed="${tipoDe(M) === id}"${e || (trava && t.tipo !== G.reg.tipo) ? ' disabled' : ''}>${t.nome}</button>`).join('')}</div>`)}
+      ${tipoDe(M) === 'termo' && !e ? caixa('Texto de partida', `<div class="em-tipos">${Object.entries(TERMOS).map(([id, t]) => `<button type="button" data-termo="${id}">${t.nome}</button>`).join('')}</div>`) : ''}
       ${caixa('Dados do documento', `<label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label>
         ${campo('assunto', 'Assunto', 'maxlength="300"' + off)}${campo('referencia', 'Referência', 'placeholder="Opcional" maxlength="300"' + off)}
         <div class="em-dois">${campo('data', 'Data', 'type="date" required' + off)}${campo('local', 'Local', 'placeholder="Opcional" maxlength="80"' + off)}</div>
@@ -520,13 +532,26 @@ function editar(raiz, ctx, reg, { novo }) {
     }
     mudou();
   });
+  const corpoAgora = () => textoDosBlocos(M.blocos);
+  // o corpo ainda é só a estrutura com que o documento nasceu? então pode ser trocado sem perguntar
+  const intacto = () => { const c = corpoAgora(), igual = (x) => textoDosBlocos(blocosDoEditor(x)) === c; return !c.trim() || Object.values(ESTRUTURAS).some(igual) || Object.values(TERMOS).some((x) => igual(x.corpo)); };
   lado.addEventListener('click', (ev) => {
+    const tm = TERMOS[ev.target.closest('[data-termo]')?.dataset.termo];
+    if (tm) {
+      if (!intacto() && !confirm('Trocar o texto que já está na folha?')) return;
+      if (!M.assunto || Object.values(TERMOS).some((x) => x.assunto === M.assunto)) M.assunto = tm.assunto;
+      M.blocos = comUm(blocosDoEditor(tm.corpo));
+      if (!M.assinaturas.some((a) => !a.equipe_id)) M.assinaturas = [...M.assinaturas, { nome: '[nome do cliente]', cargo: 'Cliente', registro: '' }];
+      mexeu = true; dados(); mudou(true); return;
+    }
     const t = ev.target.closest('[data-tp]'); if (!t) return;
     const antes = tipoDe(M), n = TIPOS[t.dataset.tp];
+    if (antes !== t.dataset.tp && intacto()) M.blocos = comUm(blocosDoEditor(ESTRUTURAS[t.dataset.tp] || ''));
     M.tipo = n.tipo; M.oficio = n.oficio || 0; mexeu = true;
     if (t.dataset.tp === 'declaracao' && !M.assunto) M.assunto = 'Declaração';
     if (antes === 'declaracao' && M.assunto === 'Declaração' && t.dataset.tp !== 'declaracao') M.assunto = '';
     if (M.tipo === 'carta' && !M.fecho) M.fecho = 'Atenciosamente,';
+    if (SEM[M.tipo]?.includes('fecho') && M.fecho === 'Atenciosamente,') M.fecho = '';
     dados(); mudou(true);
   });
 
@@ -561,6 +586,8 @@ function editar(raiz, ctx, reg, { novo }) {
   const acoes = {
     ver: () => verPdf(() => gerar(null), nomePdf(), toque),
     async emitir() {
+      const abertos = M.tipo === 'termo' ? (corpoAgora() + M.assinaturas.map((a) => a.nome).join(' ')).match(/\[[^\]\n]+\]/g) : null;
+      if (abertos && !confirm(`Ainda há ${abertos.length === 1 ? 'um trecho' : abertos.length + ' trechos'} entre colchetes para completar. Emitir assim mesmo?`)) return;
       if (!M.assunto && !confirm('O documento está sem assunto. Emitir assim mesmo?')) return;
       if (M.assunto && !confirm(`Emitir ${M.assunto}?\n\n${G.reg.codigo ? `Sai com o mesmo número, ${G.reg.codigo}` : 'Recebe número'}, e o conteúdo fica travado. Para mudar depois, é só reabrir.`)) return;
       document.activeElement?.blur(); H.anota();
@@ -601,7 +628,7 @@ function editar(raiz, ctx, reg, { novo }) {
   const ro = new ResizeObserver(() => { if (raiz.isConnected) escala(); else ro.disconnect(); });
   ro.observe(mesa);
 
-  barra(); dados(); montar({ onde: !novo ? null : ['livre', 'declaracao'].includes(tipoDe(M)) ? inicioDe(M.blocos[0]) : { h: 'k:interlocutor', de: 0 } });
+  barra(); dados(); montar({ onde: !novo ? null : ['ata', 'relatorio', 'termo'].includes(tipoDe(M)) ? { h: 'k:assunto', de: 0 } : ['livre', 'declaracao'].includes(tipoDe(M)) ? inicioDe(M.blocos[0]) : { h: 'k:interlocutor', de: 0 } });
   lerProjetos(api).then((l) => { projetos = l; porProjetos(); });
   return { sujo: () => G.sujo, sair: () => { if (G.sujo && !G.parado) G.agora().catch((e) => toque('O último trecho não foi salvo: ' + e.message)); } };
 }

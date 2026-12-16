@@ -94,8 +94,8 @@ const PGT = { hub: 'E', vendas: 'L', projetos: 'E', maquina: 'E' };
 export const GRUPOS_TIPOLOGIA = ['residencial', 'comercial', 'institucional', 'diversos'];
 export const TIPOS_MATERIAL = ['modelo', 'formulario', 'checklist', 'referencia'];
 export const TIPOS_EVENTO = ['reuniao', 'apresentacao', 'envio', 'aprovacao', 'ajuste', 'visita', 'protocolo', 'revisao', 'encerramento'];
-export const TIPOS_DOCUMENTO = ['carta', 'declaracao', 'memorando', 'livre'];
-export const SIGLAS_DOCUMENTO = { carta: 'CA', declaracao: 'DE', memorando: 'MI', livre: 'DO' };
+export const TIPOS_DOCUMENTO = ['carta', 'declaracao', 'memorando', 'ata', 'relatorio', 'termo', 'livre'];
+export const SIGLAS_DOCUMENTO = { carta: 'CA', declaracao: 'DE', memorando: 'MI', ata: 'AT', relatorio: 'RE', termo: 'TE', livre: 'DO' };
 export const TEMPOS_EVENTO = ['estudio', 'cliente', 'terceiros', 'pontual'];
 // Equipe (0011): o que cada pessoa pode assinar e os conselhos profissionais.
 export const USOS_ASSINATURA = ['proposta', 'contrato', 'documento', 'rrt'];
@@ -948,7 +948,7 @@ export const TABELAS = {
   },
 
   // ---------------------------------------------------------------- documentos (0010)
-  // Carta (com a opção ofício), declaração, memorando e livre. O conteúdo fica aqui; o desenho da folha vem da Marca
+  // Carta (com a opção ofício), declaração, memorando, ata, relatório, termo e livre. O conteúdo fica aqui; o desenho da folha vem da Marca
   // (v1/documentos/). Nasce rascunho; numero, ano, codigo e emitido_em são gravados pela API ao emitir (0041, regras.js).
   documentos: {
     prefixo: 'doc',
@@ -987,7 +987,7 @@ export const TABELAS = {
   apresentacoes: {
     prefixo: 'apr',
     campos: {
-      titulo: T('texto', { max: 300, rotulo: 'Título' }),
+      titulo: T('textoLongo', { max: 300, rotulo: 'Título' }), // quebras valem na capa
       para: T('texto', { max: 300, rotulo: 'Para' }),
       tipo: T('texto', { max: 80, rotulo: 'Tipo na capa' }),
       data: T('data', { rotulo: 'Data' }),
@@ -1002,7 +1002,7 @@ export const TABELAS = {
     permissoes: { hub: 'E', vendas: 'L', projetos: 'L', maquina: 'E' },
     filtros: ['situacao', 'projeto_id'],
     ordem: 'atualizado_em DESC',
-    busca: (r) => ({ titulo: r.titulo || 'Apresentação sem título', partes: [r.titulo, r.para, r.tipo] }),
+    busca: (r) => ({ titulo: (r.titulo || 'Apresentação sem título').replace(/\s+/g, ' '), partes: [r.titulo, r.para, r.tipo] }),
   },
 
   // ---------------------------------------------------------------- formulários (0033)

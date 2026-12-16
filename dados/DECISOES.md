@@ -302,3 +302,7 @@ repositório; rotas versionadas.
   conteúdo, porque os nomes dos campos se repetem.
 - **Índice automático**: a página marcada como "Abre seção" entra nele e dá nome ao topo das seguintes. Número e página saem sozinhos.
 - Imagens: enviadas ali (R2, três tamanhos, `dono_id` = a apresentação, fora do Acervo) ou escolhidas no Acervo.
+- **Ata** (`AT`), **Relatório** (`RE`) e **Termo** (`TE`) (0042): a ata e o relatório nascem com as seções; o termo, com textos de partida
+  (encerramento, uso de imagens, entrega). O que fica vazio não sai no PDF, nem a seção que só tinha itens vazios. Em ata e termo, quem
+  assina sem rubrica ganha uma linha para assinar à mão. Parecer e laudo são relatórios. Aditivo não é documento avulso: pertence ao contrato.
+  A lista de tipos mora só no código (`TIPOS_DOCUMENTO`), sem CHECK no banco.

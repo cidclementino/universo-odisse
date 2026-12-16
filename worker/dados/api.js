@@ -41,7 +41,7 @@
 //   POST   propostas/numeracao  { minimo }    -> leva a numeração até pelo menos `minimo` (nunca volta)
 // propostas: POST normal numera sozinho; { revisao_de } cria a revisão seguinte; { importada_de, numero,
 //   codigo, revisao } traz uma proposta antiga. Com o PDF congelado (arquivo_pdf_id), cálculo e valores travam.
-// documentos: nascem rascunho; PATCH { situacao: 'emitido' } numera CA-/DE-/MI-/DO-AAAA-NNNN pela data e trava o
+// documentos: nascem rascunho; PATCH { situacao: 'emitido' } numera CA-/DE-/MI-/AT-/RE-/TE-/DO-AAAA-NNNN pela data e trava o
 // conteúdo; { situacao: 'rascunho' } reabre com o mesmo número (regras.js). apresentacoes: igual, sem número.
 //   formularios/…, formularios-links/…, respostas/…  -> formulários e respostas (ver formularios.js)
 // pessoas-sensiveis: só por id (o mesmo da pessoa); só o vendas; cada leitura vai para o histórico.
