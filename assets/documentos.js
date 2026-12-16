@@ -2,7 +2,7 @@
 // e baixar as folhas em branco. O conteúdo fica no banco do Universo (/api/v1/documentos); o desenho
 // da folha vem da Marca (marca.odisse.com.br/v1/documentos/documentos.js), que todas as ferramentas usam.
 //
-// Rotas: #/documentos (lista) · #/documentos/novo/<tipo>[?modelo=ficha] · #/documentos/<id>
+// Rotas: #/documentos (lista) · #/documentos/novo/<tipo> · #/documentos/<id>
 //
 // Quem assina: seletor comum (base/v1/assinantes.js) com a equipe que pode assinar documentos. O documento guarda a
 // cópia de cada assinante. A rubrica (iniciais) sai abaixo da identificação: na prévia, só a caixa do lugar dela;
@@ -21,45 +21,34 @@ const TIPOS = {
   memorando: { nome: 'Memorando', sigla: 'MI' },
 };
 const NOME_TIPO = (d) => (d.tipo === 'carta' && d.oficio ? 'Ofício' : TIPOS[d.tipo]?.nome || d.tipo);
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-const porExtenso = (d) => { if (!d) return ''; const [a, m, dia] = d.split('-').map(Number); return `${dia} de ${MESES[m - 1]} de ${a}`; };
 const curta = (d) => (d ? d.split('-').reverse().join('/') : '');
 
-// Registro do banco → conteúdo para o montador da Marca. É aqui que o tipo decide os campos;
-// a folha (Coluna ou Ficha) é só formatação. `rubricas` (equipe_id → endereço da imagem) só na emissão;
-// sem ele, quem tem rubrica aparece com a caixa do lugar dela.
+// Registro do banco → conteúdo para o montador da Marca, na folha padrão. Os dados de identificação não têm rótulo na
+// folha; a ordem deles é da Marca, e o que estiver vazio não aparece. O tipo só sai por extenso em ofício e memorando.
+// `rubricas` (equipe_id → endereço da imagem) só na emissão; sem ele, quem tem rubrica aparece com a caixa do lugar dela.
 export function paraMontador(d, rubricas = null) {
-  const ficha = d.modelo === 'ficha';
-  const data = ficha ? curta(d.data) : [d.local, porExtenso(d.data)].filter(Boolean).join(', ');
-  const num = { rotulo: 'Nº', valor: d.codigo || 'ao salvar' };
-  const c = [];
-  if (d.tipo === 'carta') {
-    c.push({ rotulo: 'Para', valor: d.destinatario || '' }, { rotulo: 'Data', valor: data }, num);
-    if (d.oficio && d.referencia) c.push({ rotulo: 'Referência', valor: d.referencia, largo: true });
-    if (d.assunto) c.push({ rotulo: 'Assunto', valor: d.assunto, largo: true });
-  } else if (d.tipo === 'memorando') {
-    c.push({ rotulo: 'Para', valor: d.destinatario || '' }, { rotulo: 'De', valor: d.remetente || '' }, { rotulo: 'Data', valor: data }, num);
-    if (d.assunto) c.push({ rotulo: 'Assunto', valor: d.assunto, largo: true });
-  } else {
-    c.push({ rotulo: 'Data', valor: data }, num);
-    if (d.destinatario) c.splice(0, 0, { rotulo: 'Para', valor: d.destinatario });
-  }
   let ass = [];
   try { ass = typeof d.assinaturas === 'string' ? JSON.parse(d.assinaturas) : d.assinaturas || []; } catch { ass = []; }
+  const oficio = d.tipo === 'carta' && d.oficio;
   return {
-    modelo: d.modelo || 'coluna', miolo: 'texto', codigo: d.codigo || '', campos: c,
-    titulo: d.tipo === 'declaracao' ? (d.titulo || 'Declaração') : d.titulo || '',
+    modelo: 'padrao', miolo: 'texto',
+    identificacao: {
+      interlocutor: d.destinatario || '',
+      assunto: d.tipo === 'declaracao' ? d.titulo || 'Declaração' : d.assunto || '',
+      referencia: oficio ? d.referencia || '' : '',
+      local: d.local || '', data: d.data || '',
+      tipo: oficio ? 'Ofício' : d.tipo === 'memorando' ? 'Memorando' : '', codigo: d.codigo || 'Número ao salvar',
+    },
     saudacao: d.saudacao || '', blocos: textoEmBlocos(d.corpo), fecho: d.fecho || '',
     assinaturas: ass.map((a) => ({ nome: a.nome, cargo: a.cargo, registro: a.registro,
       rubrica: !a.equipe_id || !a.rubrica ? undefined : rubricas ? rubricas[a.equipe_id] : 'caixa' })),
-    anexos: d.oficio ? d.anexos || '' : '',
+    anexos: oficio ? d.anexos || '' : '',
   };
 }
 
 // Folhas em branco (sem número): para baixar e usar fora do Universo.
 const BRANCAS = [
-  { id: 'coluna', nome: 'Coluna em branco', desc: 'Comunicados e textos livres.', doc: { modelo: 'coluna', miolo: 'vazio' } },
   { id: 'ficha', nome: 'Ficha em branco', desc: 'Tabela de campos para preencher à mão.', doc: { modelo: 'ficha', miolo: 'vazio',
     campos: [{ rotulo: 'Para', valor: '' }, { rotulo: 'Data', valor: '' }, { rotulo: 'Nº', valor: '' }, { rotulo: 'Assunto', valor: '', largo: true }] } },
   { id: 'levantamento', nome: 'Levantamento', desc: 'Ficha com quadrícula de pontos de 5 mm.', doc: { modelo: 'ficha', miolo: 'pontos',
@@ -98,16 +87,16 @@ const MARCAS = [
 ];
 
 const CAMPOS = { // o que cada tipo mostra no formulário
-  carta: ['modelo', 'oficio', 'data', 'local', 'destinatario', 'referencia', 'assunto', 'saudacao', 'corpo', 'fecho', 'assinaturas', 'anexos', 'observacoes'],
-  declaracao: ['modelo', 'data', 'local', 'destinatario', 'titulo', 'corpo', 'fecho', 'assinaturas', 'observacoes'],
-  memorando: ['modelo', 'data', 'remetente', 'destinatario', 'assunto', 'corpo', 'assinaturas', 'observacoes'],
+  carta: ['oficio', 'data', 'local', 'destinatario', 'referencia', 'assunto', 'saudacao', 'corpo', 'fecho', 'assinaturas', 'anexos', 'observacoes'],
+  declaracao: ['data', 'local', 'destinatario', 'titulo', 'corpo', 'fecho', 'assinaturas', 'observacoes'],
+  memorando: ['data', 'destinatario', 'assunto', 'corpo', 'assinaturas', 'observacoes'],
 };
 const ROTULOS = {
   destinatario: ['Para', 'Uma informação por linha: nome, cargo, organização, endereço.'],
-  remetente: ['De', ''], referencia: ['Referência', 'Processo, protocolo ou documento a que o ofício responde.'],
+  referencia: ['Referência', 'Processo, protocolo ou documento a que o ofício responde.'],
   assunto: ['Assunto', ''], titulo: ['Título', ''], saudacao: ['Saudação', 'Ex.: Prezado(a) Fulano,'],
   corpo: ['Texto', 'Parágrafos separados por linha em branco. No começo da linha: # seção · - lista · 1. lista numerada · | tabela | · > nota · **negrito**. Ver “Modelo das folhas” na Biblioteca.'],
-  fecho: ['Fecho', 'Ex.: Atenciosamente,'], anexos: ['Anexos', 'Um por linha.'], local: ['Local', ''],
+  fecho: ['Fecho', 'Ex.: Atenciosamente,'], anexos: ['Anexos', 'Um por linha.'], local: ['Local', 'Opcional. Vazio, só a data aparece.'],
   observacoes: ['Observações internas', 'Não aparecem no documento.'],
 };
 
@@ -207,8 +196,8 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
     } else {
       const t = TIPOS[novoTipo] || TIPOS.carta;
       const odisse = lerOdisse();
-      reg = { tipo: t.tipo || novoTipo, oficio: t.oficio || 0, modelo: new URLSearchParams(location.hash.split('?')[1] || '').get('modelo') || 'coluna',
-        data: hoje(), local: odisse?.endereco?.cidade || 'João Pessoa', assinaturas: '[]',
+      reg = { tipo: t.tipo || novoTipo, oficio: t.oficio || 0,
+        data: hoje(), local: novoTipo === 'declaracao' ? [odisse?.endereco?.cidade || 'João Pessoa', odisse?.endereco?.uf || 'PB'].join(' – ') : '', assinaturas: '[]',
         saudacao: '', fecho: (t.tipo || novoTipo) === 'carta' ? 'Atenciosamente,' : '', titulo: novoTipo === 'declaracao' ? 'Declaração' : '' };
       if (base) Object.assign(reg, base, { id: undefined, codigo: undefined, numero: undefined, versao: undefined, data: hoje() });
     }
@@ -233,15 +222,13 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
 
     const campo = (k) => {
       const v = reg[k] ?? '';
-      if (k === 'modelo') return `<div class="u-campo"><span>Folha</span><div class="docs-escolha">
-        ${['coluna', 'ficha'].map((m) => `<label><input type="radio" name="modelo" value="${m}"${reg.modelo === m ? ' checked' : ''}> ${m === 'coluna' ? 'Coluna' : 'Ficha'}</label>`).join('')}</div></div>`;
       if (k === 'oficio') return `<label class="docs-check"><input type="checkbox" name="oficio"${reg.oficio ? ' checked' : ''}> Ofício (acrescenta referência e anexos)</label>`;
       if (k === 'data') return `<label class="u-campo"><span>Data</span><input type="date" name="data" value="${esc(v)}" required></label>`;
       if (k === 'assinaturas') return `<div class="u-campo"><span>Assinaturas</span><div data-assin></div>
         <small>A rubrica de quem tem iniciais na Equipe sai abaixo da identificação, só no PDF.</small></div>`;
       const [rot, ajuda] = ROTULOS[k] || [k, ''];
       const oficioSo = ['referencia', 'anexos'].includes(k) ? ` data-oficio${reg.oficio ? '' : ' hidden'}` : '';
-      const longo = ['destinatario', 'remetente', 'corpo', 'anexos', 'observacoes'].includes(k);
+      const longo = ['destinatario', 'corpo', 'anexos', 'observacoes'].includes(k);
       return `<label class="u-campo"${oficioSo}><span>${esc(rot)}</span>${longo
         ? `<textarea name="${k}" rows="${k === 'corpo' ? 14 : 3}">${esc(v)}</textarea>`
         : `<input name="${k}" value="${esc(v)}">`}${ajuda ? `<small>${esc(ajuda)}</small>` : ''}</label>`;
@@ -375,21 +362,17 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
 
   // ---- Biblioteca › Modelos de documentos ------------------------------------------
   // Cada modelo em uma caixa (o sistema de caixas da Equipe): a 1ª folha em miniatura, montada pela Marca com um
-  // texto de exemplo, e embaixo Baixar PDF (janela de impressão → Salvar como PDF) e, nos tipos, Usar este modelo.
+  // texto de exemplo, e embaixo os documentos que saem nela e Baixar (janela de impressão → Salvar como PDF).
   const ASSINA_EX = [{ equipe_id: 'exemplo', rubrica: true, nome: 'Nome de quem assina', cargo: 'Cargo', registro: 'CAU/PB A000000-0' }];
   const PARAGRAFOS_EX = 'Primeiro parágrafo do texto, com o assunto do documento apresentado de forma direta.\n\nSegundo parágrafo, com os detalhes, prazos ou condições.\n\nTerceiro parágrafo, para encerrar.';
   const MODELOS = [
-    { id: 'carta', nome: 'Carta', desc: 'Correspondência numerada (CA).', usar: 'carta',
-      reg: { tipo: 'carta', destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Assunto da carta', saudacao: 'Prezados,', corpo: PARAGRAFOS_EX, fecho: 'Atenciosamente,' } },
-    { id: 'oficio', nome: 'Ofício', desc: 'Carta a órgão público, com referência e anexos.', usar: 'oficio',
-      reg: { tipo: 'carta', oficio: 1, destinatario: 'Ao Senhor\nNome do destinatário\nÓrgão', referencia: 'Processo nº 0000/2026', assunto: 'Assunto do ofício', saudacao: 'Senhor(a),', corpo: PARAGRAFOS_EX, fecho: 'Respeitosamente,', anexos: 'Planta de situação\nMemorial descritivo' } },
-    { id: 'declaracao', nome: 'Declaração', desc: 'Declaração assinada pelo estúdio (DE).', usar: 'declaracao',
-      reg: { tipo: 'declaracao', titulo: 'Declaração', corpo: 'Declaramos, para os devidos fins, que o texto da declaração entra aqui.\n\nPor ser verdade, firmamos a presente.', fecho: '' } },
-    { id: 'memorando', nome: 'Memorando', desc: 'Comunicação interna (MI).', usar: 'memorando',
-      reg: { tipo: 'memorando', remetente: 'Coordenação', destinatario: 'Equipe', assunto: 'Assunto do memorando', corpo: PARAGRAFOS_EX } },
+    { id: 'padrao', nome: 'Folha padrão', usos: ['carta', 'oficio', 'declaracao', 'memorando'],
+      desc: 'Cartas, ofícios, declarações e memorandos. Propostas, contratos e balanços saem nela também.',
+      doc: paraMontador({ tipo: 'carta', codigo: 'CA-2026-0000', data: hoje(), destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Assunto do documento',
+        saudacao: 'Prezados,', corpo: PARAGRAFOS_EX, fecho: 'Atenciosamente,', assinaturas: ASSINA_EX }),
+      branco: { modelo: 'padrao', miolo: 'vazio' } },
     ...BRANCAS.map((b) => ({ id: b.id, nome: b.nome, desc: b.desc, doc: b.doc })),
   ];
-  const docDoModelo = (x) => x.doc || paraMontador({ modelo: 'coluna', codigo: `${TIPOS[x.usar]?.sigla || 'CA'}-2026-0000`, data: hoje(), local: 'João Pessoa', assinaturas: ASSINA_EX, ...x.reg });
 
   async function ligarModelos(raiz) {
     if (!raiz) return;
@@ -397,13 +380,11 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
       <div class="modelos-grade">${MODELOS.map((x) => `<article class="u-cartao modelo-doc" data-modelo-id="${x.id}">
         <div class="modelo-folha"><div class="modelo-escala" data-folha></div></div>
         <div class="modelo-txt"><b>${esc(x.nome)}</b><span class="u-apoio">${esc(x.desc)}</span></div>
-        <div class="modelo-acoes"><button type="button" class="u-botao" data-baixar="${x.id}">Baixar PDF</button>
-          ${x.usar ? `<a class="u-botao" href="#/documentos/novo/${x.usar}">Usar este modelo</a>` : ''}</div></article>`).join('')}</div></section>
+        <div class="modelo-acoes">${(x.usos || []).map((u) => `<a class="u-botao" href="#/documentos/novo/${u}">+ ${TIPOS[u].nome}</a>`).join('')}
+          <button type="button" class="u-botao" data-baixar="${x.id}">${x.branco ? 'Baixar em branco' : 'Baixar PDF'}</button></div></article>`).join('')}</div></section>
       <section class="bloco"><details class="docs-modelo" data-modelo><summary><span class="u-rotulo">Modelo das folhas</span>
           <span class="u-apoio">Blocos do texto (seção, lista, tabela, nota) e como escrevê-los. Vale para todos os documentos do estúdio.</span></summary>
         <div class="docs-modelo-grade"><div class="docs-modelo-guia">
-          <div class="docs-escolha" role="radiogroup"><label><input type="radio" name="modelo-ex" value="coluna" checked> Coluna</label>
-            <label><input type="radio" name="modelo-ex" value="ficha"> Ficha</label></div>
           <table class="u-tabela docs-marcas"><thead><tr><th>No começo da linha</th><th>Vira</th></tr></thead><tbody>
             ${MARCAS.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>
           <label class="u-campo"><span>Texto de exemplo</span><textarea rows="16" data-exemplo>${esc(EXEMPLO)}</textarea>
@@ -411,7 +392,7 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
           <div class="docs-modelo-previa"><div class="docs-escala"><div class="docs-modelo-folhas" data-folhas-ex></div></div></div></div></details></section>`;
     raiz.querySelectorAll('[data-baixar]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { const m = await carregarMontador(); const x = MODELOS.find((y) => y.id === b.dataset.baixar); await m.imprimir(docDoModelo(x), rec, `odisse-modelo-${x.id}`); }
+      try { const m = await carregarMontador(); const x = MODELOS.find((y) => y.id === b.dataset.baixar); await m.imprimir(x.branco || x.doc, rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
       catch (e) { toque('Não foi possível montar o modelo: ' + e.message); }
       b.disabled = false;
     }));
@@ -423,8 +404,7 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
       const minha = ++rodadaEx;
       try {
         const m = await carregarMontador();
-        const modelo = raiz.querySelector('[name="modelo-ex"]:checked').value;
-        const doc = paraMontador({ tipo: 'carta', modelo, codigo: 'CA-2026-0000', data: hoje(), local: 'João Pessoa',
+        const doc = paraMontador({ tipo: 'carta', codigo: 'CA-2026-0000', data: hoje(),
           destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Modelo das folhas: todos os blocos', saudacao: 'Prezados,',
           corpo: raiz.querySelector('[data-exemplo]').value, fecho: 'Atenciosamente,',
           assinaturas: [{ equipe_id: 'exemplo', rubrica: true, nome: 'Nome de quem assina', cargo: 'Cargo', registro: 'CAU/PB A000000-0' }] });
@@ -445,7 +425,7 @@ export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
         const art = raiz.querySelector(`[data-modelo-id="${x.id}"]`);
         if (!art || !raiz.isConnected) return;
         const alvo = art.querySelector('[data-folha]'), caixa = alvo.parentElement;
-        await m.montar(alvo, docDoModelo(x), rec);
+        await m.montar(alvo, x.doc, rec);
         const k = caixa.clientWidth / 794;
         Object.assign(alvo.style, { width: '794px', transform: `scale(${k})` });
         caixa.style.height = `${1123 * k}px`;

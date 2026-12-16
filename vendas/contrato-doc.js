@@ -2,7 +2,7 @@
 // Contrato na folha da Marca (emissor de contratos, etapa 2). Monta o conteúdo do contrato no formato do montador
 // de documentos da Marca, seção a seção, como diz a minuta (contrato-minuta.js):
 //   dados com apos: 0 → cláusulas gerais na ordem (as N primeiras antes dos dados com apos: N) → dados com apos: 'fim'.
-// O desenho (Coluna, Ficha…), a prévia e o PDF são os mesmos da proposta (PropostaDoc.montar / .pdf / .modelos).
+// O desenho (folha padrão), a prévia e o PDF são os mesmos da proposta (PropostaDoc.montar / .pdf).
 //
 //   ContratoDoc.doc(ctx)          → doc do montador
 //   ContratoDoc.clausulasAtivas(ctx) → cláusulas gerais que entram, já com as marcas trocadas
@@ -10,7 +10,7 @@
 //   ContratoDoc.extenso(reais)    → "trinta mil reais"
 //   ContratoDoc.faltasParte(p)    → o que falta na qualificação de uma parte
 //
-// ctx = { numero, data, modelo, previa, rubricas, empresa, socio, contratantes, proposta: { codigo, resumo },
+// ctx = { numero, data, previa, rubricas, empresa, socio, contratantes, proposta: { codigo, resumo },
 //         gerais, opcionais, etapaAprovada, inicio, plano, despesas, especificas }
 //   contratante: { tipo: 'pes', nome, sens } | { tipo: 'org', reg, rep: { nome, sens } }
 // Tratamento sempre no masculino ("o CONTRATANTE"); qualificação das pessoas em forma neutra; sem testemunhas.
@@ -173,7 +173,7 @@ const ContratoDoc = (() => {
       if (!ctx.inicio || !etapas.length || typeof OdisseCalc === 'undefined') return [];
       const linhas = OdisseCalc.montarCronograma(ctx.inicio, etapas.map((e) => ({ nome: e.nome, semanas: e.semanas })));
       return [{ texto: `Os serviços seguem o cronograma abaixo, a partir de ${dataBr(ctx.inicio)}:`, depois: [{ tipo: 'tabela',
-        colunas: [{ titulo: 'Etapa' }, { titulo: 'Início', largura: 96 }, { titulo: 'Fim', largura: 96 }, { titulo: 'Duração', alinhar: 'direita', largura: 96 }],
+        colunas: [{ titulo: 'Etapa' }, { titulo: 'Início', largura: 106 }, { titulo: 'Fim', largura: 106 }, { titulo: 'Duração', alinhar: 'direita', largura: 84 }],
         linhas: linhas.map((l) => [l.nome, l.inicio.toLocaleDateString('pt-BR'), l.fim.toLocaleDateString('pt-BR'), semanas(l.semanas)]) }] }];
     },
     valor: (ctx) => {
@@ -238,13 +238,14 @@ const ContratoDoc = (() => {
     }
     const nomes = (ctx.contratantes || []).map((p) => p.tipo === 'org' ? (p.reg?.razao_social || p.reg?.nome) : (p.sens?.nome_completo || p.nome)).filter(Boolean);
     const R = ctx.proposta?.resumo || {};
-    const campos = [{ rotulo: 'Contratante', valor: nomes.join('\n') || '—' }];
-    if (ctx.numero) campos.push({ rotulo: 'Nº', valor: ctx.numero });
-    campos.push({ rotulo: 'Data', valor: dataBr(ctx.data) }, { rotulo: 'Proposta', valor: ctx.proposta?.codigo || '—' },
-      { rotulo: 'Assunto', valor: ['Contrato de prestação de serviços', R.servico, ctx.proposta?.calc?.nomeProjeto].filter(Boolean).join(' · '), largo: true });
     return {
-      modelo: ctx.modelo || 'coluna', miolo: 'texto', codigo: ctx.numero || '', campos,
-      titulo: 'Contrato de prestação de serviços', blocos: B,
+      modelo: 'padrao', miolo: 'texto',
+      identificacao: {
+        interlocutor: nomes.join('\n') || '—', assunto: 'Contrato de prestação de serviços',
+        referencia: [R.servico, ctx.proposta?.calc?.nomeProjeto, ctx.proposta?.codigo && `Proposta ${ctx.proposta.codigo}`].filter(Boolean).join('\n'),
+        data: ctx.data, codigo: ctx.numero || '',
+      },
+      blocos: B,
       fecho: `${e.cidade || 'João Pessoa'}, ${dataExtenso(ctx.data)}.`, assinaturas,
     };
   }

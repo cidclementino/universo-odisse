@@ -147,7 +147,7 @@ const Emissor = (() => {
       await Universo.alterar('contratos', c.id, { versao: atual.versao, situacao: 'cancelado' });
       const k = atual.conteudo ? (typeof atual.conteudo === 'string' ? JSON.parse(atual.conteudo) : atual.conteudo) : {};
       gravarRasc(c.proposta_id, { plano: k.plano ? { tipo: k.plano.tipo, parcelas: k.plano.parcelas, primeiroVenc: k.plano.primeiroVenc, marcos: k.plano.marcos } : null,
-        opcionais: k.opcionais || {}, etapaAprovada: k.etapa_aprovada || '', inicio: k.inicio || '', especificas: k.especificas || '', modelo: k.modelo || 'coluna',
+        opcionais: k.opcionais || {}, etapaAprovada: k.etapa_aprovada || '', inicio: k.inicio || '', especificas: k.especificas || '',
         socio: k.socio_equipe_id || '' });
       V.gaveta.fechar(true);
       location.hash = `#emitir/${c.proposta_id}`;
@@ -261,7 +261,7 @@ const Emissor = (() => {
     const cb = etapas.find((x) => x.sigla === 'CB') || etapas.find((x) => /concep/i.test(x.nome)) || etapas[0];
     return {
       plano: { tipo: 'entrada_boletos', parcelas: Math.min(4, c.maxParcelasBoleto || 8), primeiroVenc: somaDias(inicio, 30), marcos: null },
-      opcionais: {}, etapaAprovada: cb ? cb.nome : '', inicio, especificas: '', modelo: c.modeloDocumento || 'coluna',
+      opcionais: {}, etapaAprovada: cb ? cb.nome : '', inicio, especificas: '',
       socio: (Ed.assinantes[0] || {}).id || '',
     };
   }
@@ -337,7 +337,7 @@ const Emissor = (() => {
   }
   function contexto({ numero = '', data = hojeIso(), previa = true, rubricas = {} } = {}) {
     return {
-      numero, data, previa, rubricas, modelo: R.modelo, empresa: E.empresa, socio: socioEscolhido() || {}, contratantes: partesDoc(),
+      numero, data, previa, rubricas, empresa: E.empresa, socio: socioEscolhido() || {}, contratantes: partesDoc(),
       proposta: { codigo: E.ppt.codigo, resumo: E.resumo, calc: E.calc }, gerais: E.gerais, opcionais: R.opcionais,
       etapaAprovada: R.etapaAprovada, inicio: R.inicio, plano: plano(), despesas: E.despesas, especificas: R.especificas,
     };
@@ -495,8 +495,7 @@ const Emissor = (() => {
   function htmlRevisao() {
     const f = faltas();
     return `${f.length ? `<div class="field-group pendencias"><p class="ct-ed__sub">Falta para emitir</p>${f.map((x) => `<button type="button" class="pendencia" data-ir="${x.passo}">${e(x.texto)}</button>`).join('')}</div>` : ''}
-      <div class="previa-doc__barra"><span class="field__label" style="margin:0">Folha</span><div class="seletor" id="ed-modelos" role="group" aria-label="Folha do documento"></div>
-        <span class="field__hint" style="margin:0">${R._codigo ? `Contrato ${e(R._codigo)}.` : 'Sem número: ele só é gerado ao emitir.'} A rubrica entra só no documento emitido.</span></div>
+      <div class="previa-doc__barra"><span class="field__hint" style="margin:0">${R._codigo ? `Contrato ${e(R._codigo)}.` : 'Sem número: ele só é gerado ao emitir.'} A rubrica entra só no documento emitido.</span></div>
       <div class="previa-doc" id="ed-previa"><p class="small muted">Montando a prévia…</p></div>`;
   }
 
@@ -609,7 +608,6 @@ const Emissor = (() => {
       const alvo = document.getElementById('passo-' + b.dataset.ir);
       if (alvo) alvo.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     });
-    desenharModelos();
   }
 
   async function completarCep(inp, k1, p, cep) {
@@ -619,15 +617,6 @@ const Emissor = (() => {
     const sujo = k1 === 'rep' ? p.repSujo : p.sujo;
     for (const k of ['logradouro', 'bairro', 'cidade', 'uf']) if (!String(alvo[k] || '').trim() && r[k]) { alvo[k] = r[k]; sujo[k] = true; }
     redesenhar('partes', 'revisao'); previa();
-  }
-
-  let modelos = null;
-  async function desenharModelos() {
-    const box = document.getElementById('ed-modelos');
-    if (!box) return;
-    modelos = modelos || await PropostaDoc.modelos();
-    box.innerHTML = modelos.map((m) => `<button type="button" data-modelo="${e(m.id)}" class="${m.id === R.modelo ? 'is-on' : ''}" aria-pressed="${m.id === R.modelo}" title="${e(m.descricao || '')}">${e(m.nome)}</button>`).join('');
-    box.querySelectorAll('[data-modelo]').forEach((b) => b.onclick = () => { R.modelo = b.dataset.modelo; salvarRasc(); desenharModelos(); previa(true); });
   }
 
   function escalar() {
@@ -731,7 +720,7 @@ const Emissor = (() => {
     const pl = plano();
     const cond = ContratoDoc.condicoes(contexto());
     return {
-      proposta: E.ppt.codigo, honorarios: E.honorarios, modelo: R.modelo, inicio: R.inicio, etapa_aprovada: R.etapaAprovada, especificas: R.especificas || '',
+      proposta: E.ppt.codigo, honorarios: E.honorarios, inicio: R.inicio, etapa_aprovada: R.etapaAprovada, especificas: R.especificas || '',
       socio_equipe_id: R.socio, plano: { tipo: pl.tipo, parcelas: pl.parcelas || null, primeiroVenc: R.plano.primeiroVenc || null, marcos: pl.marcos || null,
         descricao: pl.descricao, linhas: pl.linhas, valorTotal: pl.valorTotal },
       opcionais: Object.fromEntries((E.gerais || []).filter((c) => c.tipo === 'opcional').map((c) => [c.id, ContratoDoc.entra(c, contexto(), cond)])),

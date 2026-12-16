@@ -165,7 +165,6 @@ function estadoInicial() {
     clausulasQtd: {},             // evento → número que entra no lugar do N
     semanasManual: {},            // etapa → semanas digitadas (valem com prazosPersonalizados, ou onde o PGT não tem prazo)
     prazosPersonalizados: false,
-    modeloDocumento: 'coluna',    // folha da Marca (Coluna, Ficha…)
     icValores: { empenho_porte: 1, qtd_especialistas: 1, qtd_aprovacoes: 1, grau_detalhamento: 1, grau_resp_civil: 1, grau_intervencao_cliente: 1, expectativa_plastica: 1, grau_controle_custo: 1, indefinicao_escopo: 1, indefinicao_prazo: 1, demanda_midia: 1 },
     reducaoEscopoPercentual: 1,
     dataInicio: hojeISO(),
@@ -479,20 +478,9 @@ function escalarPrevia() {
   if (alvo) alvo.style.setProperty('--k', String(Math.min(0.8, ((alvo.clientWidth || 794) - 24) / 794)));
 }
 window.addEventListener('resize', escalarPrevia);
-async function desenharModelos() {
-  const box = document.getElementById('previa-modelos');
-  if (!box) return;
-  listaModelos = listaModelos || await PropostaDoc.modelos();
-  const atual = STATE.modeloDocumento || listaModelos[0].id;
-  box.innerHTML = listaModelos.map((m) => `<button type="button" data-modelo="${escHtml(m.id)}" class="${m.id === atual ? 'is-on' : ''}" aria-pressed="${m.id === atual}" title="${escHtml(m.descricao || '')}">${escHtml(m.nome)}</button>`).join('');
-  box.querySelectorAll('[data-modelo]').forEach((b) => b.onclick = () => {
-    STATE.modeloDocumento = b.dataset.modelo; salvarRascunho(); desenharModelos(); atualizarPreviaPdf(true);
-  });
-}
 function atualizarPreviaPdf(agora) {
   const caixa = document.getElementById('previa-doc');
   if (!caixa) return;
-  desenharModelos();
   if (folhasPrevia && assinaturaPrevia) { caixa.replaceChildren(folhasPrevia); escalarPrevia(); }
   clearTimeout(tPrevia);
   tPrevia = setTimeout(async () => {
@@ -501,7 +489,7 @@ function atualizarPreviaPdf(agora) {
     if (assinatura === assinaturaPrevia && folhasPrevia) return;
     try {
       recalcular(STATE);
-      const d = PropostaDoc.doc(STATE, DATA, { modelo: STATE.modeloDocumento || 'coluna', numero: STATE.numeroProposta || '', previa: true });
+      const d = PropostaDoc.doc(STATE, DATA, { numero: STATE.numeroProposta || '', previa: true });
       const nova = document.createElement('div');
       nova.className = 'previa-doc__folhas';
       // monta fora da vista (o montador mede as folhas) e troca de uma vez
@@ -555,7 +543,7 @@ async function emitir() {
       salvarRascunho();
     }
     const rubricas = STATE._propostaId && !STATE._simulacao ? await Comercial.lerRubricas(STATE).catch(() => ({})) : {};
-    const d = PropostaDoc.doc(STATE, DATA, { modelo: STATE.modeloDocumento || 'coluna', numero: STATE.numeroProposta, rubricas });
+    const d = PropostaDoc.doc(STATE, DATA, { numero: STATE.numeroProposta, rubricas });
     const blob = await PropostaDoc.pdf(d);
     const nome = PropostaDoc.nomeArquivo(STATE, STATE.numeroProposta);
     if (STATE._propostaId && !STATE._pdfCongelado) {

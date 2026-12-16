@@ -1,30 +1,30 @@
 // ==========================================================================
 // Proposta na folha da Marca. Monta o conteúdo da proposta no formato do montador de documentos
-// da Marca (marca.odisse.com.br/v1/documentos): o desenho (Coluna, Ficha e os que vierem) é todo de lá.
-//   PropostaDoc.doc(state, data, { modelo, numero, rubricas, previa })  → doc do montador
-//   PropostaDoc.modelos()      → folhas disponíveis (lidas da Marca)
+// da Marca (marca.odisse.com.br/v1/documentos): o desenho da folha padrão é todo de lá.
+//   PropostaDoc.doc(state, data, { numero, rubricas, previa })  → doc do montador
 //   PropostaDoc.montar(el, doc) → desenha as folhas na página (prévia)
 //   PropostaDoc.pdf(doc)        → Blob do PDF (desenhista da Marca, texto selecionável)
-// Propostas antigas (sem esta folha) continuam remontando pelo pdf.js.
+// Só as propostas anteriores à leitura do PGT (versão 1) continuam remontando pelo pdf.js.
 // ==========================================================================
 const PropostaDoc = (() => {
   const MARCA = 'https://marca.odisse.com.br/v1/documentos/';
+  const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
   let mod = null, modPdf = null, rec = null;
   async function carregar() {
     if (!mod) mod = await import(MARCA + 'documentos.js');
     if (!rec) rec = await mod.recursos();
     return mod;
   }
-  async function modelos() {
-    try { return (await carregar()).MODELOS || [{ id: 'coluna', nome: 'Coluna' }, { id: 'ficha', nome: 'Ficha' }]; }
-    catch (_) { return [{ id: 'coluna', nome: 'Coluna' }, { id: 'ficha', nome: 'Ficha' }]; }
-  }
   async function montar(el, doc) { const m = await carregar(); return m.montar(el, doc, rec); }
   async function pdf(doc) {
     await carregar();
     if (!modPdf) modPdf = await import(MARCA + 'pdf.js');
-    await OdissePdf.preparar();     // jsPDF e a Inter em TTF (fonts-inter.js)
-    return modPdf.pdf(doc, rec, { jsPDF: window.jspdf.jsPDF, fontes: { normal: INTER_REGULAR_B64, negrito: INTER_BOLD_B64 } });
+    if (!window.jspdf) await new Promise((ok, erro) => {
+      const s = document.createElement('script');
+      s.src = JSPDF; s.onload = ok; s.onerror = () => erro(new Error('não foi possível carregar ' + JSPDF));
+      document.head.append(s);
+    });
+    return modPdf.pdf(doc, rec, { jsPDF: window.jspdf.jsPDF });
   }
 
   const fmt = (v) => OdisseCalc.fmtMoeda(v);
@@ -33,12 +33,12 @@ const PropostaDoc = (() => {
   const sem = (n) => `${String(n).replace('.', ',')} ${n === 1 ? 'semana' : 'semanas'}`;
   const paragrafos = (t) => String(t || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
 
-  function doc(state, data, { modelo = 'coluna', numero = '', rubricas = {}, previa = false } = {}) {
+  function doc(state, data, { numero = '', rubricas = {}, previa = false } = {}) {
     const R = state.resumo && state.resumo.fases ? state.resumo : resumoProposta(state);
     const r = state._calcResult;
     const simulacao = !!state._simulacao;
     const c = state.cliente || {};
-    const hoje = state.dataProposta ? new Date(state.dataProposta + 'T00:00:00') : new Date();
+    const hoje = state.dataProposta || new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
     const im = state.imovel || {};
     const end = [[im.logradouro, im.numero].filter(Boolean).join(', ') + (im.complemento ? ' – ' + im.complemento : ''), im.bairro, im.cidadeUf].filter(Boolean).join(', ');
     const B = [];
@@ -77,7 +77,7 @@ const PropostaDoc = (() => {
       secao('Cronograma');
       p('A prestação do serviço ocorrerá de acordo com o planejamento preliminar abaixo:');
       const linhas = OdisseCalc.montarCronograma(state.dataInicio, comPrazo);
-      B.push({ tipo: 'tabela', colunas: [{ titulo: 'Etapa' }, { titulo: 'Início', largura: 96 }, { titulo: 'Fim', largura: 96 }, { titulo: 'Duração', alinhar: 'direita', largura: 96 }],
+      B.push({ tipo: 'tabela', colunas: [{ titulo: 'Etapa' }, { titulo: 'Início', largura: 106 }, { titulo: 'Fim', largura: 106 }, { titulo: 'Duração', alinhar: 'direita', largura: 84 }],
         linhas: [...linhas.map((l) => [l.nome, fmtD(l.inicio), fmtD(l.fim), sem(l.semanas)]),
           ...obra.map((e) => [e.nome, 'com a obra', '', 'acompanha a obra'])] });
       if (obra.length) B.push({ tipo: 'nota', texto: 'O acompanhamento da obra segue o cronograma da construção e não entra no prazo de desenvolvimento do projeto.' });
@@ -121,14 +121,14 @@ const PropostaDoc = (() => {
       rubrica: previa ? (a.rubrica ? 'caixa' : undefined) : (a.equipe_id && rubricas[a.equipe_id]) || undefined,
     }));
 
-    const assunto = [simulacao ? 'Simulação de honorários' : 'Proposta comercial', R.servico, state.nomeProjeto].filter(Boolean).join(' · ');
-    const campos = [{ rotulo: 'Para', valor: [c.nome || (simulacao ? 'Simulação, sem cliente' : '—'), c.email].filter(Boolean).join('\n') }];
-    if (numero) campos.push({ rotulo: 'Nº', valor: numero });
-    campos.push({ rotulo: 'Data', valor: fmtD(hoje) }, { rotulo: 'Validade', valor: '30 dias' }, { rotulo: 'Assunto', valor: assunto, largo: true });
-
     return {
-      modelo, miolo: 'texto', codigo: numero || '', campos,
-      titulo: simulacao ? 'Simulação de honorários' : 'Proposta comercial',
+      modelo: 'padrao', miolo: 'texto',
+      identificacao: {
+        interlocutor: [c.nome || (simulacao ? 'Simulação, sem cliente' : '—'), c.email].filter(Boolean).join('\n'),
+        assunto: simulacao ? 'Simulação de honorários' : 'Proposta comercial',
+        referencia: [R.servico, state.nomeProjeto].filter(Boolean).join('\n'),
+        data: hoje, validade: 'Válida por 30 dias', codigo: numero || '',
+      },
       saudacao: c.nome ? `${c.nome},` : '',
       paragrafos: [simulacao
         ? 'Esta simulação estima os honorários do Odisse para o serviço descrito abaixo, com entendimento do escopo, cronograma e valores calculados como numa proposta comercial.'
@@ -141,5 +141,5 @@ const PropostaDoc = (() => {
     ? `${numero || 'Simulacao'}_simulacao${state.cliente && state.cliente.nome ? '_' + state.cliente.nome.replace(/[^\w]+/g, '_') : ''}.pdf`
     : `${numero || 'Proposta'}_${((state.cliente && state.cliente.nome) || 'cliente').replace(/[^\w]+/g, '_')}.pdf`;
 
-  return { doc, modelos, montar, pdf, nomeArquivo };
+  return { doc, montar, pdf, nomeArquivo };
 })();
