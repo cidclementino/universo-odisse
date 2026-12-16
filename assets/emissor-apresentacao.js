@@ -41,7 +41,7 @@ function editar(raiz, ctx, reg, gravarJa) {
   const G = gravador({ api, tabela: 'apresentacoes', reg,
     ler: () => ({ ...Object.fromEntries(CAMPOS.map((k) => [k, M[k] === '' ? null : M[k]])), paginas: M.paginas }),
     aoEstado: (e, x) => { const el = raiz.querySelector('[data-estado]'); if (!el) return; el.textContent = e === 'salvo' ? `Salvo às ${x}` : ESTADOS[e]; el.classList.toggle('is-erro', e === 'erro' || e === 'conflito'); if (e === 'erro') el.title = x; },
-    aoCriar: (r) => { if (location.hash.startsWith('#/documentos/nova')) history.replaceState(null, '', '#/documentos/' + r.id); } });
+    aoCriar: (r) => { if (location.hash.startsWith('#/documentos/nova')) history.replaceState(null, '', '#/documentos/' + r.id); barra(); } });
   const emitido = () => G.reg.situacao === 'emitido';
 
   // imagens: a média na tela, a grande no PDF. Enquanto não chega, a moldura fica vazia e a página se refaz depois.
