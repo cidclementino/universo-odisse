@@ -1050,11 +1050,10 @@ button.mk-alca:focus-visible { outline: 2px solid var(--ui-foco); }
 body.vista-editor.editor-barra-dupla .ferramenta-marketing { grid-template-rows: auto minmax(0, 1fr); }
 .editor-barra-dupla .pub-barra { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 8px 12px; }
 .editor-barra-dupla .pub-titulo { flex: 1; width: 100%; }
-.editor-barra-dupla .pub-salvar { grid-column: 1 / -1; justify-self: stretch; gap: 6px; }
-.editor-barra-dupla .pub-salvar .ui-acao { flex: 1 1 auto; justify-content: center; padding-inline: 6px; white-space: nowrap; }
+.editor-barra-dupla .pub-salvar { grid-column: 1 / -1; justify-self: end; }
 /* celular: o palco em cima, a coluna embaixo */
 .editor-celular .sinc:not([data-estado="erro"]) #sincTxt { display: none; }
-.editor-celular .pub-salvar .ui-acao { font-size: 12px; }
+.editor-celular .pub-salvar { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .editor-celular .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto minmax(0, 40%); }
 .editor-celular .palco { grid-area: 1 / 1; }
 .editor-celular .lado-abas { grid-area: 2 / 1; border-right: 0; border-top: 1px solid var(--linha); }
