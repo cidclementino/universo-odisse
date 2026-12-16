@@ -158,6 +158,9 @@ repositório; rotas versionadas.
   tipos no código (`worker/dados/credenciais.js`), sem CHECK. Vencido gera aviso na Início até ser substituído
   (`substitui_id`, uma vez só). Senhas de portais nunca entram.
 - **Documentos** (carta, ofício, declaração, memorando): o banco guarda só o conteúdo; a folha é desenhada pela Marca.
+  Uma folha só, a padrão, para documentos avulsos, propostas, contratos e balanços de KPIs: a identificação sai sem rótulos, em ordem
+  fixa (interlocutor; assunto; referência; local, data e validade; tipo e código), e item vazio não aparece. Nos bancos, o nome
+  dela continua `coluna`. A Ficha fica para fichas, levantamentos e materiais do PGT. Memorando não tem "De": quem assina já diz.
   Ofício é opção da carta. Numeração por sigla e ano (`CA-2026-0001`). Só a marca-mãe no timbrado. Folhas em branco
   não viram registro.
 - **Textos dos Canais** (`ferramentas_textos`): descrição editada por cima do `ferramentas.json`.

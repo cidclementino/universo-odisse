@@ -264,6 +264,10 @@ const Comercial = (() => {
     if (!estado) throw new Error('esta proposta não tem os dados do cálculo');
     estado.numeroProposta = proposta.codigo;
     estado._simulacao = !!proposta.simulacao;
+    if (estado.versao === 2) {
+      baixarBlob(await PropostaDoc.pdf(PropostaDoc.doc(estado, data, { numero: proposta.codigo })), PropostaDoc.nomeArquivo(estado, proposta.codigo));
+      return 'remontado';
+    }
     await OdissePdf.preparar();
     const { doc, nomeArquivo } = OdissePdf.montar(estado, data);
     doc.save(nomeArquivo);

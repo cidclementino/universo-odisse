@@ -88,7 +88,7 @@ function desenharMateriais() {
         <span class="mt-mini" data-mt-mini="${m.id}" aria-hidden="true"><span class="mt-mini__folhas"></span></span>
         <span class="mt-nome"><b>${escHtml(m.nome)}</b><small>${(m.campos || []).length} campo${(m.campos || []).length === 1 ? '' : 's'}</small></span>
         <span><span class="pg-etq">${escHtml(mtNome(MT_TIPOS, m.tipo))}</span></span>
-        <span class="pg-apoio">${m.folha === 'coluna' ? 'Coluna' : 'Ficha'}</span>
+        <span class="pg-apoio">${m.folha === 'coluna' ? 'Padrão' : 'Ficha'}</span>
         <span>${n ? `${n} ${n > 1 ? 'cartões' : 'cartão'}` : '<span class="pg-etq tracejada">sem ligação</span>'}</span>
         <span class="pg-caixa" aria-hidden="true">${MT_IC.lapis}</span></a>`;
     }).join('')}</div>`
@@ -150,7 +150,7 @@ function mtDesenharEditor(el, id) {
       ${campo('Tipo', seletor('tipo', MT_TIPOS, 'Tipo'))}
       ${campo('Para que serve', `<textarea data-mt-txt="descricao" rows="2" maxlength="2000">${escHtml(r.descricao || '')}</textarea>`)}</div>`);
   const bFolha = bloco('mt-folha', 'Folha', `<div class="mt-cols mt-cols--linha">
-      ${campo('Folha', seletor('folha', [['coluna', 'Coluna'], ['ficha', 'Ficha']], 'Folha'))}
+      ${campo('Folha', seletor('folha', [['coluna', 'Padrão'], ['ficha', 'Ficha']], 'Folha'))}
       ${campo('Miolo', seletor('miolo', [['texto', 'Campos'], ['vazio', 'Livre'], ['pontos', 'Quadrícula']], 'Miolo'))}
       ${campo('Quem preenche', seletor('preenche', [['estudio', 'Estúdio'], ['cliente', 'Cliente'], ['ambos', 'Ambos']], 'Quem preenche'))}
       ${campo('Ao concluir', seletor('prova', [['1', 'Vira prova'], ['0', 'Só guarda']], 'Ao concluir'))}</div>`);

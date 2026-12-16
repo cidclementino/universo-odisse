@@ -177,9 +177,8 @@
 .docs-tabela td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .docs-editor { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: var(--u-esp-6); align-items: start; margin-top: var(--u-esp-6); }
 .docs-form { position: sticky; top: var(--u-esp-4); max-height: calc(100vh - 32px); overflow: auto; padding-right: var(--u-esp-2); }
-.docs-escolha { display: flex; gap: var(--u-esp-5); }
-.docs-escolha label, .docs-check { display: flex; gap: var(--u-esp-2); align-items: center; font-size: var(--u-t-corpo); cursor: pointer; }
-.u-campo .docs-escolha input, .docs-check input { width: auto; margin: 0; }
+.docs-check { display: flex; gap: var(--u-esp-2); align-items: center; font-size: var(--u-t-corpo); cursor: pointer; }
+.docs-check input { width: auto; margin: 0; }
 .docs-check { margin-bottom: var(--u-esp-4); }
 .docs-previa { min-width: 0; }
 .docs-escala { position: relative; overflow: hidden; }

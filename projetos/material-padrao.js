@@ -56,7 +56,7 @@ const MP = (() => {
         blocos.push({ tipo: 'tabela', colunas: cols.map((t) => ({ titulo: t })), linhas });
       } else if (c.tipo === 'assinatura') assinaturas.push({ nome: rot, cargo: '' });
     }
-    return { modelo: m.folha === 'coluna' ? 'coluna' : 'ficha', miolo: m.miolo || 'texto', codigo: (dados && dados.codigo) || 'OA-AAAA-000', titulo: m.nome, campos, blocos, assinaturas };
+    return { modelo: m.folha === 'coluna' ? 'padrao' : 'ficha', miolo: m.miolo || 'texto', codigo: (dados && dados.codigo) || 'OA-AAAA-000', titulo: m.nome, campos, blocos, assinaturas };
   }
   let mod = null; let rec = null;
   async function montar(caixa, d) {

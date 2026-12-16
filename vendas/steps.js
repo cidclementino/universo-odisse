@@ -823,8 +823,6 @@ STEPS.push({
       <div class="field-group">
         <h3 class="bloco__titulo">Prévia do documento</h3>
         <div class="previa-doc__barra">
-          <span class="field__label" style="margin:0">Folha</span>
-          <div class="seletor" id="previa-modelos" role="group" aria-label="Folha do documento"></div>
           <span class="field__hint" style="margin:0">${state.numeroProposta ? `Proposta ${escHtml(state.numeroProposta)}.` : 'Sem número: ele só é gerado ao emitir.'} A rubrica entra só no documento emitido.</span>
         </div>
         <div class="previa-doc" id="previa-doc"><p class="small muted">Montando a prévia…</p></div>

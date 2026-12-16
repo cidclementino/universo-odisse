@@ -8,7 +8,7 @@
 //                          a leitura do mês e a expectativa; nas notas, o que ainda não tem dados.
 //   Metas (#/kpis/metas)   uma Seção por tema com a Lista de três campos (mínimo, adequado, excelente); Barra de salvar.
 // Uma leitura só (GET /api/kpis?mes=, worker/kpis.js). Balanço do mês: o servidor fecha sozinho no dia 1º e
-// congela os números; o PDF é desenhado deles pelo desenhista da Marca (folha Coluna), sempre igual.
+// congela os números; o PDF é desenhado deles pelo desenhista da Marca (folha padrão), sempre igual.
 
 import { lerCopia, gravarCopia, igual } from './memoria.js';
 import { abas as abasV2, cabecalho as cabV2, numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao } from '../base/v2/componentes.js';
@@ -16,7 +16,6 @@ import { abas as abasV2, cabecalho as cabV2, numeros, segmentado, secao, bandeja
 const COPIA = 'kpis';
 const MARCA = 'https://marca.odisse.com.br/v1/documentos/';
 const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-const FONTES = '/vendas/fonts-inter.js';
 const METRICAS = '/marketing/#/metricas';
 const SITE_PAINEL = 'https://www.odisse.com.br/admin/';
 const FUNIL = '/vendas/crm.html';
@@ -105,7 +104,6 @@ async function prepararPdf() {
   if (!rec) rec = await modDoc.recursos();
   if (!modPdf) modPdf = await import(MARCA + 'pdf.js');
   if (!window.jspdf) await script(JSPDF);
-  if (typeof window.INTER_REGULAR_B64 === 'undefined' && typeof INTER_REGULAR_B64 === 'undefined') await script(FONTES);
 }
 
 // Conteúdo do balanço na folha da Marca. `b` = balanço congelado (ou a prévia do mês corrente).
@@ -135,11 +133,11 @@ export function docDoBalanco(b, indicadores) {
   };
   const origens = Object.entries(b.origens || {}).sort((x, y) => y[1] - x[1]);
   const cob = b.cobertura || {};
-  const feito = b.feito_em ? new Date(b.feito_em).toLocaleDateString('pt-BR') : 'prévia, ainda não fechado';
+  const dia = b.feito_em && new Date(b.feito_em);
+  const feito = dia ? `Fechado em ${dia.getDate()}/${Maius(NOME_MES[dia.getMonth()])}/${dia.getFullYear()}` : 'Prévia, ainda não fechado';
   return {
-    modelo: 'coluna', miolo: 'texto', codigo: `KPI-${b.mes}`,
-    campos: [{ rotulo: 'Período', valor: Maius(nomeMes(b.mes, true)) }, { rotulo: 'Fechado em', valor: feito }],
-    titulo: `Balanço de KPIs de ${nomeMes(b.mes, true)}`,
+    modelo: 'padrao', miolo: 'texto',
+    identificacao: { assunto: `Balanço de KPIs de ${nomeMes(b.mes, true)}`, data: feito, codigo: `KPI-${b.mes}` },
     blocos: [
       { tipo: 'secao', texto: 'Resultado do mês' },
       { tipo: 'paragrafo', texto: 'Comercial', negrito: true }, tabela('comercial'),
@@ -179,10 +177,7 @@ function tabelaTri(b, indicadores) {
 
 export async function pdfDoBalanco(b, indicadores, { baixar = false, janela = null } = {}) {
   await prepararPdf();
-  const blob = await modPdf.pdf(docDoBalanco(b, indicadores), rec, {
-    jsPDF: window.jspdf.jsPDF,
-    fontes: { normal: globalThis.INTER_REGULAR_B64 ?? INTER_REGULAR_B64, negrito: globalThis.INTER_BOLD_B64 ?? INTER_BOLD_B64 },
-  });
+  const blob = await modPdf.pdf(docDoBalanco(b, indicadores), rec, { jsPDF: window.jspdf.jsPDF });
   const url = URL.createObjectURL(blob);
   if (baixar) {
     const a = Object.assign(document.createElement('a'), { href: url, download: `kpis-${b.mes}.pdf` });
