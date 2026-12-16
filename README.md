@@ -14,7 +14,7 @@ grupo (Comercial, Produção, Produtos, Marketing), que moram nas suas pastas; e
 | **Início** | O que importa hoje | `#/` |
 | **KPIs** | Números do mês e balanço | `#/kpis` |
 | **Financeiro** | Despesas fixas e previsão de custos do ano | `#/financeiro` |
-| **Perfil** | Quem somos, em abas: Empresa · Equipe · Marca · Canais · Credenciais. A Equipe (pessoas, cargos, títulos, registro, foto, assinatura, bios) é lida por todas as ferramentas; a Marca edita o `odisse.json` em PT/EN e recebe logos | `#/empresa`, `#/equipe`, `#/marca`, `#/canais`, `#/credenciais` |
+| **Perfil** | Quem somos, em abas: Empresa · Equipe · Marca · Canais · Credenciais. A Equipe (pessoas, cargos, títulos, registro, foto, assinatura, bios) é lida por todas as ferramentas; a Marca edita o `odisse.json` em PT/EN e recebe logos (no envio, o quadro do SVG é ajustado ao desenho, com 3% de afastamento; avatar, quadrado com 7%) | `#/empresa`, `#/equipe`, `#/marca`, `#/canais`, `#/credenciais` |
 | **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
 | **Links** | A página de links (pública em links.odisse.com.br) | `#/links` |
 | **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/acervo`, `#/pastas`, `#/padroes` |

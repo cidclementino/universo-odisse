@@ -90,6 +90,12 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
         <div class="u-campo mc-campo"><span>Endereço</span><div class="mc-copiar"><code>${esc(MARCA.replace('https://', '') + p.arquivo)}</code><button type="button" class="ui-acao" data-copiar="${esc(MARCA + p.arquivo)}">Copiar</button></div></div>`,
       acoes: `<a class="ui-botao-largo" href="${esc(src(p.arquivo))}" download="${esc(p.arquivo.split('/').pop())}" data-baixar>Baixar SVG</a>
         <button type="button" class="ui-acao mc-larga" data-trocar-peca>Substituir arquivo</button>` });
+    // logo gravado com margens sobrando (ou cortado): oferece o ajuste, pelo mesmo envio
+    arquivoAtual(p.arquivo).then((t) => enquadrar(t, p.atr.id)).then((q) => {
+      const cheio = p.atr.id === 'avatar' ? 1 - 3 * AFASTAMENTO_AVATAR : .92;
+      if (!q?.mudou || !g.isConnected || Math.max(...q.antes) >= cheio) return;
+      g.querySelector('.mc-pv')?.insertAdjacentHTML('afterend', `<div class="mc-ajuste"><span>O desenho ocupa ${pct(q.antes[0])} da largura e ${pct(q.antes[1])} da altura do arquivo.</span><button type="button" class="ui-acao" data-ajustar-peca>Ajustar às margens</button></div>`);
+    }).catch(() => { /* sem medida, sem oferta */ });
     g.addEventListener('input', (ev) => {
       if (!ev.target.dataset.k) return;
       gravarCampo(ev.target);
@@ -98,6 +104,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     g.addEventListener('click', async (ev) => {
       const c = ev.target.closest('[data-copiar]');
       if (c) { try { await navigator.clipboard.writeText(c.dataset.copiar); toque('Endereço copiado'); } catch { toque('Não foi possível copiar'); } }
+      if (ev.target.closest('[data-ajustar-peca]') && podeEnviar()) { gaveta.fechar(); abrirLogo(n.id, p.atr.id, p.arquivo); }
       if (ev.target.closest('[data-trocar-peca]') && podeEnviar()) { gaveta.fechar(); abrirLogo(n.id, p.atr.id); }
       const b = ev.target.closest('[data-baixar]');
       if (b) { // outro domínio: sem baixar o conteúdo antes, o navegador só abriria o arquivo
@@ -408,10 +415,74 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const saida = new XMLSerializer().serializeToString(svg).replace(/\n\s*\n/g, '\n');
     return ehMono(saida) ? { svg: saida, ajuste: vazado ? 'vazado' : fundo ? 'fundo' : 'cor' } : como('Tem cores que não dá para ajustar');
   }
-  const proporcao = (svg) => {
-    const vb = String(svg).match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
-    return vb ? [+vb[1], +vb[2]] : null;
+
+  // ---- enquadramento ----
+  // Todo logo é gravado com o quadro justo ao desenho: as margens que vieram do arquivo saem e fica só o afastamento abaixo.
+  // Os sites dão a altura do quadro; com ele justo, a altura pedida é a do logo. Só o quadro (viewBox) muda: o desenho não é
+  // tocado, por isso não distorce. O avatar é a exceção: quadro quadrado, com o desenho centrado e o mesmo respiro do favicon.
+  const AFASTAMENTO = .03;      // em cada lado, sobre o menor lado do desenho
+  const AFASTAMENTO_AVATAR = .07; // em cada lado, sobre o lado do quadrado
+  const numeros = (v) => { const n = String(v || '').trim().split(/[\s,]+/).map(Number); return n.length === 4 && n.every(Number.isFinite) && n[2] > 0 && n[3] > 0 ? n : null; };
+  const lerSvg = (texto) => {
+    const svg = new DOMParser().parseFromString(String(texto).replace(/<!DOCTYPE[^>]*>/i, ''), 'image/svg+xml').documentElement;
+    return svg.localName === 'svg' && !svg.querySelector('parsererror') ? svg : null;
   };
+  const quadroDe = (svg) => numeros(svg.getAttribute('viewBox')) || numeros(`0 0 ${parseFloat(svg.getAttribute('width'))} ${parseFloat(svg.getAttribute('height'))}`);
+
+  // onde há desenho dentro do quadro [x, y, largura, altura], medido pelos pixels pintados: vale para qualquer arquivo (traço,
+  // máscara, recorte, texto). Mede duas vezes; a segunda de perto, para o número sair fino.
+  async function medirDesenho(svg, quadro) {
+    let [x, y, l, a] = quadro;
+    for (let vez = 0; vez < 2; vez++) {
+      const k = 1600 / Math.max(l, a), L = Math.max(1, Math.round(l * k)), A = Math.max(1, Math.round(a * k));
+      const copia = svg.cloneNode(true);
+      for (const [n, v] of Object.entries({ viewBox: `${x} ${y} ${l} ${a}`, width: L, height: A, preserveAspectRatio: 'none', overflow: 'hidden' })) copia.setAttribute(n, v);
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copia)], { type: 'image/svg+xml' }));
+      try {
+        const im = new Image(); im.src = url; await im.decode();
+        const tela = Object.assign(document.createElement('canvas'), { width: L, height: A }), c = tela.getContext('2d', { willReadFrequently: true });
+        c.drawImage(im, 0, 0, L, A);
+        const px = c.getImageData(0, 0, L, A).data;
+        let x1 = L, y1 = A, x2 = -1, y2 = -1;
+        for (let j = 0, i = 3; j < A; j++) for (let h = 0; h < L; h++, i += 4) if (px[i] > 24) { if (h < x1) x1 = h; if (h > x2) x2 = h; if (j < y1) y1 = j; if (j > y2) y2 = j; }
+        if (x2 < 0) return null;
+        const u = l / L, v = a / A, folga = vez ? 0 : 2; // na primeira, 2 px de sobra para a segunda não cortar a borda
+        const nx = Math.max(x, x + (x1 - folga) * u), ny = Math.max(y, y + (y1 - folga) * v);
+        l = Math.min(x + l, x + (x2 + 1 + folga) * u) - nx; a = Math.min(y + a, y + (y2 + 1 + folga) * v) - ny; x = nx; y = ny;
+      } finally { URL.revokeObjectURL(url); }
+    }
+    return [x, y, l, a];
+  }
+
+  // Devolve { svg, caixa, antes, quadro, mudou }: antes = o quanto o desenho ocupava do quadro que veio (largura e altura, 0 a 1).
+  async function enquadrar(texto, atribuicao) {
+    const svg = lerSvg(texto), veio = svg && quadroDe(svg), caixa = veio && await medirDesenho(svg, veio);
+    if (!caixa) return null;
+    const [x, y, l, a] = caixa, antes = [l / veio[2], a / veio[3]], n = (v) => +v.toFixed(2);
+    let quadro;
+    if (atribuicao === 'avatar') {
+      // avatar com fundo próprio, que já cobre o quadrado: fica como veio
+      if (Math.min(...antes) > .99 && Math.abs(l / a - 1) < .02) return { svg: texto, caixa, antes, quadro: veio, mudou: false };
+      const lado = Math.max(l, a) / (1 - 2 * AFASTAMENTO_AVATAR);
+      quadro = [x + l / 2 - lado / 2, y + a / 2 - lado / 2, lado, lado];
+    } else {
+      const m = Math.min(l, a) * AFASTAMENTO;
+      quadro = [x - m, y - m, l + 2 * m, a + 2 * m];
+    }
+    // já está justo (diferença de menos de 1% em cada lado): não mexe
+    const mudou = quadro.some((v, i) => Math.abs(v - veio[i]) > Math.min(quadro[2], quadro[3]) * .01);
+    if (!mudou) return { svg: texto, caixa, antes, quadro: veio, mudou };
+    // a máscara dos desenhos vazados cobre o quadro antigo: acompanha o novo
+    svg.querySelectorAll('mask[id^="vazado-"], rect[mask^="url(#vazado-"]').forEach((e) => ['x', 'y', 'width', 'height'].forEach((k, i) => e.setAttribute(k, n(quadro[i]))));
+    // topo das maiúsculas das assinaturas (os documentos A4 alinham por ele): conta a partir do topo do quadro
+    if (svg.hasAttribute('data-topo-maiusculas')) svg.setAttribute('data-topo-maiusculas', n(Number(svg.getAttribute('data-topo-maiusculas')) + veio[1] - quadro[1]));
+    svg.setAttribute('viewBox', quadro.map(n).join(' '));
+    svg.setAttribute('width', n(quadro[2])); svg.setAttribute('height', n(quadro[3]));
+    svg.removeAttribute('preserveAspectRatio');
+    svg.setAttribute('data-caixa', caixa.map(n).join(' '));
+    return { svg: new XMLSerializer().serializeToString(svg), caixa, antes, quadro, mudou };
+  }
+  const pct = (v) => `${Math.round(v * 100)}%`;
   const distancia = (a, b) => {
     const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
     return Math.hypot((x >> 16) - (y >> 16), ((x >> 8) & 255) - ((y >> 8) & 255), (x & 255) - (y & 255));
@@ -435,9 +506,14 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     if (temSvg) {
       const ruim = svgSeguroLocal(envio.svg);
       conferencia.push(ruim ? ['erro', `Não pode ser enviado: ${ruim}.`] : ['ok', 'SVG só com desenho (sem scripts nem imagens embutidas)']);
-      const pr = proporcao(envio.svg);
-      if (pr) conferencia.push(Math.abs(pr[0] - pr[1]) < 0.5 ? ['ok', `Proporção quadrada (${pr[0]} × ${pr[1]})`] : ['info', `Proporção ${pr[0]} × ${pr[1]} (não quadrada)`]);
-      else conferencia.push(['erro', 'Sem viewBox: exporte de novo com viewBox']);
+      const q = envio.quadro, avatar = envio.atribuicao === 'avatar';
+      if (!q) conferencia.push(ruim ? ['info', 'Tamanho não medido'] : ['erro', 'Não foi possível medir o desenho: confira se o arquivo tem viewBox e se há formas visíveis']);
+      else {
+        const afasta = avatar ? `centrado no quadrado, com ${pct(AFASTAMENTO_AVATAR)} de afastamento` : `até as margens, com ${pct(AFASTAMENTO)} de afastamento`;
+        conferencia.push(['ok', q.mudou ? `Tamanho ajustado: ${Math.min(...q.antes) > .995 ? 'o desenho encostava na borda do arquivo' : `o desenho ocupava ${pct(q.antes[0])} da largura e ${pct(q.antes[1])} da altura do arquivo`}; agora vai ${afasta}, sem distorcer` : 'Tamanho certo: o desenho já vai até as margens']);
+        const r = q.caixa[2] / q.caixa[3], dif = envio.atual ? r / envio.atual - 1 : 0;
+        if (Math.abs(dif) > .03) conferencia.push(['info', `Na mesma altura, o desenho fica ${pct(Math.abs(dif))} mais ${dif > 0 ? 'largo' : 'estreito'} que o atual`]);
+      }
       if (mono) conferencia.push(['ok', envio.ajuste === 'cor' ? 'A forma segue a cor do esquema' : envio.ajuste === 'fundo' ? 'Fundo retirado; a forma segue a cor do esquema' : 'A forma segue a cor do esquema; a segunda cor ficou vazada']);
       else if (!ruim) conferencia.push(['info', `${envio.ajuste}: mantém as cores do arquivo`]);
       const fora = coresDo(envio.svg).filter((h) => !Object.values(P).some((p) => p.valor.toUpperCase() === h));
@@ -498,19 +574,31 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   async function lerArquivo(f) {
     if (f.size > 512 * 1024) { toque('Arquivo grande demais (máximo 512 KB)'); return; }
     const texto = await f.text(), r = svgSeguroLocal(texto) ? { svg: texto, ajuste: '' } : ajustarSvg(texto);
-    envio.svg = r.svg; envio.ajuste = r.ajuste; envio.nomeArquivo = f.name;
+    const q = svgSeguroLocal(r.svg) ? null : await enquadrar(r.svg, envio.atribuicao).catch(() => null);
+    envio.svg = q ? q.svg : r.svg; envio.quadro = q; envio.ajuste = r.ajuste; envio.nomeArquivo = f.name;
     redesenharDialogo();
   }
 
-  async function abrirLogo(nucleo, atribuicao) {
+  const arquivoAtual = async (arquivo) => { const r = await fetch(src(arquivo), { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.text(); };
+
+  // arquivo: o logo que já está na marca, para só ajustar o tamanho dele
+  async function abrirLogo(nucleo, atribuicao, arquivo) {
     let r;
     try { r = await api('/api/marca'); } catch { r = { status: 0 }; }
     if (r.status !== 200) { toque(r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : 'Não foi possível falar com o servidor do Universo.'); return; }
-    Object.assign(envio, { nucleo, svg: '', ajuste: '', nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
+    Object.assign(envio, { nucleo, svg: '', ajuste: '', quadro: null, atual: 0, nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
     const n = r.dados.nucleos.find((x) => x.id === nucleo), a = r.dados.atribuicoes.find((x) => x.id === atribuicao);
     envio.novo = atribuicao === 'selo' ? !n.selo : !(n.logos || []).some((l) => l.atribuicao === atribuicao);
     if (envio.novo) envio.nome = `${n.nome.replace(/^Odisse /, '')} ${a.nome.toLowerCase()}`;
     const dl = dialogo(); dl.innerHTML = dialogoHtml(); dl.showModal();
+    if (envio.novo) return;
+    const peca = atribuicao === 'selo' ? n.selo : n.logos.find((l) => l.atribuicao === atribuicao);
+    try {
+      const texto = await arquivoAtual(peca.arquivo), svg = lerSvg(texto), c = await medirDesenho(svg, quadroDe(svg));
+      if (c) envio.atual = c[2] / c[3];
+      if (arquivo) await lerArquivo(new File([texto], peca.arquivo.split('/').pop(), { type: 'image/svg+xml' }));
+      else if (envio.svg) redesenharDialogo();
+    } catch { if (arquivo) toque('Não foi possível ler o logo atual'); }
   }
 
   async function enviarLogo() {
