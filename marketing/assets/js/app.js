@@ -877,9 +877,8 @@ const marcarModeloAtivo = () => {
 function escalarMiniaturas() {
   $$('#modelos .mini').forEach((mini) => {
     const c = mini.firstElementChild;
-    if (c.dataset.k) return;
     const k = mini.clientWidth / LARG;
-    if (!k) return;
+    if (!k || c.dataset.k === String(k)) return;
     c.style.transform = `scale(${k})`;
     c.dataset.k = k;
   });
@@ -1179,21 +1178,27 @@ function atualizarImgNoCard(cardId, slot) {
 // ---- Palco -----------------------------------------------------------------
 
 const LATERAL = 0.6;
+const CARD_MINIMO = 180; // px: com os vizinhos ao lado, abaixo disso o card em destaque fica sozinho no palco
+let sozinho = false;
 
 function indicesVisiveis() {
   const n = pub.cards.length;
+  if (modo === '3' && sozinho) return [pub.ativo];
   if (modo === '3') return [pub.ativo - 1, pub.ativo, pub.ativo + 1].map((i) => (i >= 0 && i < n ? i : null));
   return pub.cards.map((_, i) => i);
 }
 
-function escala(qtd) {
+/** Tamanho dos cards no palco. Decide também se cabem os vizinhos (`sozinho`), antes de indicesVisiveis. */
+function escala() {
   const wrap = $('#trilhoWrap');
   const W = wrap.clientWidth - 112;
   const H = wrap.clientHeight - 44 - 22; // em cima, o código do card e os ícones
   const gap = modo === 'todos' ? 16 : 20;
   const kH = H / altDe();
-  const unidades = modo === '3' ? 1 + 2 * LATERAL : qtd;
-  const kW = (W - 2 * 36 - gap * (qtd + 1)) / (unidades * LARG); // 2 × a caixa ao lado do card em destaque
+  const larguraPara = (qtd, unidades) => (W - 2 * 36 - gap * (qtd + 1)) / (unidades * LARG); // 2 × a caixa ao lado do card em destaque
+  let kW = modo === '3' ? larguraPara(3, 1 + 2 * LATERAL) : larguraPara(pub.cards.length, pub.cards.length);
+  sozinho = modo === '3' && kW < kH && kW * LARG < CARD_MINIMO;
+  if (sozinho) kW = larguraPara(1, 1);
   let k = Math.min(kH, kW);
   if (modo === 'todos') k = Math.max(k, Math.min(kH, 0.17));
   return { k: Math.max(0.08, k), gap };
@@ -1202,8 +1207,8 @@ function escala(qtd) {
 function renderTrilho() {
   if (!pub) return;
   const trilho = $('#trilho');
+  const { k, gap } = escala();
   const vis = indicesVisiveis();
-  const { k, gap } = escala(vis.length);
   trilho.style.setProperty('--gap', gap + 'px');
   $('#trilhoWrap').classList.toggle('todos', modo === 'todos');
 
@@ -1293,7 +1298,8 @@ function adicionarCard(depois = true) {
   renderTrilho();
   marcarModeloAtivo();
   renderImagens();
-  aviso(`${ehPin() ? 'Pin adicionado' : 'Card adicionado'}. Escolha o universal à direita.`);
+  mostrarLado('universais');
+  aviso(`${ehPin() ? 'Pin adicionado' : 'Card adicionado'}. Escolha o universal ${document.body.classList.contains('editor-estreito') ? 'na lista' : 'à direita'}.`);
 }
 
 function duplicarCard() {
@@ -1630,6 +1636,21 @@ function ajustarMenu(vista) {
   else if (vista !== 'editor' && menuRecolhidoPeloEditor) { app.classList.remove('is-recolhido'); menuRecolhidoPeloEditor = false; }
 }
 window.addEventListener('universo:casca', () => ajustarMenu(document.body.classList.contains('vista-editor') ? 'editor' : ''));
+
+// Larguras do editor, medidas na ferramenta e não na janela (o menu lateral aberto também tira espaço):
+// até 1000 px, as duas colunas viram uma, com Dados | Universais; até 800, a barra de cima ocupa duas linhas; até
+// 640, a coluna passa para baixo do palco.
+function ajustarLargura() {
+  const w = document.querySelector('.ferramenta-marketing')?.clientWidth || innerWidth;
+  document.body.classList.toggle('editor-estreito', w <= 1000);
+  document.body.classList.toggle('editor-barra-dupla', w <= 800);
+  document.body.classList.toggle('editor-celular', w <= 640);
+}
+/** Nas telas estreitas, qual das duas colunas aparece: 'dados' ou 'universais'. */
+function mostrarLado(lado) {
+  $('#editor').dataset.lado = lado;
+  $$('#ladoAbas button').forEach((b) => { b.classList.toggle('ativo', b.dataset.lado === lado); b.setAttribute('aria-pressed', b.dataset.lado === lado); });
+}
 
 function mostrar(vista) {
   ajustarMenu(vista);
@@ -2128,7 +2149,12 @@ function ligarEventos() {
     local.gravarPub(pub);
     if (pendente()) { e.preventDefault(); e.returnValue = ''; }
   });
+  mostrarLado('dados');
+  $('#ladoAbas').addEventListener('click', (e) => { const b = e.target.closest('[data-lado]'); if (b) mostrarLado(b.dataset.lado); });
+  ajustarLargura();
+  new ResizeObserver(ajustarLargura).observe(document.querySelector('.ferramenta-marketing') || document.body);
   new ResizeObserver(() => { if (pub) renderTrilho(); }).observe($('#trilhoWrap'));
+  new ResizeObserver(escalarMiniaturas).observe($('#modelos')); // a coluna muda de largura: as miniaturas acompanham
 }
 
 function erroExport(err) {

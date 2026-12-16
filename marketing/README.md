@@ -30,6 +30,9 @@ Nas peças da `base/v2`. Abas Posts 3:4 · Stories 9:16 · Pins 2:3 → Cabeçal
 ## Editor (`#/p/<id>[/<card>]`)
 
 - **Barra:** voltar, Salvo às…, núcleo e título, Salvar · Exportar card · Exportar tudo · Enviar ao pool.
+- **Telas estreitas** (`ajustarLargura`, medido na ferramenta, não na janela): até 1000 px as duas colunas viram uma, com
+  Dados | Universais; até 800 a barra ocupa duas linhas; até 640 a coluna fica embaixo do palco. Quando os vizinhos
+  deixariam o card em destaque com menos de 180 px, ele fica sozinho no palco (`sozinho`, em `escala`).
 - **Dados da publicação:** núcleo (lista), título, código do artefato, código da publicação; nos pins, também link de
   destino, créditos e origem. Embaixo, a situação no pool, as datas e o nome dos arquivos.
 - **Dados do card:** Personalização (variante do universal, em esquemas, e a combinação de cor — só aqui), Imagens
