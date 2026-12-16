@@ -38,7 +38,7 @@
 .card2.pin { height: 1620px; }
 .card2 > * { position: absolute; }
 
-/* Cabeçalho: mão (selo Estúdio 02) + identificação, Pub_rótulo 18/21 */
+/* Cabeçalho: mão (avatar do Estúdio, lido da Marca) + identificação, Pub_rótulo 18/21 */
 .card2 .c2-cab { left: 20px; top: 20px; width: 1040px; height: 30px; display: flex; align-items: center; z-index: 3; }
 .card2 .c2-cab .mark { flex: none; display: block; }
 .card2 .c2-ident {

@@ -95,7 +95,7 @@ assets/js/pool.js             pool de mídias: itens, repetição, distribuiçã
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
 assets/js/video.js            card animado: sequência de imagens e o MP4
-assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho, leitura de imagem e duas cores
+assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho (lida de marca.odisse.com.br), leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
 vendor/                       html-to-image, JSZip e mp4-muxer (MIT)

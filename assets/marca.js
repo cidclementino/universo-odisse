@@ -59,7 +59,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   }
 
   // ---- logos -----------------------------------------------------------------
-  // A atribuição (logo principal, assinatura horizontal, selo…) é fixa e vem de `atribuicoes` no odisse.json: dita quantos logos
+  // A atribuição (logo principal, assinatura horizontal, avatar…) é fixa e vem de `atribuicoes` no odisse.json: dita quantos logos
   // cada núcleo precisa ter e o endereço que os sites usam. O nome é livre.
 
   // Na tela da marca, fundo e forma vêm do esquema principal do núcleo; sem esquema escolhido, o primeiro da lista.
@@ -69,16 +69,15 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   const esquemasDe = (d, n) => [...new Set([esquemaDe(d, n) || d.esquemas?.[0], esquemaDe(d, n, 'secundario')])].filter(Boolean);
   const desenho = (p) => (p.mono ? `<span class="mascara" style="--m:url('${esc(src(p.arquivo))}')"></span>` : `<img src="${esc(src(p.arquivo))}" alt="">`);
   const pecasDe = (n) => (edicao.dados.atribuicoes || []).map((a) => {
-    const p = a.id === 'selo' ? n.selo && { ...n.selo, mono: true, selo: true, k: `nucleos.${n.id}.selo.nome` }
-      : ((l) => l && { ...l, k: `nucleos.${n.id}.logos.${l.id}.nome` })((n.logos || []).find((l) => l.atribuicao === a.id));
-    return { atr: a, ...(p || { falta: true }) };
+    const l = (n.logos || []).find((x) => x.atribuicao === a.id);
+    return { atr: a, ...(l ? { ...l, k: `nucleos.${n.id}.logos.${l.id}.nome` } : { falta: true }) };
   });
 
   const logosHtml = (n) => `<div class="mc-logos">${pecasDe(n).map((p) => (p.falta
     ? `<button type="button" class="mc-logo is-falta" data-acao="logo" data-nucleo="${esc(n.id)}" data-atribuicao="${esc(p.atr.id)}">
       <span class="mc-logo__quadro">+ Enviar</span><span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small>Falta</small></span></button>`
     : `<button type="button" class="mc-logo" data-peca="${esc(p.arquivo)}">
-      <span class="mc-logo__quadro${p.mono ? ' is-mono' : ''}${p.selo ? ' is-selo' : ''}" style="${tonsDe(edicao.dados, n)}">${desenho(p)}</span>
+      <span class="mc-logo__quadro${p.mono ? ' is-mono' : ''}" style="${tonsDe(edicao.dados, n)}">${desenho(p)}</span>
       <span class="mc-logo__nome"><b>${esc(p.atr.nome)}</b><small data-nome>${esc(p.nome)}</small></span></button>`)).join('')}</div>`;
 
   function abrirPeca(arquivo) {
@@ -86,7 +85,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     const p = pecasDe(n).find((x) => x.arquivo === arquivo), fundos = esquemasDe(edicao.dados, n);
     const g = gaveta.abrir({ etiqueta: `<span class="ui-etq">${esc(n.nome)}</span>`, titulo: p.atr.nome, texto: p.atr.uso,
       corpo: `<div class="mc-pv${fundos.length > 1 ? '' : ' is-uma'}">${fundos.map((e) => `<div style="${doisTons(edicao.dados, e)}">${desenho(p)}</div>`).join('')}</div>
-        <label class="u-campo mc-campo"><span>Nome</span><input type="text" data-k="${esc(p.k)}" value="${esc(p.nome)}" maxlength="${p.selo ? 40 : 60}"></label>
+        <label class="u-campo mc-campo"><span>Nome</span><input type="text" data-k="${esc(p.k)}" value="${esc(p.nome)}" maxlength="60"></label>
         <div class="u-campo mc-campo"><span>Endereço</span><div class="mc-copiar"><code>${esc(MARCA.replace('https://', '') + p.arquivo)}</code><button type="button" class="ui-acao" data-copiar="${esc(MARCA + p.arquivo)}">Copiar</button></div></div>`,
       acoes: `<a class="ui-botao-largo" href="${esc(src(p.arquivo))}" download="${esc(p.arquivo.split('/').pop())}" data-baixar>Baixar SVG</a>
         <button type="button" class="ui-acao mc-larga" data-trocar-peca>Substituir arquivo</button>` });
@@ -260,7 +259,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
 
   // ---- rascunho ------------------------------------------------------------------
 
-  // caminho "nucleos.elaia.selo.nome" -> valor (nucleos, logos e paleta são listas com id)
+  // caminho "nucleos.elaia.logos.elaia-01.nome" -> valor (nucleos, logos e paleta são listas com id)
   function alvo(d, caminho, criar = false) {
     const partes = caminho.split('.');
     let o = d;
@@ -332,7 +331,7 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
   const ehMono = (svg) => /currentColor/i.test(svg) && coresDo(svg).length === 0;
 
   // Ajusta o SVG enviado para a forma seguir a cor do esquema: o fundo que cobre o quadro sai, a cor do desenho vira
-  // currentColor e o que estava na cor do fundo (o rosto dos selos) fica vazado, por uma máscara. Anota em data-caixa a
+  // currentColor e o que estava na cor do fundo (o rosto dos avatares) fica vazado, por uma máscara. Anota em data-caixa a
   // caixa do desenho sem as margens, que o favicon usa. Sem fundo, uma segunda cor só é vazada quando está toda dentro da
   // primeira. Com mais cores, ou com gradiente, estampa ou efeito, o arquivo fica como veio.
   // Devolve { svg, ajuste: 'cor' | 'fundo' | 'vazado' | o motivo de não ter ajustado }.
@@ -526,7 +525,6 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
       aviso: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5A2B" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>',
       info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6773" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
       erro: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A4473B" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
-    if (temSvg && !mono && envio.atribuicao === 'selo') conferencia.push(['erro', 'O selo precisa ser de uma cor só']);
     const bloqueado = !temSvg || conferencia.some(([t]) => t === 'erro');
     const atr = d.atribuicoes.find((a) => a.id === envio.atribuicao), novo = envio.novo;
 
@@ -588,11 +586,11 @@ export function criarMarca({ esc, api, toque, MARCA, lerOdisse, gravarOdisse }) 
     if (r.status !== 200) { toque(r.status === 401 ? 'Senha incorreta: saia e entre de novo.' : 'Não foi possível falar com o servidor do Universo.'); return; }
     Object.assign(envio, { nucleo, svg: '', ajuste: '', quadro: null, atual: 0, nomeArquivo: '', sha: r.sha, dados: r.dados, atribuicao, novo: false, nome: '' });
     const n = r.dados.nucleos.find((x) => x.id === nucleo), a = r.dados.atribuicoes.find((x) => x.id === atribuicao);
-    envio.novo = atribuicao === 'selo' ? !n.selo : !(n.logos || []).some((l) => l.atribuicao === atribuicao);
+    envio.novo = !(n.logos || []).some((l) => l.atribuicao === atribuicao);
     if (envio.novo) envio.nome = `${n.nome.replace(/^Odisse /, '')} ${a.nome.toLowerCase()}`;
     const dl = dialogo(); dl.innerHTML = dialogoHtml(); dl.showModal();
     if (envio.novo) return;
-    const peca = atribuicao === 'selo' ? n.selo : n.logos.find((l) => l.atribuicao === atribuicao);
+    const peca = n.logos.find((l) => l.atribuicao === atribuicao);
     try {
       const texto = await arquivoAtual(peca.arquivo), svg = lerSvg(texto), c = await medirDesenho(svg, quadroDe(svg));
       if (c) envio.atual = c[2] / c[3];

@@ -8,8 +8,7 @@
 //
 // Princípios: ids de núcleo e de cor nunca mudam (os sites e o CSS dependem deles); campos que o
 // formulário não conhece são preservados; textos que se traduzem têm a versão `_en` ao lado.
-// Logos e selos: o arquivo é o slot e nunca muda (logos/odisse-<id>.svg, com id = estudio-01, elaia-02…;
-// selos/odisse-<núcleo>.svg). O código dos sites aponta para o arquivo; o nome é só de exibição e se renomeia.
+// Logos: o arquivo é o slot e nunca muda (logos/odisse-<id>.svg, com id = estudio-01, elaia-02…). O código dos sites aponta para o arquivo; o nome é só de exibição e se renomeia.
 
 export const txt = (v, max, obrig = false, nome = 'campo') => {
   const s = String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -150,13 +149,6 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
       out.descricao_en = txt(v.descricao_en ?? n.descricao_en, 400, false, `Descrição de ${n.nome} (inglês)`);
     }
     if (n.esquemas || v.esquemas) out.esquemas = doNucleo(v.esquemas, n.esquemas, n.nome);
-    if (n.selo) {
-      const vs = v.selo || {};
-      out.selo = {
-        ...n.selo,
-        nome: txt(vs.nome ?? n.selo.nome, 40, true, `Nome do selo de ${n.nome}`),
-      };
-    }
     // logos: só o nome muda aqui, achado pelo slot (id); a atribuição é fixa, e arquivo e mono só mudam pelo envio (incluirLogo)
     if (n.logos) {
       const vl = Object.fromEntries((Array.isArray(v.logos) ? v.logos : []).filter((l) => l && l.id).map((l) => [l.id, l]));
@@ -281,7 +273,7 @@ export function gerarFavicon(avatar, dados) {
 }
 
 // pedido: { nucleo, atribuicao, nome? }
-// O envio é por atribuição (logo principal, assinatura horizontal, selo…), lista fixa em `atribuicoes`: cada núcleo tem
+// O envio é por atribuição (logo principal, assinatura horizontal, avatar…), lista fixa em `atribuicoes`: cada núcleo tem
 // no máximo uma peça por atribuição. Se já existe, o arquivo é trocado no mesmo endereço; se falta, nasce o dela.
 export function incluirLogo(atual, pedido, svg, hoje = hojeBrasilia()) {
   const d = structuredClone(atual);
@@ -293,11 +285,6 @@ export function incluirLogo(atual, pedido, svg, hoje = hojeBrasilia()) {
   const curto = n.nome.replace(/^Odisse /, '');
   d.atualizado = hoje;
 
-  if (atr.id === 'selo') {
-    if (!mono) throw new Error('o selo precisa ser de uma cor só (currentColor)');
-    n.selo ||= { nome: txt(pedido.nome || `Selo ${curto}`, 40, true, 'Nome do selo'), arquivo: `selos/odisse-${n.id}.svg` };
-    return { dados: d, caminho: n.selo.arquivo, nome: `${curto}, ${atr.nome}` };
-  }
   n.logos = n.logos || [];
   let peca = n.logos.find((l) => l.atribuicao === atr.id);
   if (!peca) {

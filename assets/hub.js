@@ -232,7 +232,7 @@ function telaEntrada(msg = '') {
   document.body.classList.add('u-trancado');
   document.title = 'Universo — Odisse';
   vista.innerHTML = `<form class="entrada u-cartao" data-form="entrada">
-      <div class="marca-entrada" role="img" aria-label="Odisse"><span class="selo"></span><span class="logotipo"></span></div>
+      <div class="marca-entrada" role="img" aria-label="Odisse"><span class="mao"></span><span class="logotipo"></span></div>
       <span class="u-rotulo">Universo</span>
       <label class="u-campo"><span>Senha da equipe</span>
         <input type="password" name="senha" autocomplete="current-password" required autofocus></label>

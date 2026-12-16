@@ -280,4 +280,5 @@ repositório; rotas versionadas.
   Sobre, com o endereço do site ou da rede do núcleo. No painel do site fica só o texto de cada link.
 - Endereços de sites e redes: em Perfil › Canais; o do núcleo, também em Marca › Núcleos (o mesmo valor no odisse.json).
 - Logos por atribuição: a lista fixa `atribuicoes` do odisse.json dita quais logos cada núcleo precisa ter, e é por ela que sites e
-  ferramentas devem achar a peça. O nome é livre; a atribuição não se edita no painel. O selo é a atribuição `selo` (em `nucleos[].selo`).
+  ferramentas devem achar a peça. O nome é livre; a atribuição não se edita no painel. O selo foi
+  fundido ao avatar (dez/2026): o símbolo de cada núcleo é só o avatar, com o arquivo e o quadro dele; quem usa ajusta o tamanho.

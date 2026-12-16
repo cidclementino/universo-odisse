@@ -9,7 +9,7 @@ import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
 import { renderEstrategia } from './pagina-estrategia.js';
-import { mao } from './marks.js';
+import { mao, lerMao } from './marks.js';
 import { lerArquivo, tratar } from './imaging.js';
 import * as video from './video.js';
 import * as local from './store.js';
@@ -433,7 +433,7 @@ function renderInicio() {
   if (!narq) ui.arquivadas = false;
   const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : q === 1 ? 'publicação' : 'publicações');
   const tiles = `<button type="button" class="tile tile-unico" data-criar="${fmt}">
-      <span class="tile-selo">${mao(50)}</span>
+      <span class="tile-mao">${mao(50)}</span>
       <span class="tile-txt"><b>${pins ? 'Novo projeto de pins' : 'Nova publicação'}</b><small>${pins ? 'Pins 2:3' : 'Posts 3:4'} · cards universais. O núcleo se escolhe no editor.</small></span>
       <span class="tile-mais">+ Criar</span>
       <span class="tile-qtd">${ativas.length} ${unid(ativas.length)}</span>
@@ -1362,6 +1362,7 @@ function naVez(fn) {
 }
 
 async function montarCard(p, i, card = p.cards[i]) {
+  await lerMao(); // sem a mão, o card não sai
   const host = $('#exportador');
   host.innerHTML = renderCardV2({ card, indice: i, total: p.cards.length, pub: p, modo: 'exportar', fonteImagem: (c, s) => fonteImagem(c, s, p) });
   const no = host.firstElementChild;
@@ -2133,7 +2134,7 @@ function ligarDicas() {
 }
 
 async function iniciar() {
-  await carregarPadroes(); // combinações e estilos de texto (página Padrões) antes de desenhar qualquer card
+  await Promise.all([carregarPadroes(), lerMao().catch((e) => aviso(e.message))]); // combinações e estilos de texto (página Padrões) antes de desenhar qualquer card
   padroesDaNuvem().then((mudou) => { if (mudou && pub) { renderTrilho(); renderModelos(); renderImagens(); } });
   ligarDicas();
   status('pronto');

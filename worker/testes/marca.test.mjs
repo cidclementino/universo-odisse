@@ -26,14 +26,14 @@ const falha = (fn, trecho, msg) => {
 // ---- o arquivo como está
 ok(dados.nucleos.filter((n) => n.marca_mae).map((n) => n.id).join() === 'estudio', 'Estúdio é a marca-mãe');
 ok(dados.nucleos.slice(0, 4).map((n) => n.sigla).join() === 'OE,OA,OO,EL' && new Set(dados.nucleos.map((n) => n.sigla)).size === dados.nucleos.length, 'siglas OE, OA, OO, EL, sem repetição');
-ok(dados.nucleos.slice(0, 4).every((n) => n.selo?.nome), 'selos dos quatro núcleos');
+ok(dados.nucleos.slice(0, 4).every((n) => n.logos.some((l) => l.atribuicao === 'avatar')), 'avatar dos quatro núcleos');
+ok(!dados.atribuicoes.some((a) => a.id === 'selo') && dados.nucleos.every((n) => !n.selo), 'o selo foi fundido ao avatar');
 const svgs = {};
-// slots: o arquivo segue o id (logos) ou o núcleo (selo); é o que os sites usam e nunca muda
+// slots: o arquivo segue o id; é o que os sites usam e nunca muda
 for (const n of dados.nucleos) {
   for (const l of n.logos) ok(l.id && l.id.startsWith(n.id + '-') && l.arquivo === `logos/odisse-${l.id}.svg`, `slot ${l.id} → ${l.arquivo}`);
-  if (n.selo) ok(n.selo.arquivo === `selos/odisse-${n.id}.svg`, `selo de ${n.id} no slot`); // núcleo novo pode ainda não ter selo
 }
-for (const n of dados.nucleos) for (const l of [...n.logos, n.selo].filter(Boolean)) { svgs[l.arquivo] = await ler(l.arquivo); ok(svgs[l.arquivo].includes('<svg'), `existe ${l.arquivo}`); }
+for (const n of dados.nucleos) for (const l of n.logos) { svgs[l.arquivo] = await ler(l.arquivo); ok(svgs[l.arquivo].includes('<svg'), `existe ${l.arquivo}`); }
 ok(dados.paleta.length === 10 && dados.paleta.find((p) => p.principal).id === 'azul', 'dez cores, com o Azul como principal');
 // os esquemas e o CSS falam das mesmas cores
 const idsCor = new Set(dados.paleta.map((p) => p.id));
@@ -70,7 +70,7 @@ const antigo = structuredClone(dados);
 delete antigo.paleta; delete antigo.esquemas; delete antigo.tipografia;
 antigo.nucleos = antigo.nucleos.map(({ id, nome }) => ({ id, nome }));
 const r0 = aplicar(dados, antigo, dados.atualizado);
-ok(JSON.stringify(r0) === JSON.stringify(dados), 'formulário antigo preserva paleta, cores, selos e logos');
+ok(JSON.stringify(r0) === JSON.stringify(dados), 'formulário antigo preserva paleta, cores e logos');
 
 // paleta e cores
 const m = structuredClone(dados);
@@ -142,9 +142,8 @@ ok(n1.caminho === 'logos/odisse-elaia-assinatura-horizontal.svg', `atribuição 
 ok(n1.dados.nucleos[3].logos.map((l) => l.atribuicao).join() === 'principal,assinatura_horizontal,avatar' && n1.dados.nucleos[3].logos[1].nome === 'Faixa', 'entra na ordem das atribuições, com nome livre');
 const s1 = incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'principal' }, cor);
 ok(s1.caminho === 'logos/odisse-estudio-01.svg' && s1.dados.nucleos[0].logos.length === dados.nucleos[0].logos.length && !s1.dados.nucleos[0].logos[0].mono, 'atribuição que já existe troca o arquivo no mesmo endereço');
-const s2 = incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'selo' }, mono);
-ok(s2.caminho === 'selos/odisse-estudio.svg', 'substituir o selo');
-falha(() => incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'selo' }, cor), 'uma cor', 'selo colorido recusado');
+ok(incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'avatar' }, mono).caminho === 'logos/odisse-estudio-02.svg', 'substituir o avatar');
+falha(() => incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'selo' }, mono), 'atribuição desconhecida', 'o selo não é mais uma atribuição');
 falha(() => incluirLogo(dados, { nucleo: 'estudio', atribuicao: 'outra' }, cor), 'atribuição desconhecida', 'atribuição fora da lista recusada');
 
 // renomear: só o nome muda; slot, arquivo e a ordem ficam
@@ -152,12 +151,12 @@ const rn = structuredClone(dados);
 rn.nucleos[0].logos.find((l) => l.id === 'estudio-01').nome = 'Logotipo';
 rn.nucleos[0].logos.find((l) => l.id === 'estudio-01').arquivo = 'logos/outro.svg';
 rn.nucleos[0].logos.find((l) => l.id === 'estudio-01').atribuicao = 'avatar'; rn.atribuicoes = [];
-rn.nucleos[3].selo.nome = 'Sol nascente';
+rn.nucleos[3].logos.find((l) => l.atribuicao === 'avatar').nome = 'Sol nascente';
 const r9 = aplicar(dados, rn, dados.atualizado);
 const l9 = r9.nucleos[0].logos.find((l) => l.id === 'estudio-01');
 ok(l9.nome === 'Logotipo' && l9.arquivo === 'logos/odisse-estudio-01.svg', 'renomear a peça não mexe no arquivo');
 ok(l9.atribuicao === 'principal' && r9.atribuicoes.length === dados.atribuicoes.length, 'a atribuição não muda pela edição');
-ok(r9.nucleos[3].selo.nome === 'Sol nascente' && r9.nucleos[3].selo.arquivo === 'selos/odisse-elaia.svg', 'renomear o selo não mexe no arquivo');
+{ const a9 = r9.nucleos[3].logos.find((l) => l.atribuicao === 'avatar'); ok(a9.nome === 'Sol nascente' && a9.arquivo === 'logos/odisse-elaia-02.svg', 'renomear o avatar não mexe no arquivo'); }
 ok(r9.nucleos[0].logos.map((l) => l.id).join() === dados.nucleos[0].logos.map((l) => l.id).join(), 'a ordem das peças fica');
 falha(() => { const x = structuredClone(dados); x.nucleos[0].logos[0].nome = ' '; aplicar(dados, x); }, 'obrigatório', 'nome em branco recusado');
 
@@ -169,7 +168,7 @@ nn.nucleos[0].esquemas = { principal: 'bege', secundario: 'azul' };
 const rn2 = aplicar(dados, nn, dados.atualizado), tn = rn2.nucleos.at(-1);
 ok(tn.id === 'teste-novo' && tn.sigla === 'ZZ' && tn.logos.length === 0 && tn.esquemas.principal === 'bege' && rn2.sites['nucleo-teste-novo'] === 'https://teste.odisse.com.br/', 'núcleo novo entra com sigla, link e esquema, sem logos');
 ok(rn2.nucleos[0].esquemas.principal === 'bege', 'o esquema principal do núcleo muda');
-ok(incluirLogo(rn2, { nucleo: 'teste-novo', atribuicao: 'selo' }, mono).caminho === 'selos/odisse-teste-novo.svg', 'o núcleo novo recebe o selo');
+ok(incluirLogo(rn2, { nucleo: 'teste-novo', atribuicao: 'avatar' }, mono).caminho === 'logos/odisse-teste-novo-avatar.svg', 'o núcleo novo recebe o avatar');
 ok(aplicar(rn2, dados, dados.atualizado).nucleos.length === dados.nucleos.length + 1, 'formulário antigo não apaga núcleo novo');
 falha(() => { const x = structuredClone(nn); x.nucleos.at(-1).sigla = 'OE'; aplicar(dados, x); }, 'já é de outro', 'sigla repetida recusada');
 falha(() => { const x = structuredClone(nn); x.nucleos[0].esquemas.principal = 'roxo'; aplicar(dados, x); }, 'escolha um da lista', 'esquema desconhecido recusado');

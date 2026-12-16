@@ -75,7 +75,7 @@
 .nc b { display: block; font-size: var(--u-t-pequeno); font-weight: 600; }
 .nc small { display: block; font-size: 11.5px; color: var(--u-tinta-2); }
 
-/* logos e selos */
+/* logos */
 .barra-salvar .ok, .barra-salvar .erro, .dialogo-logo .erro { margin: 0; padding: 10px 14px; border-radius: var(--u-raio-p); font-size: 13px; }
 
 .ok { background: var(--odisse-areia, #E3D9C6); }
@@ -165,8 +165,9 @@
 .entrada .u-botao { justify-content: center; }
 .entrada .erro { margin: 0; padding: 10px 14px; border-radius: var(--u-raio-p); font-size: 13px; background: #F3E1DE; color: var(--u-perigo); }
 .marca-entrada { display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--u-tinta); }
-.marca-entrada .selo { width: 30px; height: 50px; background: currentColor;
-  -webkit-mask: url(https://marca.odisse.com.br/selos/odisse-estudio.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/selos/odisse-estudio.svg) center / contain no-repeat; }
+/* o avatar é quadrado, com respiro em volta: a 111,4% a mão fica na altura da caixa */
+.marca-entrada .mao { width: 30px; height: 50px; background: currentColor;
+  -webkit-mask: url(https://marca.odisse.com.br/logos/odisse-estudio-02.svg) center / auto 111.4% no-repeat; mask: url(https://marca.odisse.com.br/logos/odisse-estudio-02.svg) center / auto 111.4% no-repeat; }
 .marca-entrada .logotipo { width: 117px; height: 25px; background: currentColor;
   -webkit-mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; }
 
@@ -1027,7 +1028,6 @@ span.bol-fonte + .bol-caixa, .bol-titulo + .bol-caixa { margin-left: auto; }
 .mc-logo__quadro { aspect-ratio: 1; box-shadow: inset 0 0 0 1px rgba(46, 48, 54, .1); border-radius: var(--ui-raio-p); overflow: hidden; display: grid; place-items: center; color: #141414; }
 .mc-logo__quadro img { width: 100%; height: 100%; object-fit: cover; }
 .mc-logo__quadro.is-mono { padding: 14%; box-sizing: border-box; }
-.mc-logo__quadro.is-selo { padding: 20%; }
 .mc-logo__nome { display: flex; flex-direction: column; gap: 1px; padding: 8px 4px 6px; font-size: 13px; }
 .mc-logo.is-falta .mc-logo__quadro { box-shadow: none; border: 1px dashed var(--ui-linha-forte); color: var(--ui-texto-2); font-size: 12.5px; font-weight: 600; }
 .mc-logo.is-falta:hover .mc-logo__quadro { border-color: var(--ui-texto-2); }
