@@ -24,6 +24,9 @@ O Mapa de preços (`#/precos`) também é página do hub, embora apareça no gru
 (`#/ferramentas`, `#/estudio`, `#/emissao`) levam à página nova.
 
 Os endereços das redes em Canais e os dados em Marca vêm do `odisse.json` da marca (fonte única); não se repetem aqui.
+Em Canais tudo se edita na própria linha: nas redes, o @ ou o link colado (`assets/canais-enderecos.js`). A última linha de cada
+lista adiciona um canal; o de nome livre guarda o nome em `nomes_canais`. O × remove (`PUT /api/marca` com `remover`), menos os
+sites do sistema e os canais ligados a um núcleo. Teste: `worker/testes/canais.test.mjs`.
 
 ## O que tem aqui
 

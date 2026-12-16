@@ -2,7 +2,7 @@
 // As amostras são as próprias peças da base/v2: o que se vê é o que as
 // páginas usam. Mudou a peça em base/v2/componentes.js ou base/v2/universo.css, muda aqui e em todas as páginas.
 
-import { numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao, medidor, marcador, link, gaveta, toque, recorte, esc }
+import { numeros, segmentado, secao, bandeja, lista, nome, etiqueta, quando, acao, medidor, marcador, link, gaveta, toque, recorte, campoLinha, tirar, esc }
   from '../base/v2/componentes.js';
 
 const PECAS = [
@@ -10,6 +10,7 @@ const PECAS = [
   ['Números', 'Os números do dia lado a lado. Um número pode ligar um recorte da lista (fica marcado em ocre) ou levar a outra página.', 'Início'],
   ['Segmentado', 'Filtra o mesmo conteúdo, com a contagem de cada opção. Não troca de página: para isso, Abas.', 'Início › Hoje'],
   ['Lista', 'Régua + grupos + linhas de 42 px numa Bandeja. Colunas pela régua; no celular, as colunas marcadas somem.', 'Início › Hoje e Projetos'],
+  ['Campo na linha', 'O texto da lista se edita no lugar: a borda aparece no mouse, grava ao sair do campo ou no Enter, Esc desfaz, e o erro fica sob o campo. Para poucos campos curtos; ficha com mais conteúdo é Gaveta. A linha de adicionar fica sempre aberta na base da lista, e o × de tirar aparece no mouse, com Desfazer.', 'Perfil › Canais'],
   ['Bandeja', 'Tom claro com 4 px de recuo em volta de um cartão branco: cantos concêntricos (12 fora, 8 dentro).', 'todas as listas'],
   ['Gaveta', 'O detalhe que entra pela direita sobre a página escurecida, com a ação principal embaixo. Esc fecha.', 'Início › clique numa linha'],
   ['Etiqueta · Quando · Ação · Medidor · Marcador', 'Área (cor por área), prazo (atraso, atenção, hora), ação de linha (uma só em grafite por lista), entregas feitas/total, feito.', 'Início'],
@@ -43,6 +44,14 @@ export function vitrineV2() {
       <div class="ui-secao__lado">${recorte('Só propostas', { demo: 'recorte' })}${etiqueta('', 'comercial')}${etiqueta('', 'producao')}${etiqueta('', 'marketing')}${etiqueta('', 'gestao')}
       ${quando('atraso', 'atraso')}${quando('atenção', 'atencao')}${quando('9:30', 'hora')}<span style="width:120px">${medidor(12, 30)}</span></div></div>
     ${bandeja(demoLista)}
+    <div style="margin-top:16px">${bandeja(lista({ empilha: true, colunas: 'minmax(0,1fr) minmax(0,2fr) minmax(0,1.5fr) 110px',
+      regua: [{ texto: 'Campo na linha' }, { texto: 'Descrição' }, { texto: 'Usuário' }, { texto: '' }],
+      linhas: [
+        { celulas: [{ html: nome('Exemplo') }, { html: campoLinha({ campo: 'demo', valor: 'Passe o mouse e clique para editar', rotulo: 'Descrição de exemplo', mudo: true }), apoio: true },
+          { html: campoLinha({ campo: 'demo', valor: 'usuario', rotulo: 'Usuário de exemplo', fixo: '@' }) }, { html: tirar('Remover o exemplo', { demo: 'toque' }), fim: true }] },
+        { nova: true, celulas: [{ html: campoLinha({ campo: 'demo', rotulo: 'Nome', dica: 'Linha de adicionar' }) }, { html: campoLinha({ campo: 'demo', rotulo: 'Descrição', dica: 'Descrição' }), apoio: true },
+          { html: campoLinha({ campo: 'demo', rotulo: 'Usuário', dica: 'usuário', fixo: '@' }) }, { html: acao('Adicionar', { dados: { demo: 'toque' } }), fim: true }] },
+      ] }))}</div>
     <div class="ui-bandeja" style="margin-top:16px"><div class="ui-cartao">${lista({ colunas: 'minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)', regua: [{ texto: 'Peça' }, { texto: 'Para quê' }, { texto: 'Onde aparece' }],
       linhas: PECAS.map(([n, p, o]) => ({ celulas: [{ html: `<b>${esc(n)}</b>` }, { html: `<span style="white-space:normal">${esc(p)}</span>` }, { html: `<span class="ui-quando">${esc(o)}</span>` }] })) })}</div></div>` });
 }

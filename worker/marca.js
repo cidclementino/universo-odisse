@@ -45,7 +45,12 @@ export function hojeBrasilia(agora = Date.now()) {
 const PAPEIS_COR = ['texto', 'superficie', 'acento', 'sobre_acento'];
 const PAPEIS_DERIVADOS = ['texto_secundario', 'contorno', 'sobreposicao'];
 
-export function aplicar(atual, novo, hoje = hojeBrasilia()) {
+// canais (sites e redes) que outras partes do sistema leem pela chave: mudam de endereço, mas não saem
+const SITES_FIXOS = ['institucional', 'projetos', 'herma', 'objetos'];
+export const canalFixo = (d, grupo, k) => (grupo === 'sites' && SITES_FIXOS.includes(k)) || (d.nucleos || []).some((n) => (n[grupo] || []).includes(k));
+
+// remover: ['redes.tiktok', …] — sair da lista é sempre um pedido à parte; chave ausente em `novo` não apaga nada
+export function aplicar(atual, novo, hoje = hojeBrasilia(), remover = []) {
   const d = structuredClone(atual);
   d.nome = txt(novo.nome ?? d.nome, 60, true, 'Nome');
   d.nome_completo = txt(novo.nome_completo ?? d.nome_completo, 120, true, 'Nome completo');
@@ -91,11 +96,31 @@ export function aplicar(atual, novo, hoje = hojeBrasilia()) {
     caixa_postal: txt(e.caixa_postal, 20, false, 'Caixa postal'),
   };
 
+  const doNucleoNovo = new Set((novo.nucleos || []).filter((n) => !d.nucleos.some((x) => x.id === n.id)).flatMap((n) => n.sites || []));
+  const nomesCanais = { ...d.nomes_canais };
   for (const grupo of ['redes', 'sites']) {
     const vindo = novo[grupo] || d[grupo] || {};
     d[grupo] = { ...d[grupo] };
     for (const k of Object.keys(d[grupo])) d[grupo][k] = link(vindo[k], `${grupo}.${k}`);
+    // canal novo (Perfil › Canais); o nome só se guarda quando vem, para os que os sites não conhecem pela chave
+    for (const k of Object.keys(vindo)) {
+      if (Object.hasOwn(d[grupo], k) || doNucleoNovo.has(k)) continue;
+      const nome = txt(novo.nomes_canais?.[k], 40, false, 'Nome do canal');
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(k)) throw new Error(`${nome || k}: nome sem letras que sirvam de identificação`);
+      const url = link(vindo[k], nome || k);
+      if (!url) throw new Error(`${nome || k}: falta o endereço`);
+      d[grupo][k] = url;
+      if (nome) nomesCanais[k] = nome;
+    }
   }
+  for (const alvo of Array.isArray(remover) ? remover : []) {
+    const [grupo, k] = String(alvo).split('.');
+    if (!['redes', 'sites'].includes(grupo) || !Object.hasOwn(d[grupo], k)) continue;
+    if (canalFixo(d, grupo, k)) throw new Error('Este canal é usado por outras partes do sistema e não pode sair da lista');
+    delete d[grupo][k];
+    if (!Object.hasOwn(d.redes, k) && !Object.hasOwn(d.sites, k)) delete nomesCanais[k];
+  }
+  if (d.nomes_canais || Object.keys(nomesCanais).length) d.nomes_canais = nomesCanais;
 
   // paleta: id, nome e paletas fixos (viram variáveis do CSS); valor e "principal" mudam.
   // A tipografia passa intacta: o formulário não a edita.

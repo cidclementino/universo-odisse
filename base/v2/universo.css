@@ -218,6 +218,32 @@ body.ui-casca-on { margin: 0; background: var(--ui-fundo); color: var(--ui-texto
 .ui-check[aria-pressed="true"] { background: var(--ui-ok); border-color: var(--ui-ok); }
 .ui-check.is-hora { border-style: dashed; }
 
+/* ------------------------------------------------------------ campo na linha (a lista que se edita no lugar) */
+.ui-edita { display: flex; align-items: center; height: 28px; margin-left: -8px; padding: 0 7px; box-sizing: border-box; min-width: 0; cursor: text;
+  border: 1px solid transparent; border-radius: var(--ui-raio-p); }
+.ui-edita:hover { border-color: var(--ui-linha-forte); background: #FFFFFF; }
+.ui-edita:focus-within { border-color: var(--ui-foco); background: #FFFFFF; box-shadow: 0 0 0 1px var(--ui-foco); }
+.ui-edita input { flex: 1 1 0; width: 0; min-width: 90px; border: 0; padding: 0; background: none; font: 400 13px var(--ui-fonte); color: var(--ui-texto); text-overflow: ellipsis; }
+.ui-painel .ui-edita input:is(:focus, :focus-visible) { outline: none; }
+.ui-edita.is-mudo input { color: var(--ui-texto-2); }
+.ui-edita input::placeholder { color: var(--ui-texto-3); opacity: 1; }
+.ui-edita__fixo { flex: none; color: var(--ui-texto-3); }
+.ui-edita__previa { display: none; flex: 0 1 auto; min-width: 0; margin-left: 8px; font-size: 12px; color: var(--ui-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-edita:focus-within .ui-edita__previa { display: block; }
+.ui-edita-sel { width: calc(100% + 8px); height: 28px; margin-left: -8px; padding: 0 4px; box-sizing: border-box; border: 1px solid var(--ui-linha-forte);
+  border-radius: var(--ui-raio-p); background: #FFFFFF; font: 500 13px var(--ui-fonte); color: var(--ui-texto); cursor: pointer; }
+.ui-lista__linha.is-nova { background: var(--ui-veu); }
+.ui-lista__linha.is-nova .ui-edita { background: #FFFFFF; border-color: var(--ui-linha-forte); }
+.ui-lista__linha.is-nova .ui-edita:focus-within { border-color: var(--ui-foco); }
+.ui-lista__linha .ui-edita.is-erro, .ui-lista__linha .ui-edita.is-erro:focus-within, .ui-edita-sel.is-erro { border-color: var(--ui-perigo); box-shadow: 0 0 0 1px var(--ui-perigo); }
+.ui-edita__erro { margin: 3px 0 0; font-size: 11.5px; color: var(--ui-perigo); }
+.ui-lista__linha > .is-inteira { grid-column: 1 / -1; }
+.ui-tirar { width: 26px; height: 26px; flex: none; border: 0; padding: 0; border-radius: var(--ui-raio-p); background: none; color: var(--ui-texto-3); display: inline-flex;
+  align-items: center; justify-content: center; cursor: pointer; opacity: 0; }
+.ui-lista__linha:is(:hover, :focus-within) .ui-tirar { opacity: 1; }
+.ui-tirar:hover { background: #EEF1F4; color: var(--ui-perigo); }
+@media (hover: none) { .ui-tirar { opacity: 1; } }
+
 /* ------------------------------------------------------------ peças pequenas */
 .ui-etq { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: var(--ui-raio-pp); white-space: nowrap; flex: 0 0 auto; background: #EEF1F4; color: var(--ui-ardosia); }
 .ui-etq.is-comercial { background: var(--ui-area-comercial); color: var(--ui-area-comercial-texto); }
@@ -296,4 +322,18 @@ body.ui-casca-on { margin: 0; background: var(--ui-fundo); color: var(--ui-texto
   .ui-nome small, .ui-nome .ui-etq { display: none; }
   .ui-nome b { max-width: none; flex-shrink: 1; }
   .ui-metades { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .ui-lista.is-empilha .ui-lista__regua { display: none; }
+  .ui-lista.is-empilha .ui-lista__linha { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding-block: 10px; }
+  .ui-lista.is-empilha .ui-lista__linha > div { grid-column: 1 / -1; order: 1; }
+  .ui-lista.is-empilha .ui-lista__linha > div:first-child { grid-column: 1; order: 0; }
+  .ui-lista.is-empilha .ui-lista__linha > .is-inteira:first-child { grid-column: 1 / -1; }
+  .ui-lista.is-empilha .ui-lista__linha > .is-apoio { order: 2; }
+  .ui-lista.is-empilha .ui-lista__linha > .ui-lista__fim { grid-area: 1 / 2; }
+  .ui-lista.is-empilha .ui-lista__linha.is-nova { gap: 8px 12px; }
+  .ui-lista.is-empilha .ui-lista__linha.is-nova > div:first-child { grid-column: 1 / -1; }
+  .ui-lista.is-empilha .ui-lista__linha.is-nova > .ui-lista__fim { grid-area: auto; grid-column: 1 / -1; order: 3; justify-self: start; }
+  .ui-edita, .ui-edita-sel { height: 36px; }
+  .ui-edita input, .ui-edita-sel { font-size: 16px; }
 }

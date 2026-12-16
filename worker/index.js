@@ -22,7 +22,7 @@
 // Rotas da Marca (exigem a senha da equipe):
 //   GET /api/estado  -> { ok, marca: true|false }  (confere senha e se o token existe)
 //   GET /api/marca   -> { dados, sha }              (odisse.json direto do repositório, sem atraso do Pages)
-//   PUT /api/marca   <- { dados, sha }              -> { dados, sha, commit }
+//   PUT /api/marca   <- { dados, sha, remover? }    -> { dados, sha, commit }   (remover: ['redes.tiktok'], Perfil › Canais)
 //                       409 se alguém salvou antes (sha diferente). Se a paleta, os papéis ou as cores
 //                       dos núcleos mudarem, o mesmo commit reescreve os valores do v1/marca.css.
 // Início (exige a senha da equipe; ver inicio.js):
@@ -220,7 +220,7 @@ export default {
           if (atual.sha !== corpo.sha) return json({ error: 'conflito', ...atual }, 409);
 
           let novo;
-          try { novo = aplicar(atual.dados, corpo.dados); } catch (e) { return erro(e.message, 422); }
+          try { novo = aplicar(atual.dados, corpo.dados, undefined, corpo.remover); } catch (e) { return erro(e.message, 422); }
           const lista = mudancas(atual.dados, novo);
           if (!lista.length) return json({ ...atual, semMudanca: true });
 

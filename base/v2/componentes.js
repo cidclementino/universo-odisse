@@ -12,6 +12,7 @@
 //   Segmentado filtra o mesmo conteúdo (não troca de página; para isso, Abas).
 //   Seção      título + contagem + o que vai ao lado (segmentado, link).
 //   Lista      régua + grupos + linhas de 42 px, numa Bandeja; colunas por grid; o que some no celular é marcado.
+//   Campo na linha  texto da lista que se edita no lugar: a borda aparece no mouse; a página grava ao sair do campo.
 //   Gaveta     o detalhe que entra pela direita sobre a página escurecida.
 //   Toque      aviso curto na base ("Publicação confirmada").
 
@@ -127,24 +128,47 @@ export const bandeja = (html, { cartao = true, estilo = '' } = {}) => `<div clas
 // ---------------------------------------------------------------- lista
 // colunas: '22px minmax(0,1fr) 112px 160px' · colunasCelular: idem no celular
 // regua: [{ texto, celular: false, fim }] · grupos: [{ nome, n, linhas }] ou linhas: [...]
-// linha: { celulas: [{ html, celular: false, fim }], abre (id para a Gaveta), href, feita, sel }
-export function lista({ colunas, colunasCelular = '', regua = null, grupos = null, linhas = null, vazio = 'Nada aqui.' }) {
-  const cel = (c) => `<div${c.celular === false ? ' data-celular="nao"' : ''}${c.fim ? ' class="ui-lista__fim"' : ''}>${c.html ?? ''}</div>`;
+// linha: { celulas: [{ html, celular: false, fim, apoio, inteira }], abre (id para a Gaveta), href, feita, sel, nova, dados }
+//   nova: a linha de adicionar, sempre aberta na base · inteira: a célula ocupa a linha toda · dados: { chave: valor } em data-*
+// empilha: no celular, as células viram uma pilha (nome e ações em cima; as de apoio por último), para listas que se editam na linha
+export function lista({ colunas, colunasCelular = '', regua = null, grupos = null, linhas = null, vazio = 'Nada aqui.', empilha = false }) {
+  const cel = (c) => {
+    const cls = [c.fim && 'ui-lista__fim', c.apoio && 'is-apoio', c.inteira && 'is-inteira'].filter(Boolean).join(' ');
+    return `<div${c.celular === false ? ' data-celular="nao"' : ''}${cls ? ` class="${cls}"` : ''}>${c.html ?? ''}</div>`;
+  };
   const umaLinha = (l) => {
-    const cls = `ui-lista__linha${l.feita ? ' is-feita' : ''}${l.sel ? ' is-sel' : ''}`;
+    const cls = `ui-lista__linha${l.feita ? ' is-feita' : ''}${l.sel ? ' is-sel' : ''}${l.nova ? ' is-nova' : ''}`;
     const corpo = l.celulas.map(cel).join('');
     if (l.href) return `<a class="${cls}" href="${esc(l.href)}">${corpo}</a>`;
-    return `<div class="${cls}"${l.abre ? ` data-abre="${esc(l.abre)}" tabindex="0"` : ''}>${corpo}</div>`;
+    return `<div class="${cls}"${dados(l.dados)}${l.abre ? ` data-abre="${esc(l.abre)}" tabindex="0"` : ''}>${corpo}</div>`;
   };
   const gs = grupos || [{ nome: '', linhas: linhas || [] }];
   const total = gs.reduce((t, g) => t + g.linhas.length, 0);
   const estilo = `--ui-colunas:${colunas};${colunasCelular ? `--ui-colunas-celular:${colunasCelular};` : ''}`;
-  return `<div class="ui-lista" style="${esc(estilo)}">
+  return `<div class="ui-lista${empilha ? ' is-empilha' : ''}" style="${esc(estilo)}">
     ${regua ? `<div class="ui-lista__regua">${regua.map((r) => cel({ html: esc(r.texto), celular: r.celular, fim: r.fim })).join('')}</div>` : ''}
     ${total ? gs.filter((g) => g.linhas.length).map((g) => (g.nome ? `<div class="ui-lista__grupo">${esc(g.nome)}${g.n != null ? ` <small>${g.n}</small>` : ''}</div>` : '') + g.linhas.map(umaLinha).join('')).join('')
       : `<div class="ui-lista__vazio">${esc(vazio)}</div>`}
   </div>`;
 }
+
+// ---------------------------------------------------------------- campo na linha
+// O texto da lista que se edita no lugar. campo: data-campo do input · fixo: texto antes do valor ("@") ·
+// previa: espaço à direita, visível durante a edição ([data-previa]) · mudo: texto secundário.
+export const campoLinha = ({ campo, valor = '', rotulo, fixo = '', dica = '', mudo = false, previa = false, max = 0 }) =>
+  `<label class="ui-edita${mudo ? ' is-mudo' : ''}">${fixo ? `<span class="ui-edita__fixo">${esc(fixo)}</span>` : ''}<input data-campo="${esc(campo)}" value="${esc(valor)}" placeholder="${esc(dica)}" aria-label="${esc(rotulo)}"${max ? ` maxlength="${max}"` : ''} autocomplete="off" autocapitalize="off">${previa ? '<span class="ui-edita__previa" data-previa></span>' : ''}</label>`;
+export const seletorLinha = ({ campo, opcoes, valor = '', rotulo }) =>
+  `<select class="ui-edita-sel" data-campo="${esc(campo)}" aria-label="${esc(rotulo)}">${opcoes.map(([v, t]) => `<option value="${esc(v)}"${v === valor ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+// o erro aparece sob o campo; texto vazio limpa
+export function erroLinha(input, texto = '') {
+  const c = input.closest('.ui-edita') || input, cel = c.parentElement;
+  c.classList.toggle('is-erro', !!texto);
+  cel.querySelector('.ui-edita__erro')?.remove();
+  if (texto) cel.insertAdjacentHTML('beforeend', `<p class="ui-edita__erro" role="alert">${esc(texto)}</p>`);
+}
+// tirar a linha: × discreto, que aparece no mouse ou no foco
+export const tirar = (rotulo, d = {}) => `<button type="button" class="ui-tirar" aria-label="${esc(rotulo)}" title="${esc(rotulo)}"${dados(d)}>${icone('fechar', 14, 2)}</button>`;
+
 export const marcador = (feito, { hora = false, rotulo = '', id = '' } = {}) =>
   `<button type="button" class="ui-check${hora ? ' is-hora' : ''}" aria-pressed="${feito ? 'true' : 'false'}" aria-label="${esc(feito ? 'Desmarcar: ' : 'Marcar como feito: ')}${esc(rotulo)}" data-marcar="${esc(id)}">${feito ? icone('ok', 10, 3.4) : ''}</button>`;
 
