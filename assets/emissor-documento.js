@@ -56,7 +56,7 @@ function editar(raiz, ctx, reg, { novo }) {
   const G = gravador({ api, tabela: 'documentos', reg,
     ler: () => { const c = Object.fromEntries(CAMPOS.map((k) => [k, M[k] === '' ? null : M[k]])); return { ...c, oficio: M.oficio ? 1 : 0, corpo: textoDosBlocos(M.blocos) || null, assinaturas: JSON.stringify(assinaturasLimpas()) }; },
     aoEstado: (e, x) => { const el = raiz.querySelector('[data-estado]'); if (!el) return; el.textContent = e === 'salvo' ? `Salvo às ${x}` : ESTADOS[e]; el.classList.toggle('is-erro', e === 'erro' || e === 'conflito'); if (e === 'erro') el.title = x; },
-    aoCriar: (r) => { if (location.hash.startsWith('#/documentos/novo')) history.replaceState(null, '', '#/documentos/' + r.id); } });
+    aoCriar: (r) => { if (location.hash.startsWith('#/documentos/novo')) history.replaceState(null, '', '#/documentos/' + r.id); barra(); } });
   const emitido = () => G.reg.situacao === 'emitido';
   // quem continua com a mesma cópia mantém a rubrica da primeira emissão (o seletor não conhece rubrica_id)
   const assinaturasLimpas = () => {
