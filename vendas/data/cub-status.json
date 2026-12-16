@@ -1,9 +1,6 @@
 {
-  "ok": true,
-  "mensagem": "Nada novo: a tabela já é a de outubro/2026.",
-  "detalhes": {
-    "competencia": "2026-10",
-    "pdf_origem": "https://sindusconjp.com.br/wp-content/uploads/2026/11/2026-10-Tabela-CUB-m2-variacao-percentualPublicado.pdf"
-  },
-  "verificado_em": "2026-12-08T20:58:57+00:00"
+  "ok": false,
+  "mensagem": "Erro inesperado: HTTPSConnectionPool(host='sindusconjp.com.br', port=443): Max retries exceeded with url: /pesquisas-e-indices/ (Caused by NewConnectionError(\"HTTPSConnection(host='sindusconjp.com.br', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable\"))",
+  "detalhes": {},
+  "verificado_em": "2026-12-16T04:00:59+00:00"
 }
