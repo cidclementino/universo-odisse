@@ -171,34 +171,6 @@
 .marca-entrada .logotipo { width: 117px; height: 25px; background: currentColor;
   -webkit-mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; mask: url(https://marca.odisse.com.br/logos/odisse-estudio-01.svg) center / contain no-repeat; }
 
-/* ---- Documentos (#/documentos) ---- */
-.docs-filtros { display: flex; gap: var(--u-esp-4); flex-wrap: wrap; }
-.docs-filtros .u-campo { min-width: 220px; }
-.docs-tabela td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.docs-editor { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: var(--u-esp-6); align-items: start; margin-top: var(--u-esp-6); }
-.docs-form { position: sticky; top: var(--u-esp-4); max-height: calc(100vh - 32px); overflow: auto; padding-right: var(--u-esp-2); }
-.docs-check { display: flex; gap: var(--u-esp-2); align-items: center; font-size: var(--u-t-corpo); cursor: pointer; }
-.docs-check input { width: auto; margin: 0; }
-.docs-check { margin-bottom: var(--u-esp-4); }
-.docs-previa { min-width: 0; }
-.docs-escala { position: relative; overflow: hidden; }
-.docs-escala [data-folhas] { transform-origin: 0 0; width: 794px; display: flex; flex-direction: column; gap: 24px; }
-
-/* modelo das folhas (lista de Documentos) */
-.docs-modelo > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.docs-modelo > summary::-webkit-details-marker { display: none; }
-.docs-modelo > summary .u-rotulo::after { content: ' ▸'; }
-.docs-modelo[open] > summary .u-rotulo::after { content: ' ▾'; }
-.docs-modelo-grade { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: var(--u-esp-6); align-items: start; margin-top: var(--u-esp-4); }
-.docs-modelo-guia { display: flex; flex-direction: column; gap: var(--u-esp-4); }
-.docs-marcas code { font-size: 12px; white-space: nowrap; }
-.docs-modelo-guia textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; }
-.docs-modelo-previa { min-width: 0; }
-.docs-escala .docs-modelo-folhas { transform-origin: 0 0; display: flex; flex-wrap: wrap; gap: 24px; }
-
-@media (max-width: 900px) { .docs-modelo-grade { grid-template-columns: 1fr; } }
-@media (max-width: 900px) { .docs-editor { grid-template-columns: 1fr; } .docs-form { position: static; max-height: none; } }
-
 /* Equipe (assets/equipe.js) */
 .eq-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--u-esp-3); }
 .eq-pessoa { display: flex; gap: 18px; align-items: center; padding: 18px 20px; color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
@@ -318,8 +290,8 @@ li.eq-item.alvo-depois { box-shadow: 0 3px 0 var(--odisse-ocre, #BB8248); }
 .lingua { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 650; background: var(--odisse-nevoa, #E6E8EB); }
 
 /* ---- Biblioteca › Modelos de documentos: uma caixa por modelo, com a 1ª folha em miniatura ---- */
-.modelos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-.modelo-doc { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--u-elevada, #fff); }
+.modelos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.modelo-doc { display: flex; flex-direction: column; gap: 12px; padding: 14px; box-sizing: border-box; height: 100%; }
 .modelo-folha { overflow: hidden; border-radius: 2px; background: var(--odisse-papel, #FAFAF7); box-shadow: 0 4px 14px rgba(46,48,54,.10); border: 1px solid var(--u-linha); aspect-ratio: 794 / 1123; }
 .modelo-escala { transform-origin: 0 0; pointer-events: none; }
 .modelo-txt { display: flex; flex-direction: column; gap: 2px; }

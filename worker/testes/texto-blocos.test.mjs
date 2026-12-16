@@ -1,6 +1,6 @@
 // Teste do conversor de texto em blocos (assets/texto-blocos.js), usado pelos Documentos do Universo.
 // Rodar: node --no-warnings worker/testes/texto-blocos.test.mjs
-import { textoEmBlocos } from '../../assets/texto-blocos.js';
+import { textoEmBlocos, blocosDoEditor, textoDosBlocos } from '../../assets/texto-blocos.js';
 
 const ok = (c, msg) => { if (!c) throw new Error('FALHOU: ' + msg); console.log('ok -', msg); };
 const json = (x) => JSON.stringify(x);
@@ -44,4 +44,20 @@ ok(json(t.total) === json(['Total', '9 semanas', '60%']), 'linha de total depois
 
 const s = textoEmBlocos('| a | b |\n| c | d |')[0];
 ok(s.colunas.every((c) => !c.titulo) && s.linhas.length === 2 && !s.total, 'tabela sem cabeçalho');
+
+// editor na folha: o texto guardado volta igual
+const sem = (bs) => bs.map(({ id, ...x }) => x);
+const ida = [
+  { tipo: 'texto', texto: 'Um trecho em **negrito** e outro **também**, com\nquebra de linha.' }, { tipo: 'texto', texto: '**Tudo em negrito**' },
+  { tipo: 'texto', texto: '- isto não é lista\n1. nem isto' }, { tipo: 'secao', texto: 'Seção' },
+  { tipo: 'item', texto: 'um' }, { tipo: 'item', texto: 'dois\nem duas linhas' }, { tipo: 'numero', texto: 'primeiro' }, { tipo: 'numero', texto: 'segundo' },
+  { tipo: 'nota', texto: 'Nota\nem duas linhas' },
+  { tipo: 'tabela', colunas: [{ titulo: 'A|B', alinhar: 'esquerda' }, { titulo: 'C', alinhar: 'direita' }], linhas: [['x', ''], ['', '']], total: ['Total', '2'] },
+  { tipo: 'tabela', colunas: [{ titulo: '', alinhar: 'esquerda' }, { titulo: '', alinhar: 'centro' }], linhas: [['a', 'b']], total: null },
+];
+const volta = sem(blocosDoEditor(textoDosBlocos(ida)));
+ida.forEach((x, i) => ok(json(volta[i]) === json(x), `ida e volta: ${x.tipo} ${i}` + (json(volta[i]) === json(x) ? '' : `\n  ${json(x)}\n  ${json(volta[i])}`)));
+ok(textoDosBlocos(blocosDoEditor(textoDosBlocos(ida))) === textoDosBlocos(ida), 'o texto guardado é estável');
+ok(textoEmBlocos('**a** b **c**')[0] === '**a** b **c**', 'dois trechos em negrito não viram um parágrafo só');
+ok(textoDosBlocos([{ tipo: 'texto', texto: '  ' }, { tipo: 'texto', texto: 'x' }]) === 'x', 'bloco vazio não é guardado');
 console.log('texto-blocos: tudo certo');

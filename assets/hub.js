@@ -71,7 +71,7 @@ const inicio = criarInicio({ api, toque, lerCasca: () => casca });
 const MODULOS = {
   marca: () => import('./marca.js').then((m) => m.criarMarca({ esc, api, toque, MARCA, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } })),
   credenciais: () => import('./credenciais.js').then((m) => m.criarCredenciais({ esc, api, apiBinario, toque })),
-  documentos: () => import('./documentos.js').then((m) => m.criarDocumentos({ esc, api, apiBinario, toque, lerOdisse: () => ODISSE })),
+  documentos: () => import('./documentos.js').then((m) => m.criarDocumentos({ esc, api, apiBinario, lerOdisse: () => ODISSE, lerCasca: () => casca })),
   equipe: async () => { const [m, cred] = await Promise.all([import('./equipe.js'), modulo('credenciais')]); return m.criarEquipe({ esc, api, apiBinario, toque, cred }); },
   empresa: async () => { const [m, cred] = await Promise.all([import('./empresa.js'), modulo('credenciais')]); return m.criarEmpresa({ esc, api, apiBinario, toque, cred, lerOdisse: () => ODISSE, gravarOdisse: (d) => { ODISSE = d; } }); },
   padroes: () => import('./padroes.js').then((m) => m.criarPadroes()),
@@ -218,6 +218,7 @@ function rota() {
 function mostrar() {
   if (document.body.classList.contains('u-trancado')) return;
   const r = rota();
+  casca?.editor(false); // a página que for um editor liga de novo
   const sec = MAPA.secoes.find((s) => s.id === r) || MAPA.secoes.find((s) => s.rota === r) || { nome: { padroes: 'Padrões de interface', precos: 'Mapa de preços', pastas: 'Estrutura de pastas', acervo: 'Acervo de imagens' }[r] || 'Documentos' };
   document.title = (r === 'inicio' ? 'Universo' : sec.nome + ' — Universo') + ' — Odisse';
   vista.innerHTML = (ESTUDIO.includes(r) ? abasEstudio(r) : BIBLIOTECA.some(([id]) => id === r) ? abasBiblioteca(r) : '') + PAGINAS[r]();

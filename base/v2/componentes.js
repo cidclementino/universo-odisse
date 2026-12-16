@@ -57,6 +57,7 @@ const P = {
   pinterest: '<circle cx="12" cy="12" r="9"/><path d="M11 8.5c3-1 5 .5 4.5 3s-3 3-4 1.5M11.5 9 9 20"/>',
   tiktok: '<path d="M14 4v10.5a3.5 3.5 0 1 1-3.5-3.5M14 4c.5 2.5 2.5 4 5 4"/>',
   plataforma: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  estrela: '<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.7-5.3 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
   baixo: '<path d="m6 9 6 6 6-6"/>',
   trocar: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
   fechar: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -344,6 +345,12 @@ export async function montarCasca({ conteudo, hub = false, atual = '', mapa = nu
   return {
     app,
     marcar,
+    // página de editor: o menu se recolhe (sem mudar o que está lembrado) e o conteúdo ocupa o painel inteiro
+    editor(ligado) {
+      if (app.classList.contains('is-editor') === !!ligado) return;
+      app.classList.toggle('is-editor', !!ligado);
+      app.classList.toggle('is-recolhido', !!ligado || lembrar.ler(RECOLHIDO) === '1');
+    },
     contar(mapaContagens) {
       for (const [id, v] of Object.entries(mapaContagens)) {
         const el = app.querySelector(`[data-cont="${CSS.escape(id)}"]`);

@@ -36,6 +36,7 @@ export const PREFIXOS = {
   pma: 'pgt_materiais',
   pmo: 'pgt_modelos',   // padrões de material (0024)
   doc: 'documentos',
+  apr: 'apresentacoes', // 0041
   crg: 'cargos',
   tit: 'titulos',
   frt: 'ferramentas_textos',
@@ -93,8 +94,8 @@ const PGT = { hub: 'E', vendas: 'L', projetos: 'E', maquina: 'E' };
 export const GRUPOS_TIPOLOGIA = ['residencial', 'comercial', 'institucional', 'diversos'];
 export const TIPOS_MATERIAL = ['modelo', 'formulario', 'checklist', 'referencia'];
 export const TIPOS_EVENTO = ['reuniao', 'apresentacao', 'envio', 'aprovacao', 'ajuste', 'visita', 'protocolo', 'revisao', 'encerramento'];
-export const TIPOS_DOCUMENTO = ['carta', 'declaracao', 'memorando'];
-export const SIGLAS_DOCUMENTO = { carta: 'CA', declaracao: 'DE', memorando: 'MI' };
+export const TIPOS_DOCUMENTO = ['carta', 'declaracao', 'memorando', 'livre'];
+export const SIGLAS_DOCUMENTO = { carta: 'CA', declaracao: 'DE', memorando: 'MI', livre: 'DO' };
 export const TEMPOS_EVENTO = ['estudio', 'cliente', 'terceiros', 'pontual'];
 // Equipe (0011): o que cada pessoa pode assinar e os conselhos profissionais.
 export const USOS_ASSINATURA = ['proposta', 'contrato', 'documento', 'rrt'];
@@ -366,7 +367,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp', 'doc', 'apr'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
@@ -947,14 +948,16 @@ export const TABELAS = {
   },
 
   // ---------------------------------------------------------------- documentos (0010)
-  // Grupo 1 do estúdio: carta (com a opção ofício), declaração e memorando. O conteúdo fica aqui; o desenho
-  // da folha vem da Marca (v1/documentos/). numero, ano e codigo são gravados pela API (regras.js).
+  // Carta (com a opção ofício), declaração, memorando e livre. O conteúdo fica aqui; o desenho da folha vem da Marca
+  // (v1/documentos/). Nasce rascunho; numero, ano, codigo e emitido_em são gravados pela API ao emitir (0041, regras.js).
   documentos: {
     prefixo: 'doc',
     campos: {
       tipo: T('lista', { obrig: true, valores: TIPOS_DOCUMENTO, rotulo: 'Tipo' }),
       modelo: T('lista', { valores: ['coluna', 'ficha'], rotulo: 'Modelo da folha' }),
       oficio: T('sn', { rotulo: 'Ofício' }),
+      situacao: T('lista', { valores: ['rascunho', 'emitido'], rotulo: 'Situação' }),
+      arquivo_pdf_id: T('ref', { prefixos: ['arq'], rotulo: 'PDF emitido' }),
       data: T('data', { rotulo: 'Data' }),
       local: T('texto', { max: 80, rotulo: 'Local' }),
       destinatario: T('textoLongo', { max: 1000, rotulo: 'Para' }),
@@ -970,14 +973,36 @@ export const TABELAS = {
       projeto_id: T('ref', { prefixos: ['prj'], rotulo: 'Projeto' }),
       observacoes: T('textoLongo', { max: 4000, rotulo: 'Observações internas' }),
     },
-    imutaveis: ['tipo'],
-    padroes: { modelo: 'coluna', oficio: 0 },
+    padroes: { modelo: 'coluna', oficio: 0, situacao: 'rascunho' },
     versoes: true,
     permissoes: { hub: 'E', vendas: 'L', projetos: 'L', maquina: 'E' },
-    filtros: ['tipo', 'modelo', 'ano', 'projeto_id', 'codigo'],
+    filtros: ['tipo', 'modelo', 'situacao', 'ano', 'projeto_id', 'codigo'],
     ordem: 'criado_em DESC',
     busca: (r) => ({ titulo: [r.codigo, r.assunto || r.titulo].filter(Boolean).join(' · '),
       partes: [r.codigo, r.assunto, r.titulo, r.destinatario, r.remetente, r.referencia] }),
+  },
+
+  // ---------------------------------------------------------------- apresentações (0041)
+  // Páginas montadas com os modelos da Marca (v1/documentos/apresentacao.js). Sem número: nome e data.
+  apresentacoes: {
+    prefixo: 'apr',
+    campos: {
+      titulo: T('texto', { max: 300, rotulo: 'Título' }),
+      para: T('texto', { max: 300, rotulo: 'Para' }),
+      tipo: T('texto', { max: 80, rotulo: 'Tipo na capa' }),
+      data: T('data', { rotulo: 'Data' }),
+      projeto_id: T('ref', { prefixos: ['prj'], rotulo: 'Projeto' }),
+      paginas: T('json', { max: 600000, rotulo: 'Páginas' }),
+      situacao: T('lista', { valores: ['rascunho', 'emitido'], rotulo: 'Situação' }),
+      arquivo_pdf_id: T('ref', { prefixos: ['arq'], rotulo: 'PDF emitido' }),
+    },
+    padroes: { situacao: 'rascunho', paginas: '[]' },
+    versoes: true,
+    leve: { sem: ['paginas'], com: 'json_array_length(t.paginas) AS n_paginas' },
+    permissoes: { hub: 'E', vendas: 'L', projetos: 'L', maquina: 'E' },
+    filtros: ['situacao', 'projeto_id'],
+    ordem: 'atualizado_em DESC',
+    busca: (r) => ({ titulo: r.titulo || 'Apresentação sem título', partes: [r.titulo, r.para, r.tipo] }),
   },
 
   // ---------------------------------------------------------------- formulários (0033)
@@ -1083,6 +1108,7 @@ export const ROTAS = {
   'pgt-materiais': 'pgt_materiais',
   'pgt-modelos': 'pgt_modelos',
   documentos: 'documentos',
+  apresentacoes: 'apresentacoes',
   'vendas-clausulas': 'vendas_clausulas',
   colecoes: 'colecoes',
   objetos: 'objetos',

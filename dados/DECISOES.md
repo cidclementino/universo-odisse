@@ -287,3 +287,18 @@ repositório; rotas versionadas.
 - Logos por atribuição: a lista fixa `atribuicoes` do odisse.json dita quais logos cada núcleo precisa ter, e é por ela que sites e
   ferramentas devem achar a peça. O nome é livre; a atribuição não se edita no painel. O selo foi
   fundido ao avatar (dez/2026): o símbolo de cada núcleo é só o avatar, com o arquivo e o quadro dele; quem usa ajusta o tamanho.
+
+## Documentos escritos na folha e apresentações (0041)
+
+- **Escreve-se na própria página.** Nada de formulário ao lado de uma prévia nem de marcas no texto: a folha que se vê é a do PDF
+  (mesmo montador da Marca) e cada item dela é um campo. O vazio aparece em azul ("+ Local") e não sai no PDF. Os dados que valem no
+  documento todo também ficam no painel da direita, nos dois sentidos.
+- **Rascunho sem número.** O documento se grava sozinho e só recebe número ao ser emitido; até lá, tipo e data mudam à vontade.
+  Emitir trava o conteúdo e guarda o PDF (R2, `arquivo_pdf_id`, dono = o documento). Reabrir volta a rascunho com o mesmo número; emitir
+  de novo guarda outro PDF e o anterior continua em `arquivos`. Tipo novo: **Livre** (`DO-AAAA-NNNN`).
+- O corpo continua guardado como texto (`texto-blocos.js`): `\` no fim da linha = quebra dentro do parágrafo; negrito também em trechos.
+- **Apresentações** (`apresentacoes`, `apr_`): sem número, identificadas por nome e data. `paginas` guarda só conteúdo (modelo, variante,
+  fundo, seção que abre, textos, listas e imagens); posição e estilo são da Marca (`v1/documentos/apresentacao.js`). Trocar de modelo leva o
+  conteúdo, porque os nomes dos campos se repetem.
+- **Índice automático**: a página marcada como "Abre seção" entra nele e dá nome ao topo das seguintes. Número e página saem sozinhos.
+- Imagens: enviadas ali (R2, três tamanhos, `dono_id` = a apresentação, fora do Acervo) ou escolhidas no Acervo.

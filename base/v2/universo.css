@@ -134,6 +134,11 @@ body.ui-casca-on { margin: 0; background: var(--ui-fundo); color: var(--ui-texto
 .ui-painel { flex: 1 1 auto; background: var(--ui-painel); border-radius: var(--ui-raio); box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
   padding: 26px 32px 36px; box-sizing: border-box; min-width: 0; }
 .ui-coluna { max-width: var(--ui-larg-conteudo); margin: 0 auto; }
+/* página de editor (casca.editor): a tela inteira, sem margem; quem rola é o conteúdo */
+.ui-app.is-editor { height: 100vh; min-height: 0; overflow: hidden; }
+.ui-app.is-editor .ui-direita { min-height: 0; }
+.ui-app.is-editor .ui-painel { padding: 0; overflow: hidden; min-height: 0; display: flex; }
+.ui-app.is-editor .ui-painel > * { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }
 .ui-so-celular { display: none !important; }
 .ui-veu-menu { display: none; }
 
