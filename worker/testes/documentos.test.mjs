@@ -90,3 +90,38 @@ ri = await mudar(ri, { roteiro: 'Institucional, incorporadoras' }, 'apresentacoe
 ok(ri.roteiro.endsWith('incorporadoras'), 'roteiro se ajusta como qualquer apresentação');
 ok((await pedir('POST', 'apresentacoes', {}, 'marketing')).status === 403, 'o marketing não cria apresentações');
 console.log('documentos: tudo certo');
+
+// cadernos (0044): como as apresentações, mais a ligação com o funil
+const rotc = (await chamar('GET', 'cadernos?leve=1')).itens;
+ok(rotc.length === 2 && rotc.every((x) => x.roteiro) && !('contato' in rotc[0]), 'os dois roteiros de caderno já existem');
+for (const r of rotc) ok(JSON.parse((await chamar('GET', 'cadernos/' + r.id)).registro.paginas).every((p) => p.id && p.modelo && p.campos), `roteiro ${r.roteiro}: páginas válidas`);
+ok((await pedir('POST', `cadernos/${rotc[0].id}/funil`, { versao: 1, nova: { nome: 'X' } })).status === 422, 'roteiro não vai ao funil');
+let k = (await chamar('POST', 'cadernos', { titulo: 'O que cabe no seu terreno', contato: { radar_id: 'corretor-1', nome: 'Ricardo Vieira' } })).registro;
+ok(k.id.startsWith('cad_') && k.situacao === 'rascunho' && k.data, 'caderno nasce rascunho, com data');
+ok((await chamar('GET', `cadernos/${k.id}/funil`)).contato.nome === 'Ricardo Vieira', 'guarda o contato que veio do Radar');
+const nova = { nome: 'Ricardo Vieira', empresa: 'Escorel Imóveis', whatsapp: '(83) 99999-1234' };
+ok((await pedir('POST', `cadernos/${k.id}/funil`, { versao: 99, nova })).status === 409, 'versão velha não grava');
+ok((await pedir('POST', `cadernos/${k.id}/funil`, { versao: k.versao, nova: {} })).status === 422, 'contato novo precisa de nome');
+ok((await chamar('GET', 'pessoas')).itens.length === 0 || !(await chamar('GET', 'pessoas?q=ricardo')).itens.length, 'nada foi criado pelos pedidos recusados');
+let f = await chamar('POST', `cadernos/${k.id}/funil`, { versao: k.versao, nova, oportunidade: { titulo: 'Ricardo Vieira · terreno no Bessa' } });
+ok(f.pessoa.nome === 'Ricardo Vieira' && f.pessoa.organizacao === 'Escorel Imóveis' && f.oportunidade.etapa_funil === 'lead' && f.contato === null, 'cria contato, imobiliária e oportunidade');
+const op = (await chamar('GET', 'oportunidades/' + f.oportunidade.id)).registro;
+ok(op.cliente_id === f.pessoa.id && op.origem === 'radar', 'o corretor do Radar é o titular da oportunidade');
+ok((await chamar('GET', 'atuacoes?pessoa_id=' + f.pessoa.id)).itens[0].papel === 'corretor', 'ligado à imobiliária como corretor');
+k = await mudar(f.registro, { situacao: 'emitido' }, 'cadernos');
+ok((await tenta(k, { titulo: 'x' }, 'cadernos')).status === 409, 'emitido, o conteúdo não muda');
+k = await mudar(k, { oportunidade_id: null }, 'cadernos');
+ok(k.situacao === 'emitido' && !k.oportunidade_id, 'a ligação com o funil muda mesmo depois de emitido');
+let k2 = (await chamar('POST', 'cadernos', { titulo: 'Outro' })).registro;
+const dup = await pedir('POST', `cadernos/${k2.id}/funil`, { versao: k2.versao, nova: { nome: 'Ricardo V.', whatsapp: '83 99999 1234' } });
+ok(dup.status === 409 && dup.j.candidatos[0].registro.id === f.pessoa.id, 'mesmo telefone: oferece o contato que já existe');
+const lida = await chamar('GET', `cadernos/${k2.id}/funil?pessoa=${f.pessoa.id}`);
+ok(lida.abertas.length === 1 && !lida.oportunidade, 'mostra as oportunidades abertas do contato escolhido');
+f = await chamar('POST', `cadernos/${k2.id}/funil`, { versao: k2.versao, pessoa_id: f.pessoa.id, oportunidade: lida.abertas[0].id });
+ok(f.oportunidade.id === op.id, 'liga a uma oportunidade que já existe');
+ok((await chamar('GET', 'cadernos?oportunidade_id=' + op.id)).itens.length === 1, 'o funil acha os cadernos da oportunidade');
+const k3 = (await chamar('POST', 'cadernos', { titulo: 'Só contato' })).registro;
+f = await chamar('POST', `cadernos/${k3.id}/funil`, { versao: k3.versao, nova: { nome: 'Ana Lima', empresa: 'Construtora Sul', email: 'ana@sul.com' } });
+ok(f.pessoa.nome === 'Ana Lima' && !f.oportunidade && !f.registro.oportunidade_id, 'dá para criar só o contato');
+ok((await pedir('POST', `cadernos/${k3.id}/funil`, { versao: 2 }, 'vendas')).status === 403, 'o vendas só lê');
+console.log('cadernos: tudo certo');

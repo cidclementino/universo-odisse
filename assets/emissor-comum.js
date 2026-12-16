@@ -1,4 +1,4 @@
-// O que os dois editores de Documentos (folha e apresentação) têm em comum: o texto escrito na página (negrito, cursor,
+// O que os editores de Documentos (folha, apresentação e caderno) têm em comum: o texto escrito na página (negrito, cursor,
 // desfazer), a gravação sozinha do rascunho, a emissão com o PDF guardado no Universo e a lista de projetos.
 
 import { prepararImagem } from '../base/v1/imagens.js';
@@ -10,10 +10,10 @@ const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.
 // ---------------------------------------------------------------- módulos da Marca e jsPDF, uma vez só
 let marca = null;
 export const lerMarca = () => (marca ||= (async () => {
-  const [doc, apr] = await Promise.all([import(DOCUMENTOS + 'documentos.js'), import(DOCUMENTOS + 'apresentacao.js')]);
+  const [doc, apr, cad] = await Promise.all(['documentos.js', 'apresentacao.js', 'caderno.js'].map((f) => import(DOCUMENTOS + f)));
   const rec = await doc.recursos();
   await Promise.all(['400 16px "Public Sans"', '700 16px "Public Sans"', '800 32px Coda'].map((f) => document.fonts.load(f).catch(() => {})));
-  return { doc, apr, rec };
+  return { doc, apr, cad, rec };
 })().catch((e) => { marca = null; throw e; }));
 export async function lerPdf() {
   const [m] = await Promise.all([import(DOCUMENTOS + 'pdf.js'), window.jspdf || new Promise((ok, falhou) => {
@@ -140,7 +140,7 @@ export function teclas(raiz, { hist, salvar, travado }) {
 }
 
 // ---------------------------------------------------------------- gravação sozinha
-// tabela: 'documentos' | 'apresentacoes' · reg: o registro (ou um novo, sem id) · ler() → campos a gravar.
+// tabela: 'documentos' | 'apresentacoes' | 'cadernos' · reg: o registro (ou um novo, sem id) · ler() → campos a gravar.
 // O registro nasce no banco na primeira mudança, não ao abrir a página.
 export function gravador({ api, tabela, reg, ler, aoEstado, aoCriar, aoErro }) {
   let sujo = false, gravando = null, t = null, parado = false;
@@ -178,6 +178,8 @@ export function gravador({ api, tabela, reg, ler, aoEstado, aoCriar, aoErro }) {
     // gravação com registro garantido (a primeira imagem, emitir): cria mesmo sem mudança
     async garantir() { if (!g.reg.id) sujo = true; return g.agora(); },
     async mandar(corpo) { await g.garantir(); gravando = mandar(corpo); try { return await gravando; } finally { gravando = null; } },
+    // o registro mudou por outra rota (a ligação com o funil): segue a partir dele
+    trocar(reg) { g.reg = reg; gravarCopia(`${tabela}:${reg.id}`, reg); apagarCopia('documentos:arquivo'); },
     parar() { clearTimeout(t); parado = true; },
   };
   return g;

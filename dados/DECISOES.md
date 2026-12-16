@@ -311,3 +311,17 @@ repositório; rotas versionadas.
   início e fim de cada linha. **Equipe** copia do cadastro; mudar o cadastro depois não muda a página.
 - **Roteiros** (0043): apresentação com `roteiro` (nome) é um modelo de partida, editado no mesmo editor e nunca emitido. Começar dele copia as
   páginas. Qualquer apresentação pode ser salva como roteiro. O Institucional nasceu na migração; o conteúdo é do estúdio.
+
+## Cadernos (0044)
+
+- **Entre o documento e a apresentação.** Folhas A4 na vertical, para ler sem ninguém explicando: release, material para corretores, dossiê.
+  Tabela `cadernos` (`cad_`), com as regras das apresentações: sem número, grava sozinho, emitir trava e guarda o PDF, aceita roteiro.
+- **O texto corre.** Em Abertura e Texto, o conteúdo é uma lista de blocos (`listas.blocos`) e a Marca (`v1/documentos/caderno.js`) decide em
+  quantas folhas cabe. Uma página do caderno pode ocupar várias folhas do PDF; índice e numeração contam folhas. "+ Página" no meio do texto o divide.
+- **O resto é modelo fixo**, como nas apresentações. **Etapas** vai de 2 a 8, com ou sem número, para qualquer processo, não só obra.
+- **Contato.** `pessoa_id` e `oportunidade_id` ligam o caderno ao funil; `contato` guarda o que veio do Radar até lá. `POST cadernos/:id/funil`
+  liga a quem já existe ou cria pessoa, organização e oportunidade de uma vez. Telefone ou e-mail já cadastrado devolve 409 com os candidatos:
+  quem decide se é outra pessoa é quem está na tela. Pode ser feito depois de emitir. Desligar não apaga nada do funil.
+- **Do Radar**, o corretor chega ao editor por `sessionStorage`, nunca pelo endereço. Nada entra no funil sem confirmação.
+- **Copiar texto** leva o caderno em texto puro, para o corpo do e-mail ou a imprensa.
+- Roteiros de partida: Para corretores e Release institucional. Prazos e condições vêm entre colchetes; emitir com colchetes avisa antes.

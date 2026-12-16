@@ -831,8 +831,9 @@ const documentos = {
   },
 };
 
-// ---------------------------------------------------------------- apresentações (0041)
-const apresentacoes = {
+// ---------------------------------------------------------------- apresentações (0041) e cadernos (0044)
+// livres = o que muda mesmo depois de emitido
+const comPaginas = (nome, um, livres) => ({
   restaurar: restaurarConteudo,
   async criar(env, ferramenta, valores) {
     valores.emitido_em = null;
@@ -841,14 +842,16 @@ const apresentacoes = {
     return [];
   },
   async alterar(env, ferramenta, atual, mudancas) {
-    if ('data' in mudancas && !mudancas.data) throw new ErroApi(422, 'Data: a apresentação precisa de data');
+    if ('data' in mudancas && !mudancas.data) throw new ErroApi(422, `Data: ${nome} precisa de data`);
     if ('paginas' in mudancas && !mudancas.paginas) mudancas.paginas = '[]';
-    if (mudancas.situacao === 'emitido' && (mudancas.roteiro ?? atual.roteiro)) throw new ErroApi(422, 'um roteiro não se emite: comece uma apresentação a partir dele');
-    travaDoEmitido(atual, mudancas, ['projeto_id']);
+    if (mudancas.situacao === 'emitido' && (mudancas.roteiro ?? atual.roteiro)) throw new ErroApi(422, `um roteiro não se emite: comece ${um} a partir dele`);
+    travaDoEmitido(atual, mudancas, livres);
     if (mudancas.situacao === 'emitido') mudancas.emitido_em = agoraISO();
     return [];
   },
-};
+});
+const apresentacoes = comPaginas('a apresentação', 'uma apresentação', ['projeto_id']);
+const cadernos = comPaginas('o caderno', 'um caderno', ['projeto_id', 'pessoa_id', 'oportunidade_id', 'contato']);
 
 // ---------------------------------------------------------------- equipe (0011)
 // `socio` é o estado; `papel` (antigo, ainda lido pelo Projetos) acompanha: sócio → 'socio'; os outros pelo
@@ -947,7 +950,7 @@ const galeria = {
 
 export const REGRAS = {
   arquivos, galeria,
-  documentos, apresentacoes, equipe, empresa,
+  documentos, apresentacoes, cadernos, equipe, empresa,
   oportunidades, propostas, contratos, projetos, horas,
   bases_servicos, bases_categorias, bases_usos, pgt_fases, pgt_etapas, pgt_entregaveis, pgt_eventos, pgt_materiais, pgt_modelos,
 };

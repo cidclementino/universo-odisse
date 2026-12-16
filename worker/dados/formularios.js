@@ -773,7 +773,7 @@ function camposDoContato(f, campos) {
 const soDigitos = (s) => String(s || '').replace(/\D/g, '');
 const SQL_DIGITOS = (col) => `replace(replace(replace(replace(replace(replace(coalesce(${col}, ''), ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', '')`;
 
-async function pessoaParecida(env, email, telefone) {
+export async function pessoaParecida(env, email, telefone) {
   const fim = soDigitos(telefone).slice(-9);
   const { results } = await env.DB.prepare(`SELECT id, nome, email, telefone, whatsapp FROM pessoas WHERE arquivado_em IS NULL AND (
       (? <> '' AND lower(email) = ?) OR (length(?) >= 8 AND (${SQL_DIGITOS('telefone')} LIKE ? OR ${SQL_DIGITOS('whatsapp')} LIKE ?)))

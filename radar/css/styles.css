@@ -225,6 +225,8 @@ a { color: inherit; }
 .corretor__foto { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--linha); }
 .corretor__contatos { font-size: 12px; margin-top: 6px; display: flex; gap: 4px 14px; flex-wrap: wrap; }
 .corretor__contatos a { color: inherit; text-decoration: underline; text-decoration-color: var(--linha); text-underline-offset: 2px; }
+.corretor__contatos button { font: inherit; font-weight: 600; color: var(--tinta); background: none; border: 0; padding: 0; cursor: pointer; }
+.corretor__contatos button:hover { text-decoration: underline; text-underline-offset: 2px; }
 .corretor__contatos a:hover { text-decoration-color: currentColor; }
 .corretor__contatos--lista { margin-top: 0; flex-direction: column; gap: 2px; }
 @media (max-width: 640px) {
