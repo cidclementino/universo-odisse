@@ -5,7 +5,8 @@
 //   #/documentos/nova-apresentacao       páginas A4 na horizontal, com os modelos da Marca (emissor-paginas.js)
 //   #/documentos/novo-caderno            folhas A4 na vertical, com texto que corre (o mesmo editor de páginas)
 //   #/documentos/novo-caderno/corretor   o mesmo, do roteiro Para corretores, com o corretor que o Radar deixou na sessão
-//   #/documentos/<doc_… | apr_… | cad_…> o editor do que já existe
+//   #/documentos/novo-formulario/<frm_…> um formulário do estúdio, para preencher (preenchimentos.js); o modelo mora em Formulários
+//   #/documentos/<doc_… | apr_… | cad_… | rsp_…> o editor do que já existe
 //
 // O conteúdo fica no banco do Universo (documentos, apresentacoes, cadernos) e as imagens e os PDFs emitidos, no R2. O desenho das
 // páginas é da Marca (marca.odisse.com.br/v1/documentos/). ligarModelos(): Biblioteca › Modelos de documentos.
@@ -72,10 +73,13 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
     raiz.innerHTML = '<p class="u-apoio em-espera">Carregando…</p>';
     const aqui = location.hash;
     try {
-      const [m, marca] = await Promise.all([qual === 'documento' ? import('./emissor-documento.js') : import('./emissor-paginas.js'), lerMarca()]);
+      const [m, marca] = await Promise.all(qual === 'formulario' ? [import('./preenchimentos.js')]
+        : [qual === 'documento' ? import('./emissor-documento.js') : import('./emissor-paginas.js'), lerMarca()]);
       if (!raiz.isConnected || location.hash !== aqui) return;
       const [a = {}] = args;
-      editor = await m.abrir(raiz, { ...ctx, marca }, { ...a, qual });
+      // o preenchimento se redesenha ao finalizar e ao reabrir
+      const recarregar = () => { editor = null; const nova = raiz.cloneNode(false); raiz.replaceWith(nova); abrirEditor(nova, qual, { id: location.hash.split('/')[2] }); };
+      editor = await m.abrir(raiz, { ...ctx, marca, recarregar }, { ...a, qual });
     } catch (e) {
       console.warn('Documentos', e);
       if (raiz.isConnected) raiz.innerHTML = `<p class="u-apoio em-espera">Não foi possível abrir: ${esc(e.message)}. <a href="#/documentos">Voltar a Documentos</a></p>`;
@@ -95,7 +99,10 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
           <span class="em-minis" aria-hidden="true"><span class="em-mini em-mini--pagina"><span data-mini="capa"></span></span><span class="em-mini em-mini--pagina"><span data-mini="projeto"></span></span></span></div>`)}
         ${bandeja(`<div class="em-novo em-novo--cad"><div class="em-novo__txt"><h2>Novo caderno</h2><p>Folhas A4 na vertical, para ler sem ninguém explicando: release, material para corretores, dossiê. O texto corre, e os modelos entram no meio.</p>
           <div class="em-novo__acoes"><span data-roteiros="cadernos"></span><a class="em-botao" href="#/documentos/novo-caderno">Em branco</a><button type="button" class="em-botao" data-outra="cadernos">A partir de outro</button></div></div>
-          <span class="em-minis em-minis--cad" aria-hidden="true">${['capa', 'texto', 'etapas', 'projeto'].map((x) => `<span class="em-mini em-mini--cad"><span data-mini-cad="${x}"></span></span>`).join('')}</span></div>`)}
+          <span class="em-minis em-minis--cad" aria-hidden="true">${['texto'].map((x) => `<span class="em-mini em-mini--cad"><span data-mini-cad="${x}"></span></span>`).join('')}</span></div>`)}
+        ${bandeja(`<div class="em-novo"><div class="em-novo__txt"><h2>Novo formulário</h2><p>Os de uso interno, preenchidos pelo estúdio. Salva aos poucos e vira PDF ao finalizar.</p>
+          <div class="em-novo__acoes" data-modelos></div></div>
+          <span class="em-mini em-mini--folha em-mini--form" aria-hidden="true"><b>Formulário</b><i></i><i></i><u></u><u></u><i></i></span></div>`)}
       </div>
       <div data-arquivo></div></div>`;
     const caixa = raiz.querySelector('[data-arquivo]');
@@ -107,31 +114,42 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
         || [x.codigo, x.nome, x.para, x.tipo].join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(alvo)));
       const foco = document.activeElement?.matches?.('[data-busca-doc]') ? document.activeElement.selectionStart : null;
       caixa.innerHTML = secao({ titulo: 'Arquivo', n: itens ? vistos.length : null,
-        lado: segmentado([{ id: 'todos', rotulo: 'Todos' }, { id: 'documentos', rotulo: 'Documentos' }, { id: 'apresentacoes', rotulo: 'Apresentações' }, { id: 'cadernos', rotulo: 'Cadernos' }, { id: 'roteiros', rotulo: 'Roteiros' }], filtro, 'arquivo', 'O que mostrar')
+        lado: segmentado([{ id: 'todos', rotulo: 'Todos' }, { id: 'documentos', rotulo: 'Documentos' }, { id: 'apresentacoes', rotulo: 'Apresentações' }, { id: 'cadernos', rotulo: 'Cadernos' }, { id: 'formularios', rotulo: 'Formulários' }, { id: 'roteiros', rotulo: 'Roteiros' }], filtro, 'arquivo', 'O que mostrar')
           + `<label class="em-busca">${icone('busca', 14, 1.8)}<input type="search" data-busca-doc placeholder="Código, assunto, pessoa" aria-label="Buscar no arquivo" value="${esc(q)}"></label>`,
-        corpo: itens ? bandeja(lista({ colunas: '128px minmax(0,1.6fr) 160px minmax(0,1fr) 96px 104px', colunasCelular: 'minmax(0,1fr) auto',
+        corpo: itens ? bandeja(lista({ colunas: '128px minmax(0,1.6fr) 160px minmax(0,1fr) 124px 104px', colunasCelular: 'minmax(0,1fr) auto',
           regua: [{ texto: 'Nº', celular: false }, { texto: 'Nome' }, { texto: 'Tipo', celular: false }, { texto: 'Para', celular: false }, { texto: 'Situação' }, { texto: 'Data', celular: false }],
           vazio: q ? 'Nada com essa busca.' : 'Nenhum documento ainda.',
           linhas: vistos.map((x) => ({ href: `#/documentos/${x.id}`, celulas: [
             { html: esc(x.codigo || '—'), celular: false }, { html: `<span class="ui-nome"><b>${esc(x.nome)}</b></span>` }, { html: esc(x.tipo), celular: false },
-            { html: esc(x.para || '—'), celular: false }, { html: quando(x.roteiro ? 'Roteiro' : x.emitido ? 'Emitido' : 'Rascunho', x.emitido ? 'ok' : '') }, { html: esc(x.quando), celular: false }] })) }))
+            { html: esc(x.para || '—'), celular: false }, { html: x.qual === 'formularios' ? quando(x.emitido ? 'Finalizado' : `Aberto · ${x.feitas}/${x.total}`, x.emitido ? 'ok' : 'atencao') : quando(x.roteiro ? 'Roteiro' : x.emitido ? 'Emitido' : 'Rascunho', x.emitido ? 'ok' : '') }, { html: esc(x.quando), celular: false }] })) }))
           : '<p class="u-apoio">Carregando…</p>' });
       if (foco != null) { const i = caixa.querySelector('[data-busca-doc]'); i.focus(); i.setSelectionRange(foco, foco); }
     };
     const roteiros = () => raiz.querySelectorAll('[data-roteiros]').forEach((el) => { el.innerHTML = (itens || []).filter((x) => x.roteiro && x.qual === el.dataset.roteiros).map((x) => `<button type="button" class="em-botao" data-roteiro="${esc(x.id)}">${esc(x.roteiro)}</button>`).join(''); });
+    // os modelos do estúdio, para começar um; sem nenhum, o caminho para montar o primeiro
+    let modelos = lerCopia('documentos:modelos');
+    const botoes = () => { const el = raiz.querySelector('[data-modelos]'); if (!el || !modelos) return;
+      const l = modelos.length > 6 ? modelos.slice(0, 5) : modelos;
+      el.innerHTML = l.map((x) => `<a class="em-botao" href="#/documentos/novo-formulario/${esc(x.id)}">${esc(x.nome)}</a>`).join('')
+        + (l.length < modelos.length ? '<button type="button" class="em-botao" data-todos-modelos>Ver todos</button>' : modelos.length ? '' : '<a class="em-botao" href="#/formularios">Montar o primeiro modelo</a>'); };
+    const todosModelos = () => gaveta.abrir({ titulo: 'Novo formulário', corpo: bandeja(lista({ colunas: 'minmax(0,1fr)', linhas: modelos.map((x) => ({ href: `#/documentos/novo-formulario/${x.id}`, celulas: [{ html: `<span class="ui-nome"><b>${esc(x.nome)}</b></span>` }] })) })) })
+      .addEventListener('click', (ev) => { if (ev.target.closest('a')) gaveta.fechar(true); });
     const dia = (iso) => {
       const d = new Date(iso), h = new Date(), de = (x) => x.toLocaleDateString('pt-BR');
       if (de(d) === de(h)) return `hoje, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
       return de(d) === de(new Date(h - 864e5)) ? 'ontem' : de(d);
     };
     const carregar = async () => {
-      const [d, a, c] = await Promise.all([api('/api/v1/documentos?limite=200'), api('/api/v1/apresentacoes?limite=200&leve=1'), api('/api/v1/cadernos?limite=200&leve=1')]).catch(() => [{}, {}, {}]);
+      const [d, a, c, p] = await Promise.all([api('/api/v1/documentos?limite=200'), api('/api/v1/apresentacoes?limite=200&leve=1'), api('/api/v1/cadernos?limite=200&leve=1'), api('/api/v1/preenchimentos')]).catch(() => [{}, {}, {}, {}]);
+      if (p.status === 200) { modelos = p.modelos; gravarCopia('documentos:modelos', modelos); botoes(); }
       if (d.status !== 200 || a.status !== 200) { if (!itens && caixa.isConnected) caixa.innerHTML = `<p class="u-apoio">Não foi possível ler o arquivo (${esc(d.erro || a.erro || 'sem conexão')}).</p>`; return; }
       const novos = [
         ...d.itens.map((x) => ({ id: x.id, qual: 'documentos', em: x.atualizado_em, codigo: x.codigo, nome: x.assunto || x.titulo || 'Sem assunto', tipo: TIPOS[tipoDe(x)]?.nome || x.tipo,
           para: (x.destinatario || '').split('\n')[0], emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
         ...[['apresentacoes', 'Apresentação', a.itens], ['cadernos', 'Caderno', c.itens || []]].flatMap(([qual, nome, l]) => l.map((x) => ({ id: x.id, qual, roteiro: x.roteiro || '', em: x.atualizado_em, codigo: '', nome: x.roteiro || (x.titulo || 'Sem título').replace(/\s+/g, ' '),
           tipo: qual === 'cadernos' ? nome : `${nome} · ${x.n_paginas} pág.`, para: (x.para || '').replace(/\n/g, ', '), emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) }))),
+        ...(p.itens || []).map((x) => ({ id: x.id, qual: 'formularios', em: x.atualizado_em, codigo: '', nome: x.titulo || x.formulario, tipo: x.formulario, para: [x.projeto, x.responsavel].filter(Boolean).join(' · '),
+          emitido: x.estado === 'enviada', feitas: x.feitas, total: x.total, quando: x.estado === 'enviada' ? curta(x.enviada_em) : dia(x.atualizado_em) })),
       ].sort((x, y) => (x.em < y.em ? 1 : -1));
       gravarCopia('documentos:arquivo', novos);
       if (!igual(novos, itens) && caixa.isConnected) { itens = novos; desenhar(); roteiros(); }
@@ -140,10 +158,11 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
       const s = ev.target.closest('[data-segmentado="arquivo"]');
       if (s) { filtro = s.dataset.valor; desenhar(); }
       const ou = ev.target.closest('.em-novo [data-outra]'); if (ou) deOutra(ou.dataset.outra);
+      if (ev.target.closest('[data-todos-modelos]')) todosModelos();
       const ro = ev.target.closest('[data-roteiro]'); if (ro) comecarDe(ro.dataset.roteiro);
     });
     raiz.addEventListener('input', (ev) => { if (ev.target.matches('[data-busca-doc]')) { q = ev.target.value; desenhar(); } });
-    desenhar(); roteiros();
+    desenhar(); roteiros(); botoes();
     carregar();
     miniaturas(raiz);
   }
@@ -244,7 +263,8 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
       if (a === 'nova-apresentacao') return abrirEditor(raiz, 'apresentacao', { base });
       if (a === 'novo-caderno' && b === 'corretor' && !base) return doRadar();
       if (a === 'novo-caderno') return abrirEditor(raiz, 'caderno', { base });
-      if (a) return abrirEditor(raiz, { apr: 'apresentacao', cad: 'caderno' }[a.slice(0, 3)] || 'documento', { id: a });
+      if (a === 'novo-formulario') return abrirEditor(raiz, 'formulario', { modelo: b });
+      if (a) return abrirEditor(raiz, { apr: 'apresentacao', cad: 'caderno', rsp: 'formulario' }[a.slice(0, 3)] || 'documento', { id: a });
       return inicio(raiz);
     },
   };

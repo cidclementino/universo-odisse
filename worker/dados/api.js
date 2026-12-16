@@ -45,6 +45,7 @@
 // conteúdo; { situacao: 'rascunho' } reabre com o mesmo número (regras.js). apresentacoes: igual, sem número.
 // cadernos: como as apresentacoes; GET e POST cadernos/:id/funil ligam o caderno a um contato e a uma oportunidade (ver cadernos.js).
 //   formularios/…, formularios-links/…, respostas/…  -> formulários e respostas (ver formularios.js)
+//   preenchimentos/…  -> os formulários que o estúdio preenche (ver preenchimentos.js)
 // pessoas-sensiveis: só por id (o mesmo da pessoa); só o vendas; cada leitura vai para o histórico.
 
 import { TABELAS, ROTAS, PREFIXOS, COMUNS } from './esquema.js';
@@ -57,6 +58,7 @@ import { rotasCredenciais, regraCredenciais } from './credenciais.js';
 import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
 import { rotasFormularios, regraFormularios } from './formularios.js';
+import { rotasPreenchimentos } from './preenchimentos.js';
 import { rotasLinks } from './links.js';
 import { rotasCadernos } from './cadernos.js';
 import { ErroApi, REGRAS, proximoNumero, ajustarSequencia, valorSequencia, painelComercial, listaContatos, fichaContato, listaPropostas, listaContratos } from './regras.js';
@@ -783,6 +785,12 @@ export async function api(env, ferramenta, request, url, cors) {
       const rfo = await rotasFormularios(env, ferramenta, m, partes, corpo, url, request,
         { exigir, criar, gravar, validar, conferirReferencias });
       if (rfo !== undefined) return json(rfo, rfo?.criado ? 201 : 200);
+    }
+
+    // os formulários que o estúdio preenche, em Documentos (0045)
+    if (rota === 'preenchimentos') {
+      const rpr = await rotasPreenchimentos(env, ferramenta, m, partes, corpo, url, request, { exigir, criar });
+      return json(rpr, rpr?.criado ? 201 : 200);
     }
 
     if (rota === 'cadernos' && partes[2]) {

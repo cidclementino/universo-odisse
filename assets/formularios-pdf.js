@@ -2,7 +2,7 @@
 // em /vendas/pdf.js). A Public Sans, as cores (esquema principal do Estúdio) e o logo vêm da marca. Carrega só quando um PDF vai ser feito.
 // Devolve { blob, sha256 }: sha256 = assinatura do conteúdo da resposta (formulário, publicação e dados), impressa no
 // rodapé para conferência.
-import { exibir } from '../worker/dados/formatos.js';
+import { exibir, secaoTemResposta } from '../worker/dados/formatos.js';
 
 const LIBS = [
   ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf],
@@ -57,6 +57,16 @@ async function sha256(texto) {
 
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
+// guarda o PDF no Universo, com a assinatura na legenda, e devolve o id do arquivo
+export async function subirPdf({ api, apiBinario, blob, sha256: hash, nome, dono }) {
+  const c = await api('/api/v1/arquivos', { method: 'POST', body: JSON.stringify({ nome_original: nome, tipo_mime: 'application/pdf', categoria: 'outro',
+    tamanho: blob.size, legenda: `SHA-256 ${hash}`, dono_id: dono }) });
+  if (c.status !== 200 && c.status !== 201) throw new Error(c.erro || c.error || `erro ${c.status}`);
+  const up = await apiBinario(`/api/v1/arquivos/${c.registro.id}/conteudo?variante=g`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/pdf' } });
+  if (!up.ok) throw new Error('não foi possível guardar o PDF');
+  return c.registro.id;
+}
+
 // r: a resposta (com dados e arquivos); campos: do retrato que ela respondeu; ctx: GET respostas/:id/pdf;
 // lerArquivo(id) → Blob (para a assinatura); versao: o número deste PDF
 export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) {
@@ -83,7 +93,7 @@ export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) 
   topo();
   const cartao = ctx.cartao;
   f('bold', 7, SUAVE);
-  doc.text(`RESPOSTA DO CLIENTE${cartao?.codigo ? ` · ${cartao.codigo}` : ''}`, ME, y, { charSpace: 0.6 });
+  doc.text(ctx.interna ? 'FORMULÁRIO DO ESTÚDIO' : `RESPOSTA DO CLIENTE${cartao?.codigo ? ` · ${cartao.codigo}` : ''}`, ME, y, { charSpace: 0.6 });
   y += 20;
   f('bold', 18, TINTA);
   const titulo = doc.splitTextToSize(ctx.formulario.titulo, LARG);
@@ -91,7 +101,12 @@ export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) 
   y += titulo.length * 21 + 8;
 
   // quadro com projeto, cliente, cartão e datas
-  const cols = [
+  const cols = ctx.interna ? [
+    ['Identificação', ctx.nome || '—', ''],
+    ['Projeto', ctx.projeto?.nome || '—', ctx.projeto?.codigo || ''],
+    ['Quem preencheu', ctx.responsavel || '—', ''],
+    ['Finalizado', r.enviada_em ? dataHora(r.enviada_em).slice(0, 10) : '—', r.enviada_em ? dataHora(r.enviada_em).slice(-5) : ''],
+  ] : [
     ['Projeto', ctx.projeto?.nome || '—', ctx.projeto?.codigo || ''],
     ['Cliente', ctx.cliente || '—', ''],
     ['Cartão do escopo', cartao ? `${cartao.codigo ? cartao.codigo + ' ' : ''}${cartao.texto}` : '—', cartao?.fase_nome || ''],
@@ -112,7 +127,8 @@ export async function montarPdfResposta({ r, campos, ctx, lerArquivo, versao }) 
   const COL = 150;
   for (const c of campos) {
     if (c.tipo === 'secao') {
-      cabe(30); y += 8; f('bold', 9.5, TINTA); doc.text(c.rotulo || '', ME, y); y += 12; continue;
+      if (!secaoTemResposta(campos, c, r.dados)) continue;
+      cabe(44); y += 18; f('bold', 11, TINTA); doc.text(c.rotulo || '', ME, y); y += 12; continue;
     }
     if (SO_EXIBICAO.includes(c.tipo)) continue;
     const v = r.dados[c.id];

@@ -194,7 +194,6 @@
 .ap-foto.is-fixa > div { align-self: flex-start; margin: 8px 0 0; }
 
 /* ---- caderno: folhas em pé, empilhadas; o texto de uma página pode ocupar várias */
-.em-novos > :nth-child(3) { grid-column: 1 / -1; }
 .em-novo--cad .em-novo__txt p { max-width: 56ch; }
 .em-minis--cad { flex-direction: row; gap: 12px; }
 .em-minis.em-minis--cad .em-mini { width: 152px; height: 215px; flex: none; }
@@ -235,3 +234,18 @@
 [data-funil] .ap-pessoa { width: 100%; box-sizing: border-box; }
 [data-achados] { display: flex; flex-direction: column; gap: 6px; }
 [data-achados]:empty { display: none; }
+
+/* ---- formulário do estúdio (preenchimentos.js): a folha é a da página pública, num shadow root */
+.em-ficha { width: min(680px, calc(100% - 32px)); margin: 24px auto 48px; }
+.em-partes { display: flex; flex-direction: column; }
+.em-partes button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border: 0; border-radius: var(--ui-raio-p); background: none; padding: 7px 8px; margin: 0 -8px; text-align: left;
+  font: 400 13px var(--ui-fonte); color: var(--ui-texto); cursor: pointer; }
+.em-partes button:hover { background: var(--ui-veu); }
+.em-partes span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.em-partes small { flex: none; font-size: 12px; color: var(--ui-texto-3); font-variant-numeric: tabular-nums; }
+.em-nota { margin: 0; font-size: 12px; line-height: 1.5; }
+/* a miniatura do cartão: título, duas respostas e as opções */
+.em-mini--form { box-sizing: border-box; padding: 24px 22px; }
+.em-mini--form b { display: block; font: 800 17px/1.1 Coda, var(--ui-fonte); text-transform: uppercase; color: #141414; margin-bottom: 18px; }
+.em-mini--form i { display: block; height: 22px; border-bottom: 1px solid rgba(20, 20, 20, .28); margin-bottom: 10px; }
+.em-mini--form u { display: block; width: 9px; height: 9px; border: 1.2px solid #141414; border-radius: 1px; margin: 12px 0 0; }

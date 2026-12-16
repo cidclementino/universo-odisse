@@ -7,7 +7,8 @@
 // Alternativa guardada: se um dia o hub tiver o binding send_email CORREIO (Email Routing / Email Service da
 // Cloudflare), os avisos da equipe saem por ele.
 //
-// mensagem = { tipo: 'equipe' | 'externo', para: [e-mails], assunto, texto, responder_para? }
+// mensagem = { tipo: 'equipe' | 'externo', para: [e-mails], assunto, texto, responder_para?, anexos?: [{ nome, conteudo: ArrayBuffer }] }
+// Com anexo, sai sempre pelo Resend.
 
 import { EmailMessage } from 'cloudflare:email';
 
@@ -41,9 +42,16 @@ function mime({ de, para, assunto, texto, responder_para }) {
   return linhas.join('\r\n');
 }
 
+const b64Bytes = (buf) => {
+  const u = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+  return btoa(bin);
+};
+
 export async function enviar(env, m) {
   const de = env.CORREIO_DE || DE;
-  if (m.tipo === 'equipe' && env.CORREIO) {
+  if (m.tipo === 'equipe' && env.CORREIO && !m.anexos?.length) {
     for (const para of m.para) {
       await env.CORREIO.send(new EmailMessage(enderecoDe(de), para, mime({ de, para, ...m })));
     }
@@ -53,7 +61,8 @@ export async function enviar(env, m) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: de, to: m.para, subject: m.assunto, text: m.texto, reply_to: m.responder_para || undefined }),
+    body: JSON.stringify({ from: de, to: m.para, subject: m.assunto, text: m.texto, reply_to: m.responder_para || undefined,
+      attachments: m.anexos?.length ? m.anexos.map((a) => ({ filename: a.nome, content: b64Bytes(a.conteudo) })) : undefined }),
   });
   if (!r.ok) throw new Error(`Resend respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }

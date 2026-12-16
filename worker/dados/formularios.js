@@ -33,7 +33,7 @@
 
 import { ErroApi } from './regras.js';
 import { agoraISO, novoId, normalizar } from './util.js';
-import { lerTexto, lerEmail, lerTelefone, lerData, lerNumero, lerMoeda, lerCpf, lerCnpj, lerCep, exibir, formatarData } from './formatos.js';
+import { lerTexto, lerEmail, lerTelefone, lerData, lerNumero, lerMoeda, lerCpf, lerCnpj, lerCep, exibir, formatarData, secaoTemResposta } from './formatos.js';
 
 export const URL_PUBLICA = 'https://f.odisse.com.br';
 export const URL_HUB = 'https://universo.odisse.com.br/#/formularios';
@@ -60,12 +60,13 @@ function aleatorio(n = 32) {
   return [...r].map((x) => A[x % A.length]).join('');
 }
 const lerJson = (s, padrao) => { try { return s ? JSON.parse(s) : padrao; } catch { return padrao; } };
-const emailsDe = (s) => String(s || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+export const emailsDe = (s) => String(s || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 const extensao = (nome) => (String(nome).toLowerCase().match(/\.([a-z0-9]{1,8})$/) || [])[1] || '';
 // o token vai depois do # : não chega a nenhum servidor nem fica em registro de acesso
 const urlLink = (env, token) => `${env.FORMULARIOS_URL || URL_PUBLICA}/r/#${token}`;
 const urlPublica = (env, slug) => `${env.FORMULARIOS_URL || URL_PUBLICA}/${slug}/`;
 const urlResposta = (id) => `${URL_HUB}/r/${id}`;
+export const urlPreenchimento = (id) => `https://universo.odisse.com.br/#/documentos/${id}`; // os internos moram em Documentos (0045)
 
 // ---------------------------------------------------------------- definição dos campos
 
@@ -265,6 +266,7 @@ export const regraFormularios = {
     if ('avisar_emails' in valores) valores.avisar_emails = validarEmails(valores.avisar_emails);
     validarMedicao(valores);
     validarFunil(valores);
+    if (valores.interno) valores.acesso = 'cliente'; // 0045: sem página nem endereço público
     if (valores.aberto) throw new ErroApi(422, 'Recebe respostas: publique o formulário antes de abrir');
     return [];
   },
@@ -469,8 +471,10 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
   const entrada = dados && typeof dados === 'object' && !Array.isArray(dados) ? dados : {};
   const out = {};
   const erros = [];
+  let fora = false; // dentro de uma seção que não aparece: a condição da seção vale para tudo até a próxima
   for (const c of campos) {
-    if (SO_EXIBICAO.includes(c.tipo)) continue;
+    if (c.tipo === 'secao') fora = !condicaoBate(c, out);
+    if (fora || SO_EXIBICAO.includes(c.tipo)) continue;
     if (!condicaoBate(c, out)) continue;
     const v = entrada[c.id];
     const rot = c.rotulo || c.id;
@@ -556,6 +560,18 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
   }
   if (erros.length) throw new ErroApi(422, erros.join(' · '), { erros });
   return out;
+}
+
+// quanto já foi respondido, entre as perguntas que aparecem (as da condição e da seção que não batem ficam de fora)
+export function andamento(campos, dados) {
+  let fora = false; let feitas = 0; let total = 0;
+  for (const c of campos) {
+    if (c.tipo === 'secao') fora = !condicaoBate(c, dados);
+    if (fora || SO_EXIBICAO.includes(c.tipo) || !condicaoBate(c, dados)) continue;
+    total++;
+    if (!vazio(dados[c.id])) feitas++;
+  }
+  return { feitas, total };
 }
 
 // nome e e-mail de quem respondeu, para as listas e a confirmação
@@ -653,7 +669,7 @@ async function lerPrevia(env, token, agora = Date.now()) {
 // na prévia, o que o estúdio preencheria aparece com exemplos
 const EXEMPLOS_AUTOMATICOS = { projeto: 'Casa Exemplo', cliente: 'Nome do cliente' };
 
-const paraPagina = (f, pub) => ({
+export const paraPagina = (f, pub) => ({
   slug: f.slug, acesso: f.acesso, nucleo: f.nucleo, publicacao: pub.numero,
   fundo: pub.dados.fundo || 'claro',
   titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos,
@@ -662,13 +678,14 @@ const paraPagina = (f, pub) => ({
   ...(f.acesso === 'publico' && (f.medicao_ga4 || f.medicao_ads) ? { medicao: { ga4: f.medicao_ga4 || null, ads: f.medicao_ads || null } } : {}),
 });
 
-async function arquivosDaResposta(env, rspId) {
+// (o PDF da própria resposta, com a assinatura na legenda, não é um arquivo enviado por quem respondeu)
+export async function arquivosDaResposta(env, rspId) {
   const { results } = await env.DB.prepare(`SELECT id, nome_original, tipo_mime, tamanho FROM arquivos
-    WHERE dono_id = ? AND arquivado_em IS NULL AND variantes IS NOT NULL`).bind(rspId).all();
+    WHERE dono_id = ? AND arquivado_em IS NULL AND variantes IS NOT NULL AND COALESCE(legenda, '') NOT LIKE 'SHA-256 %'`).bind(rspId).all();
   return results;
 }
 
-async function inserirResposta(env, ferramenta, valores) {
+export async function inserirResposta(env, ferramenta, valores) {
   const id = novoId('rsp');
   const agora = agoraISO();
   const linha = {
@@ -686,7 +703,7 @@ async function inserirResposta(env, ferramenta, valores) {
 
 // Atualiza a resposta com trava de versão (o histórico guarda só os nomes dos campos).
 // `acao` (enviar, salvar, ler, reabrir, concluir) vai dentro do registro: o histórico só aceita as ações comuns.
-async function atualizarResposta(env, ferramenta, r, mudancas, acao = 'alterar') {
+export async function atualizarResposta(env, ferramenta, r, mudancas, acao = 'alterar') {
   const agora = agoraISO();
   const sets = Object.keys(mudancas);
   const res = await env.DB.batch([
@@ -697,6 +714,15 @@ async function atualizarResposta(env, ferramenta, r, mudancas, acao = 'alterar')
   ]);
   if (res[0].meta.changes !== 1) throw new ErroApi(409, 'conflito', { detalhe: 'a resposta mudou enquanto você salvava; recarregue' });
   return { ...r, ...mudancas, versao: r.versao + 1, atualizado_em: agora, atualizado_por: ferramenta };
+}
+
+// arquivos enviados mas não usados em nenhum campo ficam arquivados
+export async function arquivarSoltos(env, ids, dados) {
+  const usados = new Set(Object.values(dados).flat().map((v) => (v && typeof v === 'object' ? v.arquivo : v)).filter((v) => typeof v === 'string' && v.startsWith('arq_')));
+  const soltos = [...ids].filter((i) => !usados.has(i));
+  if (soltos.length) {
+    await env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE id IN (${soltos.map(() => '?').join(',')})`).bind(agoraISO(), ...soltos).run();
+  }
 }
 
 // Envia (público ou link): valida contra o retrato da resposta, grava enviada e avisa.
@@ -729,12 +755,7 @@ async function enviarResposta(env, ferramenta, f, pub, r, dadosBrutos, origem, a
     origem: origem ? String(origem).slice(0, 120) : (r.origem ?? null),
     enviada_em: agoraISO(), lida_em: null, avisado_em: null, pedido_ajuste: null,
   }, 'enviar');
-  // arquivos enviados mas não usados em nenhum campo ficam arquivados
-  const usados = new Set(Object.values(dados).flat().map((v) => (v && typeof v === 'object' ? v.arquivo : v)).filter((v) => typeof v === 'string' && v.startsWith('arq_')));
-  const soltos = [...ids].filter((i) => !usados.has(i));
-  if (soltos.length) {
-    await env.DB.prepare(`UPDATE arquivos SET arquivado_em = ? WHERE id IN (${soltos.map(() => '?').join(',')})`).bind(agoraISO(), ...soltos).run();
-  }
+  await arquivarSoltos(env, ids, dados);
   const avisos = await avisarResposta(env, f, pub, nova, { reenvio });
   // funil sozinho (0038): não derruba o envio se falhar; a ficha mostra que ainda não foi
   if (aux && !nova.link_id && f.funil_quando === 'sozinho' && ['contato', 'oportunidade'].includes(f.funil_cria)) {
@@ -866,11 +887,13 @@ export async function levarAoFunil(env, ferramenta, f, r, aux, escolha = {}) {
 // O editor monta o PDF (jsPDF, como as propostas) ao concluir e sobe como arquivo; aqui ele fica ligado à resposta
 // e ao cartão do escopo (dono do arquivo). Cada novo PDF da mesma resposta é a versão seguinte; os antigos ficam.
 
-async function contextoPdf(env, r) {
+export async function contextoPdf(env, r) {
   const f = await env.DB.prepare('SELECT * FROM formularios WHERE id = ?').bind(r.formulario_id).first();
   const pub = await publicacaoDe(env, f, r.publicacao);
   const l = r.link_id ? await env.DB.prepare('SELECT * FROM formularios_links WHERE id = ?').bind(r.link_id).first() : null;
-  const alvo = l?.alvo_id || null;
+  const alvo = l?.alvo_id || r.projeto_id || null;
+  const resp = r.responsavel_id ? await env.DB.prepare(`SELECT COALESCE(e.nome_assinatura, p.nome) AS nome FROM equipe e
+    JOIN pessoas p ON p.id = e.pessoa_id WHERE e.id = ?`).bind(r.responsavel_id).first() : null;
   let projeto = null;
   let cartao = null;
   const cartaoId = r.pdf_cartao_id || (alvo?.startsWith('esc_') ? alvo : null);
@@ -884,6 +907,7 @@ async function contextoPdf(env, r) {
   const pdf = r.pdf_arquivo_id ? await env.DB.prepare('SELECT id, nome_original, tamanho, criado_em, legenda FROM arquivos WHERE id = ?').bind(r.pdf_arquivo_id).first() : null;
   return {
     formulario: { id: f.id, nome: f.nome, titulo: pub.dados.titulo || f.nome, publicacao: r.publicacao },
+    ...(r.interna ? { interna: true, nome: r.titulo || null, responsavel: resp?.nome || null } : {}),
     cliente: l?.destinatario_nome || r.titulo || null, projeto, cartao, cartoes, pdf, versao: r.pdf_versao || 0,
   };
 }
@@ -917,7 +941,7 @@ async function moverPdf(env, ferramenta, r, cartaoId) {
 }
 
 // Arquivo de um campo: cria o registro (dono = a resposta) e guarda no R2. Só a equipe lê depois.
-async function receberArquivo(env, ferramenta, pub, r, campoId, url, request, aux) {
+export async function receberArquivo(env, ferramenta, pub, r, campoId, url, request, aux) {
   if (!env.ARQUIVOS) throw new ErroApi(503, 'armazenamento de arquivos (R2) ainda não ligado');
   const c = pub.dados.campos.find((x) => x.id === campoId && (x.tipo === 'arquivo' || x.tipo === 'assinatura'));
   if (!c) throw new ErroApi(404, 'campo de arquivo não encontrado');
@@ -962,7 +986,7 @@ async function linkPorToken(env, token) {
 }
 
 // O cliente responde sempre o retrato com que começou; se ainda não começou, o último publicado.
-async function publicacaoDe(env, f, numero) {
+export async function publicacaoDe(env, f, numero) {
   const p = await env.DB.prepare(`SELECT numero, dados FROM formularios_publicacoes WHERE formulario_id = ? AND numero = ?`)
     .bind(f.id, numero ?? f.publicado_numero).first();
   if (!p) throw new ErroApi(404, 'nao_encontrado');
@@ -970,7 +994,7 @@ async function publicacaoDe(env, f, numero) {
 }
 
 async function criarLink(env, ferramenta, f, corpo, aux) {
-  if (f.acesso !== 'cliente') throw new ErroApi(422, 'links privados são só dos formulários de cliente');
+  if (f.acesso !== 'cliente' || f.interno) throw new ErroApi(422, 'links privados são só dos formulários de cliente');
   if (!f.publicado_numero) throw new ErroApi(422, 'publique o formulário antes de gerar links');
   const valores = aux.validar('formularios_links', { ...corpo, formulario_id: f.id });
   if (valores.alvo_id) await aux.conferirReferencias(env, 'formularios_links', valores);
@@ -999,10 +1023,10 @@ async function criarLink(env, ferramenta, f, corpo, aux) {
 
 const valorLegivel = (c, v, arquivos) => exibir(c, v, { arquivos });
 
-function textoDasRespostas(campos, dados, arquivos) {
+export function textoDasRespostas(campos, dados, arquivos) {
   const linhas = [];
   for (const c of campos) {
-    if (c.tipo === 'secao') { linhas.push('', `— ${c.rotulo} —`); continue; }
+    if (c.tipo === 'secao') { if (secaoTemResposta(campos, c, dados)) linhas.push('', `— ${c.rotulo} —`); continue; }
     if ((SO_EXIBICAO.includes(c.tipo) && c.tipo !== 'automatico') || !(c.id in dados)) continue;
     if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
       linhas.push(`${c.rotulo}:`);
@@ -1065,7 +1089,7 @@ const mensagemConfirmacao = (retrato, dados) => ({
 });
 
 // Envia pelo correio (../correio.js) ou pelo injetado nos testes. Nunca lança: devolve o que saiu e o que falhou.
-async function despachar(env, msgs) {
+export async function despachar(env, msgs) {
   let enviar = env.correio;
   if (!enviar) {
     try { enviar = (await import('../correio.js')).enviar; } catch (e) {
@@ -1109,7 +1133,7 @@ export async function rotina(env, agora = new Date()) {
       tipo: 'equipe', para, chave: 'resumo',
       assunto: `${n} ${n === 1 ? 'resposta' : 'respostas'} · ${rs[0].f_nome}`,
       texto: [`Respostas de "${rs[0].f_nome}" que ainda não tinham sido avisadas:`, '',
-        ...rs.map((r) => `· ${r.titulo || 'sem nome'} (${(r.enviada_em || '').slice(0, 10)}) — ${urlResposta(r.id)}`)].join('\n'),
+        ...rs.map((r) => `· ${r.titulo || 'sem nome'} (${(r.enviada_em || '').slice(0, 10)}) — ${r.interna ? urlPreenchimento(r.id) : urlResposta(r.id)}`)].join('\n'),
     }]);
     if (res.enviados.length) { await marcar(); out.resumos++; out.avisos += n; }
   }
@@ -1131,7 +1155,7 @@ export async function rotina(env, agora = new Date()) {
   const corte = new Date(agora.getTime() - RASCUNHO_PUBLICO_HORAS * 3600e3).toISOString();
   const corteIncompleta = new Date(agora.getTime() - INCOMPLETA_DIAS * 864e5).toISOString();
   const { results: velhos } = await env.DB.prepare(`SELECT r.id FROM respostas r JOIN formularios f ON f.id = r.formulario_id
-    WHERE r.link_id IS NULL AND r.estado = 'rascunho' AND r.arquivado_em IS NULL
+    WHERE r.link_id IS NULL AND r.interna = 0 AND r.estado = 'rascunho' AND r.arquivado_em IS NULL
       AND (CASE WHEN f.registrar_incompletas = 1 THEN r.atualizado_em < ? ELSE r.criado_em < ? END)`).bind(corteIncompleta, corte).all();
   if (velhos.length) {
     const ids = velhos.map((v) => v.id);
@@ -1148,7 +1172,7 @@ export async function rotina(env, agora = new Date()) {
     const lim = new Date(agora);
     lim.setUTCMonth(lim.getUTCMonth() - f.guardar_meses);
     const { results: vencidas } = await env.DB.prepare(`SELECT id FROM respostas WHERE formulario_id = ? AND arquivado_em IS NULL
-      AND COALESCE(enviada_em, criado_em) < ?`).bind(f.id, lim.toISOString()).all();
+      AND interna = 0 AND COALESCE(enviada_em, criado_em) < ?`).bind(f.id, lim.toISOString()).all();
     if (!vencidas.length) continue;
     const ids = vencidas.map((v) => v.id);
     const q = ids.map(() => '?').join(',');
@@ -1174,7 +1198,7 @@ export async function novidades(env) {
 
 // ---------------------------------------------------------------- rotas
 
-const respostaParaEquipe = (r) => ({ ...r, chave_hash: undefined, dados: lerJson(r.dados, {}) });
+export const respostaParaEquipe = (r) => ({ ...r, chave_hash: undefined, dados: lerJson(r.dados, {}) });
 
 export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, request, aux) {
   const [rota, a, b, c, d] = partes;
@@ -1370,6 +1394,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       return { registro: respostaParaEquipe(await atualizarResposta(env, ferramenta, r, { lida_em: agoraISO() }, 'ler')) };
     }
     if (Number(corpo?.versao) !== r.versao) throw new ErroApi(409, 'conflito', { registro: respostaParaEquipe(r) });
+    if (r.interna) throw new ErroApi(422, 'os formulários do estúdio se finalizam e se reabrem em Documentos');
     if (!r.link_id) throw new ErroApi(422, 'só as respostas de link de cliente se reabrem ou concluem');
     if (r.estado !== 'enviada') throw new ErroApi(409, `a resposta está "${r.estado}"`);
     if (b === 'concluir') {

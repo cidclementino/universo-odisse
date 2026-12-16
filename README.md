@@ -18,7 +18,7 @@ grupo (Comercial, Produção, Produtos, Marketing), que moram nas suas pastas; e
 | **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
 | **Links** | A página de links (pública em links.odisse.com.br) | `#/links` |
 | **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/acervo`, `#/pastas`, `#/padroes` |
-| Documentos | Cartas, ofícios, declarações, memorandos, atas, relatórios, termos e textos livres, escritos direto na folha; apresentações montadas com os modelos da Marca; arquivo de rascunhos e emitidos | `#/documentos` |
+| Documentos | Cartas, ofícios, declarações, memorandos, atas, relatórios, termos e textos livres, escritos direto na folha; formulários do estúdio, preenchidos aos poucos; apresentações montadas com os modelos da Marca; arquivo de rascunhos e emitidos | `#/documentos` |
 
 O Mapa de preços (`#/precos`) também é página do hub, embora apareça no grupo Comercial. Endereços antigos
 (`#/ferramentas`, `#/estudio`, `#/emissao`) levam à página nova.
@@ -39,6 +39,7 @@ sites do sistema e os canais ligados a um núcleo. Teste: `worker/testes/canais.
 | `assets/emissor-documento.js` | Editor da folha padrão: cada item da folha é um campo; o texto é uma lista de blocos (`texto-blocos.js` faz a ida e a volta com o texto guardado) |
 | `assets/emissor-apresentacao.js` | Editor de apresentações: fita de páginas, página editável, modelos, imagens, tela cheia |
 | `assets/emissor-tipos.js` | Estrutura da ata e do relatório, textos de partida do termo e as dicas dos campos vazios |
+| `assets/preenchimentos.js` | Preencher um formulário do estúdio em Documentos; as perguntas são desenhadas pelo módulo da página pública (`formularios-odisse/assets/campos.js`) |
 | `assets/emissor-comum.js`, `assets/emissor.css` | O que os dois têm em comum: texto com negrito, desfazer, gravação sozinha, PDF guardado no R2 |
 | `ferramentas.json` | **O mapa do Universo:** menu lateral, seções, ramos, grupos e itens. Alimenta o menu (casca da `base/v2`), o "Ir para" e as páginas do hub |
 | `base/v1/universo.css` | Camada de interface das ferramentas internas (botões, campos, tabelas, cartões) |

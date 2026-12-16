@@ -255,6 +255,19 @@ repositório; rotas versionadas.
   (dono do arquivo; sem cartão, o projeto). `pdf_versao` conta: pedir ajuste e concluir de novo = versão seguinte, a
   anterior fica. O cartão mostra os PDFs em Projetos › Escopo › "Respostas do cliente".
 
+## Seções e formulários do estúdio (0045)
+
+- **Seção** é uma pergunta como as outras, opcional, inserida onde se quiser: só o título (e o apoio), sem fio. Agrupa o que vem depois dela, até a
+  próxima. Mover ou duplicar leva o grupo; excluir pergunta se vai só o título ou tudo. A condição (`se`) de uma seção vale para o grupo, na
+  página, no editor e no servidor. Seção sem resposta não sai no PDF, no e-mail nem na ficha.
+- **Terceiro acesso, Estúdio** (`formularios.interno`): só para quem entra no Universo. No banco, `acesso` continua `cliente` e quem manda é
+  `interno`; não gera página, link nem endereço. **O modelo mora em Formulários; o preenchimento, em Documentos** (cartão Novo formulário e Arquivo).
+- **Preenchimento** = resposta com `interna` = 1 (`worker/dados/preenchimentos.js`, `assets/preenchimentos.js`). Salva sozinho, sem prazo e fora da
+  limpeza diária. Finalizar confere as obrigatórias, trava, gera o PDF (no projeto, se houver) e manda o e-mail com o PDF em anexo a quem está em
+  Avisos. Reabrir libera; finalizar de novo gera a versão seguinte, e a anterior fica guardada.
+- **Quem preenche** sai do cadastro da Equipe: a senha do Universo é uma só, então a pessoa se escolhe (o navegador lembra).
+- As perguntas são desenhadas por `f.odisse.com.br/assets/campos.js`, o mesmo módulo da página pública, dentro de um shadow root.
+
 ## Como mudar a estrutura
 
 1. Nova migração em `dados/migracoes/NNNN_nome.sql` (nunca editar uma já aplicada).

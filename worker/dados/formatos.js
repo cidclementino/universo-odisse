@@ -198,3 +198,12 @@ export function exibir(campo, v, { arquivos = [] } = {}) {
   if (Array.isArray(v)) return v.join(', ');
   return String(v);
 }
+
+// a seção que não apareceu (ou ficou sem nenhuma resposta) não sai no PDF, no e-mail nem na ficha
+export function secaoTemResposta(campos, secao, dados) {
+  for (let i = campos.indexOf(secao) + 1; i < campos.length && campos[i].tipo !== 'secao'; i++) {
+    const v = dados[campos[i].id];
+    if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) return true;
+  }
+  return false;
+}

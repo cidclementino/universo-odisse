@@ -62,7 +62,9 @@
 .fx-q__obrig { color: var(--texto-secundario); }
 .fx-folha .fx-q__ajuda { color: var(--texto-secundario); margin-top: -6px; }
 .fx-q:not(.is-sel) .fx-q__ajuda:placeholder-shown { display: none; }
-.fx-q.is-secao { margin-top: 20px; }
+/* seção: só o título, com um respiro bem maior antes dela */
+.fx-q.is-secao { margin-top: 44px; padding-bottom: 4px; }
+.fx-ins[data-ins="0"] + .fx-q.is-secao { margin-top: 0; }
 .fx-folha .fx-q__para { color: var(--texto-secundario); overflow: hidden; }
 .fx-folha .fx-q__termo { color: var(--texto-secundario); overflow: hidden; }
 .fx-q__aceite { display: flex; align-items: flex-start; gap: 6px; }
@@ -165,6 +167,7 @@
 .fx-p__apoio { font-size: 12.5px; line-height: 1.5; color: var(--ui-texto-2); margin: 0; }
 .fx-p__linha { display: flex; flex-direction: column; gap: 5px; }
 .fx-p__linha small { font-size: 11.5px; color: var(--ui-texto-3); line-height: 1.4; }
+[data-endereco][hidden] { display: none; }
 .fx-p__rot { font-size: 12px; font-weight: 600; color: var(--ui-texto-2); }
 .fx-p__rot:empty { display: none; }
 .fx-p select, .fx-p input:not([type="checkbox"]), .fx-p textarea { font: 13px var(--ui-fonte); color: var(--ui-texto); background: #fff; border: 1px solid var(--ui-linha-forte);

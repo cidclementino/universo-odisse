@@ -1058,6 +1058,7 @@ export const TABELAS = {
       confirmar_campo: T('texto', { max: 40, rotulo: 'Confirmação para o e-mail do campo' }),
       guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
       registrar_incompletas: T('sn', { rotulo: 'Registrar respostas incompletas' }), // 0036
+      interno: T('sn', { rotulo: 'Só do estúdio' }), // 0045
       medicao_ga4: T('texto', { max: 20, rotulo: 'Google Analytics (GA4)' }), // 0037
       medicao_ads: T('texto', { max: 80, rotulo: 'Conversão do Google Ads' }), // 0037
       funil_cria: T('lista', { valores: ['nada', 'contato', 'oportunidade'], rotulo: 'O que a resposta cria' }), // 0038
@@ -1065,11 +1066,11 @@ export const TABELAS = {
       funil_campos: T('json', { max: 400, rotulo: 'Perguntas do contato' }), // 0038
       funil_servico: T('texto', { max: 80, rotulo: 'Serviço (título da oportunidade)' }), // 0038
     },
-    imutaveis: ['acesso'],
-    padroes: { acesso: 'publico', aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0, funil_cria: 'nada', funil_quando: 'ficha' },
+    imutaveis: ['acesso', 'interno'],
+    padroes: { acesso: 'publico', interno: 0, aberto: 0, avisar_quando: 'cada', fundo: 'claro', registrar_incompletas: 0, funil_cria: 'nada', funil_quando: 'ficha' },
     versoes: true,
     permissoes: { hub: 'E', maquina: 'E' },
-    filtros: ['acesso', 'slug', 'nucleo'],
+    filtros: ['acesso', 'interno', 'slug', 'nucleo'],
     ordem: 'nome',
     busca: (r) => ({ titulo: r.nome, partes: [r.nome, r.titulo, r.slug] }),
   },
