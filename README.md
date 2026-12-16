@@ -18,7 +18,7 @@ grupo (Comercial, Produção, Produtos, Marketing), que moram nas suas pastas; e
 | **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
 | **Links** | A página de links (pública em links.odisse.com.br) | `#/links` |
 | **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/acervo`, `#/pastas`, `#/padroes` |
-| Emitir documento avulso | Cartas, ofícios, declarações e memorandos numerados; folhas em branco da marca | `#/documentos` |
+| Documentos | Cartas, ofícios, declarações, memorandos e textos livres, escritos direto na folha; apresentações montadas com os modelos da Marca; arquivo de rascunhos e emitidos | `#/documentos` |
 
 O Mapa de preços (`#/precos`) também é página do hub, embora apareça no grupo Comercial. Endereços antigos
 (`#/ferramentas`, `#/estudio`, `#/emissao`) levam à página nova.
@@ -35,7 +35,10 @@ sites do sistema e os canais ligados a um núcleo. Teste: `worker/testes/canais.
 | `index.html`, `assets/hub.js`, `assets/hub.css` | As páginas do hub (uma por rota). Cada página tem o seu arquivo em `assets/` (`inicio.js`, `kpis.js`, `financeiro.js`, `empresa.js`, `equipe.js`, `marca.js`, `ferramentas.js` = Canais, `credenciais.js`, `formularios.js`, `links.js`, `documentos.js`, `acervo.js`, `pastas.js`, `padroes.js`, `precos.js`), baixado só quando a página abre |
 | `assets/equipe.js` | Página Equipe: lista, ficha da pessoa (foto, cargo, registro, quem assina, assinatura manuscrita, bios do site) e listas de cargos e títulos |
 | `assets/memoria.js` | Cópias locais das leituras (a página abre na hora com a última cópia e confere por baixo) e imagens guardadas no navegador pelo id do arquivo. **Regra para todas as páginas:** nada de recarregar tudo do zero |
-| `assets/documentos.js` | Página Documentos: lista, editor com prévia e PDF. O desenho da folha vem da Marca (`marca.odisse.com.br/v1/documentos/`) |
+| `assets/documentos.js` | Página Documentos: início e arquivo; abre os editores. O desenho das páginas vem da Marca (`marca.odisse.com.br/v1/documentos/`) |
+| `assets/emissor-documento.js` | Editor da folha padrão: cada item da folha é um campo; o texto é uma lista de blocos (`texto-blocos.js` faz a ida e a volta com o texto guardado) |
+| `assets/emissor-apresentacao.js` | Editor de apresentações: fita de páginas, página editável, modelos, imagens, tela cheia |
+| `assets/emissor-comum.js`, `assets/emissor.css` | O que os dois têm em comum: texto com negrito, desfazer, gravação sozinha, PDF guardado no R2 |
 | `ferramentas.json` | **O mapa do Universo:** menu lateral, seções, ramos, grupos e itens. Alimenta o menu (casca da `base/v2`), o "Ir para" e as páginas do hub |
 | `base/v1/universo.css` | Camada de interface das ferramentas internas (botões, campos, tabelas, cartões) |
 | `base/v1/cliente.js` | O cliente da API de dados das telas antigas do vendas e do projetos (pelo Worker de cada ferramenta), as cópias locais (mesmo lugar das do hub, `universo:copia:`) e formatos. O "Sair" apaga a senha e as cópias |
@@ -74,7 +77,7 @@ Menu lateral por função, topo com "Ir para" (Ctrl K) e o conteúdo num painel 
 
 - **Mexeu no padrão, mexeu em todas as páginas**: as páginas chamam as funções de `componentes.js` e não redesenham as peças `ui-*` no próprio CSS (o teste `worker/testes/v2-sem-sobrescrita.test.mjs` barra o deploy). Variação é opção da função.
 - **Cores por função** (`--ui-fundo`, `--ui-texto`, `--ui-bandeja`…), raios concêntricos (12 → 8 → 4), alturas fixas (topo 44, menu 30, linha 42).
-- **Menu**: `ferramentas.json › menu` (topo, grupos, Emitir documento). Contagens e a árvore de projetos vêm da leitura da Início.
+- **Menu**: `ferramentas.json › menu` (topo, grupos, Documentos). Contagens e a árvore de projetos vêm da leitura da Início.
 - O catálogo vivo fica em Biblioteca › Padrões de interface. Todas as ferramentas já estão na casca da `v2`; a `base/v1/universo.css` segue para as classes `u-*` das telas antigas, restilizadas pela `ponte-v1.css`.
 
 ## Adicionar ou mudar um item

@@ -1,445 +1,217 @@
-// Página Documentos do hub (#/documentos): emitir carta (com a opção ofício), declaração e memorando,
-// e baixar as folhas em branco. O conteúdo fica no banco do Universo (/api/v1/documentos); o desenho
-// da folha vem da Marca (marca.odisse.com.br/v1/documentos/documentos.js), que todas as ferramentas usam.
+// Documentos (#/documentos): a entrada dos dois editores e o arquivo do que já foi feito.
 //
-// Rotas: #/documentos (lista) · #/documentos/novo/<tipo> · #/documentos/<id>
+//   #/documentos                         Novo documento · Nova apresentação · Arquivo (rascunhos e emitidos)
+//   #/documentos/novo/<tipo>             folha padrão: carta, oficio, declaracao, memorando ou livre (emissor-documento.js)
+//   #/documentos/nova-apresentacao       páginas A4 na horizontal, com os modelos da Marca (emissor-apresentacao.js)
+//   #/documentos/<doc_… | apr_…>         o editor do que já existe
 //
-// Quem assina: seletor comum (base/v1/assinantes.js) com a equipe que pode assinar documentos. O documento guarda a
-// cópia de cada assinante. A rubrica (iniciais) sai abaixo da identificação: na prévia, só a caixa do lugar dela;
-// a imagem é lida da Equipe só ao baixar o PDF (cada leitura vai para o histórico).
+// O conteúdo fica no banco do Universo (documentos, apresentacoes) e as imagens e os PDFs emitidos, no R2. O desenho das
+// páginas é da Marca (marca.odisse.com.br/v1/documentos/). ligarModelos(): Biblioteca › Modelos de documentos.
 
-import { seletorAssinantes } from '../base/v1/assinantes.js';
-import { lerCopia, gravarCopia, apagarCopia, igual, imagemGuardada } from './memoria.js';
+import { cabecalho, secao, lista, bandeja, segmentado, quando, acao, icone, gaveta, toque } from '../base/v2/componentes.js';
+import { lerCopia, gravarCopia, igual } from './memoria.js';
 import { textoEmBlocos } from './texto-blocos.js';
+import { lerMarca, hoje, curta } from './emissor-comum.js';
 
-const MONTADOR = 'https://marca.odisse.com.br/v1/documentos/documentos.js';
-
-const TIPOS = {
-  carta: { nome: 'Carta', sigla: 'CA' },
-  oficio: { nome: 'Ofício', sigla: 'CA', tipo: 'carta', oficio: 1 },
-  declaracao: { nome: 'Declaração', sigla: 'DE' },
-  memorando: { nome: 'Memorando', sigla: 'MI' },
+export const TIPOS = {
+  carta: { nome: 'Carta', tipo: 'carta' },
+  oficio: { nome: 'Ofício', tipo: 'carta', oficio: 1 },
+  declaracao: { nome: 'Declaração', tipo: 'declaracao' },
+  memorando: { nome: 'Memorando', tipo: 'memorando' },
+  livre: { nome: 'Livre', tipo: 'livre' },
 };
-const NOME_TIPO = (d) => (d.tipo === 'carta' && d.oficio ? 'Ofício' : TIPOS[d.tipo]?.nome || d.tipo);
-const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-const curta = (d) => (d ? d.split('-').reverse().join('/') : '');
+export const tipoDe = (d) => (d.tipo === 'carta' && d.oficio ? 'oficio' : d.tipo);
+export const lerAssinaturas = (d) => { try { return (typeof d.assinaturas === 'string' ? JSON.parse(d.assinaturas) : d.assinaturas) || []; } catch { return []; } };
 
 // Registro do banco → conteúdo para o montador da Marca, na folha padrão. Os dados de identificação não têm rótulo na
 // folha; a ordem deles é da Marca, e o que estiver vazio não aparece. O tipo só sai por extenso em ofício e memorando.
 // `rubricas` (equipe_id → endereço da imagem) só na emissão; sem ele, quem tem rubrica aparece com a caixa do lugar dela.
 export function paraMontador(d, rubricas = null) {
-  let ass = [];
-  try { ass = typeof d.assinaturas === 'string' ? JSON.parse(d.assinaturas) : d.assinaturas || []; } catch { ass = []; }
-  const oficio = d.tipo === 'carta' && d.oficio;
+  const t = tipoDe(d);
   return {
-    modelo: 'padrao', miolo: 'texto',
+    modelo: 'padrao', miolo: 'texto', quebras: true,
     identificacao: {
-      interlocutor: d.destinatario || '',
-      assunto: d.tipo === 'declaracao' ? d.titulo || 'Declaração' : d.assunto || '',
-      referencia: oficio ? d.referencia || '' : '',
-      local: d.local || '', data: d.data || '',
-      tipo: oficio ? 'Ofício' : d.tipo === 'memorando' ? 'Memorando' : '', codigo: d.codigo || 'Número ao salvar',
+      interlocutor: d.destinatario || '', assunto: d.assunto || d.titulo || '', referencia: d.referencia || '', local: d.local || '', data: d.data || '',
+      tipo: ['oficio', 'memorando'].includes(t) ? TIPOS[t].nome : '', codigo: d.codigo || 'Rascunho',
     },
     saudacao: d.saudacao || '', blocos: textoEmBlocos(d.corpo), fecho: d.fecho || '',
-    assinaturas: ass.map((a) => ({ nome: a.nome, cargo: a.cargo, registro: a.registro,
+    assinaturas: lerAssinaturas(d).map((a) => ({ nome: a.nome, cargo: a.cargo, registro: a.registro,
       rubrica: !a.equipe_id || !a.rubrica ? undefined : rubricas ? rubricas[a.equipe_id] : 'caixa' })),
-    anexos: oficio ? d.anexos || '' : '',
+    anexos: d.anexos || '',
   };
 }
 
-// Folhas em branco (sem número): para baixar e usar fora do Universo.
+// folhas em branco da Biblioteca: para baixar e usar fora do Universo
 const BRANCAS = [
   { id: 'ficha', nome: 'Ficha em branco', desc: 'Tabela de campos para preencher à mão.', doc: { modelo: 'ficha', miolo: 'vazio',
     campos: [{ rotulo: 'Para', valor: '' }, { rotulo: 'Data', valor: '' }, { rotulo: 'Nº', valor: '' }, { rotulo: 'Assunto', valor: '', largo: true }] } },
   { id: 'levantamento', nome: 'Levantamento', desc: 'Ficha com quadrícula de pontos de 5 mm.', doc: { modelo: 'ficha', miolo: 'pontos',
     campos: [{ rotulo: 'Projeto', valor: '' }, { rotulo: 'Ambiente', valor: '' }, { rotulo: 'Data', valor: '' }, { rotulo: 'Folha', valor: '' }] } },
 ];
+const EXEMPLO = () => ({ tipo: 'carta', codigo: 'CA-2026-0000', data: hoje(), destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Assunto do documento', saudacao: 'Prezados,',
+  corpo: 'Primeiro parágrafo do texto, com o assunto do documento apresentado de forma direta.\n\nSegundo parágrafo, com os detalhes, prazos ou condições.\n\nTerceiro parágrafo, para encerrar.',
+  fecho: 'Atenciosamente,', assinaturas: [{ equipe_id: 'exemplo', rubrica: true, nome: 'Nome de quem assina', cargo: 'Cargo', registro: 'CAU/PB A000000-0' }] });
 
-// Modelo das folhas (lista de Documentos): um documento de exemplo com todos os blocos, montado pelo mesmo
-// caminho dos documentos de verdade (texto → blocos → montador da Marca). É aqui que o modelo é visto e conferido.
-const EXEMPLO = `Este texto mostra todos os blocos que as folhas aceitam. O mesmo desenho vale para cartas, propostas, contratos e qualquer documento das ferramentas.
+export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
+  let editor = null;      // { sair() } do editor aberto
+  let levar = null;       // conteúdo levado pelo Duplicar até o editor novo
+  const ctx = { esc, api, apiBinario, lerOdisse, editor: (v) => lerCasca()?.editor(v),
+    duplicar(rota, conteudo) { levar = conteudo; location.hash = rota; } };
+  window.addEventListener('beforeunload', (ev) => { if (editor?.sujo()) { ev.preventDefault(); ev.returnValue = ''; } });
+  // saiu da página com algo por gravar: grava por baixo
+  window.addEventListener('hashchange', () => { const e = editor; editor = null; e?.sair(); });
 
-# Seção
-Título de seção: nunca fica sozinho na base da folha.
+  async function abrirEditor(raiz, qual, ...args) {
+    ctx.editor(true);
+    raiz.innerHTML = '<p class="u-apoio em-espera">Carregando…</p>';
+    const aqui = location.hash;
+    try {
+      const [m, marca] = await Promise.all([qual === 'apresentacao' ? import('./emissor-apresentacao.js') : import('./emissor-documento.js'), lerMarca()]);
+      if (!raiz.isConnected || location.hash !== aqui) return;
+      editor = await m.abrir(raiz, { ...ctx, marca }, ...args);
+    } catch (e) {
+      console.warn('Documentos', e);
+      if (raiz.isConnected) raiz.innerHTML = `<p class="u-apoio em-espera">Não foi possível abrir: ${esc(e.message)}. <a href="#/documentos">Voltar a Documentos</a></p>`;
+    }
+  }
 
-- Lista com travessão
-- Item longo, que quebra em mais de uma linha e mantém o recuo do texto alinhado depois do travessão
-1. Lista numerada
-2. A numeração sai em ordem
-
-# Tabela
-| Etapa | Prazo | Parcela |
-|---|---:|---:|
-| Concepção Esquemática | 3 semanas | 20% |
-| Concepção Básica | 4 semanas | 25% |
-| Projeto Legal | 2 semanas | 15% |
-| Projeto Executivo | 6 semanas | 40% |
-|---|---|---|
-| Total | 15 semanas | 100% |
-
-> Nota: texto pequeno, para ressalvas e observações.
-
-**Parágrafo em negrito, para destaques como a validade da proposta.**`;
-const MARCAS = [
-  ['(linha em branco)', 'novo parágrafo'], ['# Título', 'seção'], ['- item', 'lista com travessão'], ['1. item', 'lista numerada'],
-  ['| a | b |', 'tabela (linhas seguidas)'], ['|---|---:|', 'na 2ª linha: cabeçalho; ---: à direita, :---: ao centro'],
-  ['|---| antes da última', 'última linha vira o total'], ['> texto', 'nota (texto pequeno)'], ['**texto**', 'parágrafo em negrito'],
-];
-
-const CAMPOS = { // o que cada tipo mostra no formulário
-  carta: ['oficio', 'data', 'local', 'destinatario', 'referencia', 'assunto', 'saudacao', 'corpo', 'fecho', 'assinaturas', 'anexos', 'observacoes'],
-  declaracao: ['data', 'local', 'destinatario', 'titulo', 'corpo', 'fecho', 'assinaturas', 'observacoes'],
-  memorando: ['data', 'destinatario', 'assunto', 'corpo', 'assinaturas', 'observacoes'],
-};
-const ROTULOS = {
-  destinatario: ['Para', 'Uma informação por linha: nome, cargo, organização, endereço.'],
-  referencia: ['Referência', 'Processo, protocolo ou documento a que o ofício responde.'],
-  assunto: ['Assunto', ''], titulo: ['Título', ''], saudacao: ['Saudação', 'Ex.: Prezado(a) Fulano,'],
-  corpo: ['Texto', 'Parágrafos separados por linha em branco. No começo da linha: # seção · - lista · 1. lista numerada · | tabela | · > nota · **negrito**. Ver “Modelo das folhas” na Biblioteca.'],
-  fecho: ['Fecho', 'Ex.: Atenciosamente,'], anexos: ['Anexos', 'Um por linha.'], local: ['Local', 'Opcional. Vazio, só a data aparece.'],
-  observacoes: ['Observações internas', 'Não aparecem no documento.'],
-};
-
-export function criarDocumentos({ esc, api, apiBinario, toque, lerOdisse }) {
-  let avisoSaida = () => false;
-  window.addEventListener('beforeunload', (ev) => { if (avisoSaida()) { ev.preventDefault(); ev.returnValue = ''; } });
-  let copia = null; // conteúdo levado pelo Duplicar até o editor novo
-  let mod = null; // módulo da Marca
-  let rec = null;
-  const carregarMontador = async () => {
-    if (!mod) { mod = await import(MONTADOR); rec = await mod.recursos(); }
-    return mod;
-  };
-
-  // ---- lista ----------------------------------------------------------------
-  async function lista(raiz) {
-    avisoSaida = () => false;
-    raiz.innerHTML = `<div class="cab"><div><h1 class="u-titulo">Emissão de documentos avulsos</h1></div>
-        <div class="acoes-cab">${Object.entries(TIPOS).map(([id, t]) => `<a class="u-botao" href="#/documentos/novo/${id}">+ ${t.nome}</a>`).join('')}
-          <a class="u-botao" href="#/biblioteca">Modelos</a></div></div>
-      <section class="bloco"><span class="u-rotulo">Emitidos</span>
-        <div class="docs-filtros"><label class="u-campo"><span>Tipo</span><select data-f="tipo"><option value="">Todos</option>
-          <option value="carta">Carta e ofício</option><option value="declaracao">Declaração</option><option value="memorando">Memorando</option></select></label>
-          <label class="u-campo"><span>Buscar</span><input type="search" data-f="q" placeholder="código, assunto, destinatário"></label></div>
-        <div data-lista><p class="u-apoio">Carregando…</p></div></section>`;
-    const caixa = raiz.querySelector('[data-lista]');
+  // ---- início ---------------------------------------------------------------
+  let filtro = 'todos', q = '';
+  function inicio(raiz) {
+    raiz.innerHTML = `<div class="ui-coluna">${cabecalho('Documentos')}
+      <div class="em-novos">
+        ${bandeja(`<div class="em-novo"><div class="em-novo__txt"><h2>Novo documento</h2><p>Na folha padrão, escrito direto na página.</p>
+          <div class="em-novo__acoes">${Object.entries(TIPOS).map(([id, t]) => `<a class="em-botao" href="#/documentos/novo/${id}">${t.nome}</a>`).join('')}</div></div>
+          <span class="em-mini em-mini--folha" aria-hidden="true"><span data-mini="folha"></span></span></div>`)}
+        ${bandeja(`<div class="em-novo"><div class="em-novo__txt"><h2>Nova apresentação</h2><p>Páginas A4 na horizontal, montadas com os modelos.</p>
+          <div class="em-novo__acoes"><a class="em-botao" href="#/documentos/nova-apresentacao">Em branco</a><button type="button" class="em-botao" data-outra>A partir de outra</button></div></div>
+          <span class="em-minis" aria-hidden="true"><span class="em-mini em-mini--pagina"><span data-mini="capa"></span></span><span class="em-mini em-mini--pagina"><span data-mini="projeto"></span></span></span></div>`)}
+      </div>
+      <div data-arquivo></div></div>`;
+    const caixa = raiz.querySelector('[data-arquivo]');
+    let itens = lerCopia('documentos:arquivo');
+    const desenhar = () => {
+      const alvo = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      const vistos = (itens || []).filter((x) => (filtro === 'todos' || (filtro === 'apresentacoes') === x.apr) && (!alvo
+        || [x.codigo, x.nome, x.para, x.tipo].join(' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(alvo)));
+      const foco = document.activeElement?.matches?.('[data-busca-doc]') ? document.activeElement.selectionStart : null;
+      caixa.innerHTML = secao({ titulo: 'Arquivo', n: itens ? vistos.length : null,
+        lado: segmentado([{ id: 'todos', rotulo: 'Todos' }, { id: 'documentos', rotulo: 'Documentos' }, { id: 'apresentacoes', rotulo: 'Apresentações' }], filtro, 'arquivo', 'O que mostrar')
+          + `<label class="em-busca">${icone('busca', 14, 1.8)}<input type="search" data-busca-doc placeholder="Código, assunto, pessoa" aria-label="Buscar no arquivo" value="${esc(q)}"></label>`,
+        corpo: itens ? bandeja(lista({ colunas: '128px minmax(0,1.6fr) 160px minmax(0,1fr) 96px 104px', colunasCelular: 'minmax(0,1fr) auto',
+          regua: [{ texto: 'Nº', celular: false }, { texto: 'Nome' }, { texto: 'Tipo', celular: false }, { texto: 'Para', celular: false }, { texto: 'Situação' }, { texto: 'Data', celular: false }],
+          vazio: q ? 'Nada com essa busca.' : 'Nenhum documento ainda.',
+          linhas: vistos.map((x) => ({ href: `#/documentos/${x.id}`, celulas: [
+            { html: esc(x.codigo || '—'), celular: false }, { html: `<span class="ui-nome"><b>${esc(x.nome)}</b></span>` }, { html: esc(x.tipo), celular: false },
+            { html: esc(x.para || '—'), celular: false }, { html: quando(x.emitido ? 'Emitido' : 'Rascunho', x.emitido ? 'ok' : '') }, { html: esc(x.quando), celular: false }] })) }))
+          : '<p class="u-apoio">Carregando…</p>' });
+      if (foco != null) { const i = caixa.querySelector('[data-busca-doc]'); i.focus(); i.setSelectionRange(foco, foco); }
+    };
+    const dia = (iso) => {
+      const d = new Date(iso), h = new Date(), de = (x) => x.toLocaleDateString('pt-BR');
+      if (de(d) === de(h)) return `hoje, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      return de(d) === de(new Date(h - 864e5)) ? 'ontem' : de(d);
+    };
     const carregar = async () => {
-      const p = new URLSearchParams({ limite: '200' });
-      const tipo = raiz.querySelector('[data-f="tipo"]').value, q = raiz.querySelector('[data-f="q"]').value.trim();
-      if (tipo) p.set('tipo', tipo);
-      if (q) p.set('q', q);
-      // sem filtro: mostra na hora a última lista guardada e confere por baixo
-      const chave = 'documentos:lista' + (p.toString() === 'limite=200' ? '' : ':' + p);
-      const copia = lerCopia(chave);
-      if (copia) desenhar(copia);
-      const r = await api('/api/v1/documentos?' + p);
-      if (r.status !== 200) { if (!copia) caixa.innerHTML = `<p class="u-apoio">Não foi possível ler os documentos (${esc(r.erro || r.status)}).</p>`; return; }
-      if (!tipo && !q) gravarCopia(chave, r.itens);
-      if (!copia || !igual(copia, r.itens)) desenhar(r.itens);
+      const [d, a] = await Promise.all([api('/api/v1/documentos?limite=200'), api('/api/v1/apresentacoes?limite=200&leve=1')]).catch(() => [{}, {}]);
+      if (d.status !== 200 || a.status !== 200) { if (!itens && caixa.isConnected) caixa.innerHTML = `<p class="u-apoio">Não foi possível ler o arquivo (${esc(d.erro || a.erro || 'sem conexão')}).</p>`; return; }
+      const novos = [
+        ...d.itens.map((x) => ({ id: x.id, apr: false, em: x.atualizado_em, codigo: x.codigo, nome: x.assunto || x.titulo || 'Sem assunto', tipo: TIPOS[tipoDe(x)]?.nome || x.tipo,
+          para: (x.destinatario || '').split('\n')[0], emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
+        ...a.itens.map((x) => ({ id: x.id, apr: true, em: x.atualizado_em, codigo: '', nome: x.titulo || 'Sem título', tipo: `Apresentação · ${x.n_paginas} pág.`, para: x.para,
+          emitido: x.situacao === 'emitido', quando: x.situacao === 'emitido' ? curta(x.data) : dia(x.atualizado_em) })),
+      ].sort((x, y) => (x.em < y.em ? 1 : -1));
+      gravarCopia('documentos:arquivo', novos);
+      if (!igual(novos, itens) && caixa.isConnected) { itens = novos; desenhar(); }
     };
-    const desenhar = (itens) => {
-      if (!itens.length) { caixa.innerHTML = '<p class="u-apoio">Nenhum documento ainda.</p>'; return; }
-      const r = { itens };
-      caixa.innerHTML = `<table class="u-tabela docs-tabela"><thead><tr><th>Nº</th><th>Tipo</th><th>Assunto</th><th>Para</th><th>Data</th></tr></thead><tbody>
-        ${r.itens.map((d) => `<tr data-id="${esc(d.id)}"><td><a href="#/documentos/${esc(d.id)}">${esc(d.codigo)}</a></td><td>${esc(NOME_TIPO(d))}</td>
-          <td>${esc(d.assunto || d.titulo || '')}</td><td>${esc((d.destinatario || '').split('\n')[0])}</td><td>${esc(curta(d.data))}</td></tr>`).join('')}
-        </tbody></table>`;
-    };
-    let t;
-    raiz.querySelectorAll('[data-f]').forEach((i) => i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 250); }));
+    raiz.addEventListener('click', (ev) => {
+      const s = ev.target.closest('[data-segmentado="arquivo"]');
+      if (s) { filtro = s.dataset.valor; desenhar(); }
+      if (ev.target.closest('[data-outra]')) deOutra();
+    });
+    raiz.addEventListener('input', (ev) => { if (ev.target.matches('[data-busca-doc]')) { q = ev.target.value; desenhar(); } });
+    desenhar();
     carregar();
+    miniaturas(raiz);
   }
 
-  // Rubricas para a emissão, uma leitura por assinante, ligada ao documento no histórico.
-  // A primeira emissão guarda no documento qual rubrica saiu (rubrica_id); as seguintes pedem essa mesma,
-  // mesmo que a pessoa tenha trocado a rubrica depois. Quem não tem rubrica sai só com o nome.
-  // Devolve { urls, ass } — ass traz os rubrica_id novos, quando houver, para gravar no documento.
-  async function lerRubricas(d) {
-    let ass = [];
-    try { ass = JSON.parse(d.assinaturas || '[]'); } catch { ass = []; }
-    const urls = {}, faltou = [];
-    let novos = false;
-    for (const a of ass) {
-      if (!a.equipe_id || !a.rubrica || urls[a.equipe_id]) continue;
-      const fixa = a.rubrica_id ? `&arquivo=${encodeURIComponent(a.rubrica_id)}` : '';
-      const r = await apiBinario(`/api/v1/equipe/${a.equipe_id}/assinatura?uso=documento&registro=${encodeURIComponent(d.id)}${fixa}`);
-      if (!r.ok) { faltou.push(a.nome); continue; }
-      urls[a.equipe_id] = URL.createObjectURL(await r.blob());
-      const saiu = r.headers.get('X-Rubrica');
-      if (saiu && !a.rubrica_id) { a.rubrica_id = saiu; novos = true; }
+  async function miniaturas(raiz) {
+    let m; try { m = await lerMarca(); } catch { return; }
+    if (!raiz.isConnected) return;
+    const por = (el, no, larg) => { const k = el.parentElement.clientWidth / larg; Object.assign(el.style, { width: `${larg}px`, transform: `scale(${k})` }); if (no) el.replaceChildren(no); };
+    const folha = raiz.querySelector('[data-mini="folha"]');
+    if (folha) { por(folha, null, 794); await m.doc.montar(folha, paraMontador(EXEMPLO()), m.rec); }
+    for (const id of ['capa', 'projeto']) {
+      const el = raiz.querySelector(`[data-mini="${id}"]`);
+      if (el) por(el, pagina(m, id), 1123);
     }
-    if (faltou.length) toque(`Sem rubrica no PDF: ${faltou.join(', ')} (não encontrada na Equipe).`);
-    return { urls, ass: novos ? ass : null };
   }
+  const pagina = (m, id, variante) => m.apr.desenharPagina(m.apr.novaPagina(id, variante ? { variante } : {}), { rec: m.rec, titulo: '', tipo: 'Portfólio', ano: '2026', para: '',
+    paginas: [{ abre: { nome: 'Projetos' } }], n: 4 }, 'exemplo');
 
-  // ---- editor ---------------------------------------------------------------
-  async function editor(raiz, id, novoTipo, base) {
-    let reg;
-    if (id) {
-      // documento já aberto antes: abre na hora pela cópia e confere por baixo (redesenha só se mudou)
-      const copia = lerCopia('documentos:' + id);
-      const buscar = api('/api/v1/documentos/' + id);
-      if (copia) {
-        reg = copia;
-        buscar.then((r) => {
-          if (r.status !== 200) return;
-          gravarCopia('documentos:' + id, r.registro);
-          if (!igual(r.registro, copia) && raiz.isConnected && location.hash.startsWith('#/documentos/' + id) && !avisoSaida()) editorCom(raiz, r.registro);
-        });
-        return editorCom(raiz, reg);
-      }
-      raiz.innerHTML = '<p class="u-apoio">Carregando…</p>';
-      const r = await buscar;
-      if (r.status !== 200) { raiz.innerHTML = `<p class="u-apoio">Documento não encontrado (${esc(r.erro || r.status)}).</p>`; return; }
-      reg = r.registro;
-      gravarCopia('documentos:' + id, reg);
-    } else {
-      const t = TIPOS[novoTipo] || TIPOS.carta;
-      const odisse = lerOdisse();
-      reg = { tipo: t.tipo || novoTipo, oficio: t.oficio || 0,
-        data: hoje(), local: novoTipo === 'declaracao' ? [odisse?.endereco?.cidade || 'João Pessoa', odisse?.endereco?.uf || 'PB'].join(' – ') : '', assinaturas: '[]',
-        saudacao: '', fecho: (t.tipo || novoTipo) === 'carta' ? 'Atenciosamente,' : '', titulo: novoTipo === 'declaracao' ? 'Declaração' : '' };
-      if (base) Object.assign(reg, base, { id: undefined, codigo: undefined, numero: undefined, versao: undefined, data: hoje() });
-    }
-    return editorCom(raiz, reg, base);
-  }
-
-  function editorCom(raiz, reg, base) {
-    let assin = [];
-    try { assin = JSON.parse(reg.assinaturas || '[]'); } catch { assin = []; }
-    // o seletor não conhece rubrica_id: quem continua com a mesma cópia mantém a rubrica da primeira emissão
-    const comRubricaFixa = (lista) => {
-      let antes = [];
-      try { antes = JSON.parse(reg.assinaturas || '[]'); } catch { antes = []; }
-      return lista.map((a) => {
-        if (!a.equipe_id || a.rubrica_id) return a;
-        const o = antes.find((x) => x.equipe_id === a.equipe_id && x.rubrica_id);
-        return o && ['nome', 'cargo', 'registro', 'rubrica'].every((k) => (o[k] ?? '') === (a[k] ?? '')) ? { ...a, rubrica_id: o.rubrica_id } : a;
-      });
-    };
-    let sujo = false;
-    const campos = CAMPOS[reg.tipo];
-
-    const campo = (k) => {
-      const v = reg[k] ?? '';
-      if (k === 'oficio') return `<label class="docs-check"><input type="checkbox" name="oficio"${reg.oficio ? ' checked' : ''}> Ofício (acrescenta referência e anexos)</label>`;
-      if (k === 'data') return `<label class="u-campo"><span>Data</span><input type="date" name="data" value="${esc(v)}" required></label>`;
-      if (k === 'assinaturas') return `<div class="u-campo"><span>Assinaturas</span><div data-assin></div>
-        <small>A rubrica de quem tem iniciais na Equipe sai abaixo da identificação, só no PDF.</small></div>`;
-      const [rot, ajuda] = ROTULOS[k] || [k, ''];
-      const oficioSo = ['referencia', 'anexos'].includes(k) ? ` data-oficio${reg.oficio ? '' : ' hidden'}` : '';
-      const longo = ['destinatario', 'corpo', 'anexos', 'observacoes'].includes(k);
-      return `<label class="u-campo"${oficioSo}><span>${esc(rot)}</span>${longo
-        ? `<textarea name="${k}" rows="${k === 'corpo' ? 14 : 3}">${esc(v)}</textarea>`
-        : `<input name="${k}" value="${esc(v)}">`}${ajuda ? `<small>${esc(ajuda)}</small>` : ''}</label>`;
-    };
-
-    raiz.innerHTML = `<div class="cab"><div><nav class="u-trilha" aria-label="Caminho"><a href="#/documentos">Emissão de documentos avulsos</a></nav>
-        <h1 class="u-titulo">${esc(NOME_TIPO(reg))} ${reg.codigo ? esc(reg.codigo) : '<span class="u-apoio">· novo</span>'}</h1></div>
-        <div class="acoes-cab"><span class="u-apoio" data-estado></span>
-          <button class="u-botao" data-acao="duplicar"${reg.id ? '' : ' hidden'}>Duplicar</button>
-          <button class="u-botao perigo" data-acao="arquivar"${reg.id ? '' : ' hidden'}>Arquivar</button>
-          <button class="u-botao" data-acao="pdf">Baixar PDF</button>
-          <button class="u-botao forte" data-acao="salvar">${reg.id ? 'Salvar' : 'Salvar e numerar'}</button></div></div>
-      <div class="docs-editor"><form class="docs-form" autocomplete="off">${campos.map(campo).join('')}</form>
-        <div class="docs-previa"><div class="docs-escala"><div data-folhas></div></div></div></div>`;
-
-    const form = raiz.querySelector('form');
-    const estado = raiz.querySelector('[data-estado]');
-    const caixaAssin = raiz.querySelector('[data-assin]');
-    if (caixaAssin) {
-      seletorAssinantes(caixaAssin, {
-        uso: 'documento',
-        valor: assin,
-        novo: !reg.id && !base,
-        // a lista de quem assina vem na hora da cópia guardada; a nova fica para a próxima vez
-        carregar: async () => {
-          const copia = lerCopia('equipe:assinantes:documento');
-          const nova = api('/api/v1/equipe/assinantes?para=documento').then((r) => {
-            if (r.status !== 200) throw new Error(r.erro || String(r.status));
-            gravarCopia('equipe:assinantes:documento', r.itens);
-            return r.itens;
-          });
-          if (copia) { nova.catch(() => {}); return copia; }
-          return nova;
-        },
-        foto: (p) => imagemGuardada(`foto-${p.foto_id}-s`, () => apiBinario(`/api/v1/equipe/${p.id}/foto?variante=s&f=${p.foto_id}`)),
-        aoMudar: (lista) => { assin = lista; mudou(); },
-      });
-    }
-
-    const ler = () => {
-      const f = new FormData(form);
-      const d = { ...reg };
-      for (const k of campos) {
-        if (k === 'assinaturas') d.assinaturas = JSON.stringify(comRubricaFixa(assin.filter((a) => a.equipe_id || a.nome || a.cargo || a.registro)));
-        else if (k === 'oficio') d.oficio = form.elements.oficio.checked ? 1 : 0;
-        else d[k] = (f.get(k) ?? '').toString();
-      }
-      return d;
-    };
-
-    // prévia: montada em tamanho real e reduzida por transformação (a paginação é a mesma do PDF)
-    const caixaFolhas = raiz.querySelector('[data-folhas]');
-    const escala = raiz.querySelector('.docs-escala');
-    let tPrevia, rodada = 0;
-    const previa = async () => {
-      const minha = ++rodada;
-      try {
-        const m = await carregarMontador();
-        const n = await m.montar(caixaFolhas, paraMontador(ler()), rec);
-        if (minha !== rodada) return;
-        const k = Math.min(1, (escala.parentElement.clientWidth - 2) / 794);
-        caixaFolhas.style.transform = `scale(${k})`;
-        escala.style.height = `${(n * 1123 + (n - 1) * 24) * k}px`;
-      } catch (e) {
-        caixaFolhas.innerHTML = `<p class="u-apoio">Não foi possível montar a prévia: ${esc(e.message)}</p>`;
-      }
-    };
-    const mudou = () => { sujo = true; estado.textContent = 'não salvo'; clearTimeout(tPrevia); tPrevia = setTimeout(previa, 250); };
-    form.addEventListener('input', (ev) => {
-      if (ev.target.name === 'oficio') form.querySelectorAll('[data-oficio]').forEach((x) => { x.hidden = !ev.target.checked; });
-      if (ev.target.closest('[data-assin]')) return; // o seletor avisa pelo aoMudar
-      mudou();
+  // Nova apresentação a partir de outra: as páginas vão, o registro é novo
+  async function deOutra() {
+    gaveta.abrir({ titulo: 'A partir de outra', texto: 'A nova começa com as mesmas páginas e imagens. A original não muda.', corpo: '<div data-outras><p class="u-apoio">Carregando…</p></div>' });
+    const r = await api('/api/v1/apresentacoes?limite=200&leve=1').catch(() => ({}));
+    const c = document.querySelector('.ui-gaveta [data-outras]');
+    if (!c) return;
+    if (r.status !== 200) { c.innerHTML = '<p class="u-apoio">Não foi possível ler as apresentações.</p>'; return; }
+    c.innerHTML = bandeja(lista({ colunas: 'minmax(0,1fr) auto', vazio: 'Nenhuma apresentação ainda.', linhas: r.itens.map((x) => ({ abre: x.id, dados: { outra: x.id }, celulas: [
+      { html: `<span class="ui-nome"><b>${esc(x.titulo || 'Sem título')}</b></span>` }, { html: `${x.n_paginas} pág.`, fim: true }] })) }));
+    c.addEventListener('click', async (ev) => {
+      const l = ev.target.closest('[data-outra]');
+      if (!l) return;
+      const o = await api('/api/v1/apresentacoes/' + l.dataset.outra);
+      if (o.status !== 200) { toque('Não foi possível ler essa apresentação.'); return; }
+      gaveta.fechar(true);
+      ctx.duplicar('#/documentos/nova-apresentacao', o.registro);
     });
-    window.addEventListener('resize', () => { clearTimeout(tPrevia); tPrevia = setTimeout(previa, 150); }, { once: true });
-
-    const salvar = async () => {
-      const d = ler();
-      const corpo = {};
-      for (const k of campos) corpo[k] = d[k] === '' ? null : d[k];
-      corpo.oficio = d.oficio ? 1 : 0;
-      let r;
-      if (reg.id) r = await api('/api/v1/documentos/' + reg.id, { method: 'PATCH', body: JSON.stringify({ versao: reg.versao, ...corpo }) });
-      else r = await api('/api/v1/documentos', { method: 'POST', body: JSON.stringify({ tipo: reg.tipo, ...corpo }) });
-      if (r.status === 409 && r.erro === 'conflito') { toque('Alguém salvou este documento antes. Recarregue a página.'); return null; }
-      if (r.status >= 400) { toque('Não foi possível salvar: ' + (r.erro || r.status) + (r.campo ? ` (${r.campo})` : '')); return null; }
-      const novo = !reg.id;
-      reg = r.registro; sujo = false; estado.textContent = 'salvo';
-      gravarCopia('documentos:' + reg.id, reg); apagarCopia('documentos:lista');
-      if (novo) { history.replaceState(null, '', '#/documentos/' + reg.id); editor(raiz, reg.id); return reg; }
-      return reg;
-    };
-
-    raiz.querySelector('.acoes-cab').addEventListener('click', async (ev) => {
-      const b = ev.target.closest('[data-acao]');
-      if (!b) return;
-      b.disabled = true;
-      try {
-        if (b.dataset.acao === 'salvar') { if (await salvar()) toque('Salvo'); }
-        if (b.dataset.acao === 'pdf') {
-          if (!reg.id || sujo) {
-            if (!confirm(reg.id ? 'Salvar as mudanças antes de baixar o PDF?' : 'Para ter número, o documento precisa ser salvo. Salvar e numerar agora?')) return;
-            if (!(await salvar())) return;
-          }
-          const m = await carregarMontador();
-          const { urls: rubricas, ass } = await lerRubricas(reg);
-          if (ass) {
-            // primeira emissão: o documento passa a guardar qual rubrica saiu
-            const r = await api('/api/v1/documentos/' + reg.id, { method: 'PATCH', body: JSON.stringify({ versao: reg.versao, assinaturas: JSON.stringify(ass) }) });
-            if (r.status < 400) { reg = r.registro; assin = ass; gravarCopia('documentos:' + reg.id, reg); }
-          }
-          try {
-            await m.imprimir(paraMontador(reg, rubricas), rec, `${reg.codigo} ${reg.assunto || reg.titulo || NOME_TIPO(reg)}`.trim());
-          } finally { Object.values(rubricas).forEach((u) => URL.revokeObjectURL(u)); }
-        }
-        if (b.dataset.acao === 'duplicar') {
-          if (sujo && !confirm('As mudanças não salvas vão só para a cópia. Continuar?')) return;
-          copia = ler(); sujo = false;
-          location.hash = `#/documentos/novo/${reg.tipo === 'carta' && reg.oficio ? 'oficio' : reg.tipo}`;
-        }
-        if (b.dataset.acao === 'arquivar') {
-          if (!confirm(`Arquivar ${reg.codigo}? O número não volta a ser usado.`)) return;
-          const r = await api(`/api/v1/documentos/${reg.id}/arquivar`, { method: 'POST', body: JSON.stringify({ versao: reg.versao }) });
-          if (r.status >= 400) toque('Não foi possível arquivar: ' + (r.erro || r.status));
-          else { apagarCopia('documentos:' + reg.id); apagarCopia('documentos:lista'); location.hash = '#/documentos'; }
-        }
-      } finally { b.disabled = false; }
-    });
-    avisoSaida = () => sujo;
-    previa();
+    c.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.target.closest('[data-outra]')?.click(); });
   }
 
   // ---- Biblioteca › Modelos de documentos ------------------------------------------
-  // Cada modelo em uma caixa (o sistema de caixas da Equipe): a 1ª folha em miniatura, montada pela Marca com um
-  // texto de exemplo, e embaixo os documentos que saem nela e Baixar (janela de impressão → Salvar como PDF).
-  const ASSINA_EX = [{ equipe_id: 'exemplo', rubrica: true, nome: 'Nome de quem assina', cargo: 'Cargo', registro: 'CAU/PB A000000-0' }];
-  const PARAGRAFOS_EX = 'Primeiro parágrafo do texto, com o assunto do documento apresentado de forma direta.\n\nSegundo parágrafo, com os detalhes, prazos ou condições.\n\nTerceiro parágrafo, para encerrar.';
-  const MODELOS = [
-    { id: 'padrao', nome: 'Folha padrão', usos: ['carta', 'oficio', 'declaracao', 'memorando'],
-      desc: 'Cartas, ofícios, declarações e memorandos. Propostas, contratos e balanços saem nela também.',
-      doc: paraMontador({ tipo: 'carta', codigo: 'CA-2026-0000', data: hoje(), destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Assunto do documento',
-        saudacao: 'Prezados,', corpo: PARAGRAFOS_EX, fecho: 'Atenciosamente,', assinaturas: ASSINA_EX }),
-      branco: { modelo: 'padrao', miolo: 'vazio' } },
-    ...BRANCAS.map((b) => ({ id: b.id, nome: b.nome, desc: b.desc, doc: b.doc })),
+  const MODELOS = () => [
+    { id: 'padrao', nome: 'Folha padrão', desc: 'Cartas, ofícios, declarações e memorandos. Propostas, contratos e balanços saem nela também.', doc: paraMontador(EXEMPLO()), branco: { modelo: 'padrao', miolo: 'vazio' } },
+    ...BRANCAS,
   ];
-
   async function ligarModelos(raiz) {
     if (!raiz) return;
-    raiz.innerHTML = `<section class="bloco"><span class="u-rotulo">Modelos de documentos</span>
-      <div class="modelos-grade">${MODELOS.map((x) => `<article class="u-cartao modelo-doc" data-modelo-id="${x.id}">
+    const modelos = MODELOS();
+    raiz.innerHTML = `${secao({ titulo: 'Folhas', corpo: `<div class="modelos-grade">${modelos.map((x) => bandeja(`<article class="modelo-doc" data-modelo-id="${x.id}">
         <div class="modelo-folha"><div class="modelo-escala" data-folha></div></div>
         <div class="modelo-txt"><b>${esc(x.nome)}</b><span class="u-apoio">${esc(x.desc)}</span></div>
-        <div class="modelo-acoes">${(x.usos || []).map((u) => `<a class="u-botao" href="#/documentos/novo/${u}">+ ${TIPOS[u].nome}</a>`).join('')}
-          <button type="button" class="u-botao" data-baixar="${x.id}">${x.branco ? 'Baixar em branco' : 'Baixar PDF'}</button></div></article>`).join('')}</div></section>
-      <section class="bloco"><details class="docs-modelo" data-modelo><summary><span class="u-rotulo">Modelo das folhas</span>
-          <span class="u-apoio">Blocos do texto (seção, lista, tabela, nota) e como escrevê-los. Vale para todos os documentos do estúdio.</span></summary>
-        <div class="docs-modelo-grade"><div class="docs-modelo-guia">
-          <table class="u-tabela docs-marcas"><thead><tr><th>No começo da linha</th><th>Vira</th></tr></thead><tbody>
-            ${MARCAS.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>
-          <label class="u-campo"><span>Texto de exemplo</span><textarea rows="16" data-exemplo>${esc(EXEMPLO)}</textarea>
-            <small>Edite para testar; nada é salvo.</small></label></div>
-          <div class="docs-modelo-previa"><div class="docs-escala"><div class="docs-modelo-folhas" data-folhas-ex></div></div></div></div></details></section>`;
+        <div class="modelo-acoes">${x.branco ? acao('Escrever', { href: '#/documentos' }) : ''}${acao(x.branco ? 'Baixar em branco' : 'Baixar PDF', { dados: { baixar: x.id } })}</div></article>`)).join('')}</div>` })}
+      ${secao({ titulo: 'Páginas de apresentação', lado: acao('Nova apresentação', { href: '#/documentos/nova-apresentacao' }), corpo: bandeja('<div class="em-galeria" data-paginas><p class="u-apoio">Carregando…</p></div>') })}`;
     raiz.querySelectorAll('[data-baixar]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { const m = await carregarMontador(); const x = MODELOS.find((y) => y.id === b.dataset.baixar); await m.imprimir(x.branco || x.doc, rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
+      try { const m = await lerMarca(); const x = modelos.find((y) => y.id === b.dataset.baixar); await m.doc.imprimir(x.branco || x.doc, m.rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
       catch (e) { toque('Não foi possível montar o modelo: ' + e.message); }
       b.disabled = false;
     }));
-    // modelo das folhas: montado só quando aberto (carrega a Marca só se for ver)
-    const det = raiz.querySelector('[data-modelo]');
-    const folhasEx = raiz.querySelector('[data-folhas-ex]');
-    let tEx, rodadaEx = 0;
-    const montarEx = async () => {
-      const minha = ++rodadaEx;
-      try {
-        const m = await carregarMontador();
-        const doc = paraMontador({ tipo: 'carta', codigo: 'CA-2026-0000', data: hoje(),
-          destinatario: 'Nome do destinatário\nCargo\nOrganização', assunto: 'Modelo das folhas: todos os blocos', saudacao: 'Prezados,',
-          corpo: raiz.querySelector('[data-exemplo]').value, fecho: 'Atenciosamente,',
-          assinaturas: [{ equipe_id: 'exemplo', rubrica: true, nome: 'Nome de quem assina', cargo: 'Cargo', registro: 'CAU/PB A000000-0' }] });
-        const n = await m.montar(folhasEx, doc, rec);
-        if (minha !== rodadaEx) return;
-        const porLinha = Math.min(n, 2), larg = porLinha * 794 + (porLinha - 1) * 24, linhas = Math.ceil(n / porLinha);
-        const k = Math.min(1, (folhasEx.parentElement.parentElement.clientWidth - 2) / larg);
-        Object.assign(folhasEx.style, { width: larg + 'px', transform: `scale(${k})` });
-        folhasEx.parentElement.style.height = `${(linhas * 1123 + (linhas - 1) * 24) * k}px`;
-      } catch (e) { folhasEx.innerHTML = `<p class="u-apoio">Não foi possível montar o modelo: ${esc(e.message)}</p>`; }
-    };
-    det.addEventListener('toggle', () => { if (det.open) montarEx(); });
-    det.addEventListener('input', () => { clearTimeout(tEx); tEx = setTimeout(montarEx, 250); });
-    // miniaturas: só a 1ª folha de cada modelo, em escala, uma de cada vez
     try {
-      const m = await carregarMontador();
-      for (const x of MODELOS) {
-        const art = raiz.querySelector(`[data-modelo-id="${x.id}"]`);
-        if (!art || !raiz.isConnected) return;
-        const alvo = art.querySelector('[data-folha]'), caixa = alvo.parentElement;
-        await m.montar(alvo, x.doc, rec);
-        const k = caixa.clientWidth / 794;
-        Object.assign(alvo.style, { width: '794px', transform: `scale(${k})` });
-        caixa.style.height = `${1123 * k}px`;
+      const m = await lerMarca();
+      for (const x of modelos) {
+        const alvo = raiz.querySelector(`[data-modelo-id="${x.id}"] [data-folha]`);
+        if (!alvo || !raiz.isConnected) return;
+        await m.doc.montar(alvo, x.doc, m.rec);
+        Object.assign(alvo.style, { width: '794px', transform: `scale(${alvo.parentElement.clientWidth / 794})` });
       }
-    } catch (e) { raiz.querySelectorAll('[data-folha]').forEach((f) => { f.innerHTML = '<p class="u-apoio">Prévia indisponível.</p>'; }); }
+      const g = raiz.querySelector('[data-paginas]');
+      const todos = m.apr.MODELOS.flatMap((x) => (x.variantes || [{ id: 'a', nome: '' }]).map((v) => ({ x, v })));
+      g.innerHTML = todos.map(({ x, v }) => `<figure><span class="em-mini em-mini--pagina"><span></span></span><figcaption>${esc(x.nome)}${v.nome ? ` <small>${esc(v.nome)}</small>` : ''}</figcaption></figure>`).join('');
+      g.querySelectorAll('.em-mini > span').forEach((el, i) => { el.style.transform = `scale(${el.parentElement.clientWidth / 1123})`; el.replaceChildren(pagina(m, todos[i].x.id, todos[i].v.id)); });
+    } catch { raiz.querySelectorAll('[data-folha], [data-paginas]').forEach((f) => { f.innerHTML = '<p class="u-apoio">Prévia indisponível.</p>'; }); }
   }
 
   return {
     ligarModelos,
     ligar(raiz) {
-      const partes = location.hash.split('?')[0].split('/').slice(2); // ['novo','carta'] | ['doc_…'] | []
-      if (partes[0] === 'novo') { const base = copia; copia = null; return editor(raiz, null, partes[1] || 'carta', base); }
-      if (partes[0]) return editor(raiz, partes[0]);
-      return lista(raiz);
+      const [a, b] = location.hash.split('?')[0].split('/').slice(2);
+      const base = levar; levar = null;
+      if (a === 'novo') return abrirEditor(raiz, 'documento', { tipo: TIPOS[b] ? b : 'carta', base });
+      if (a === 'nova-apresentacao') return abrirEditor(raiz, 'apresentacao', { base });
+      if (a) return abrirEditor(raiz, a.startsWith('apr_') ? 'apresentacao' : 'documento', { id: a });
+      return inicio(raiz);
     },
   };
 }

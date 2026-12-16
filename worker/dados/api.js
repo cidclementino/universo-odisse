@@ -41,7 +41,8 @@
 //   POST   propostas/numeracao  { minimo }    -> leva a numeração até pelo menos `minimo` (nunca volta)
 // propostas: POST normal numera sozinho; { revisao_de } cria a revisão seguinte; { importada_de, numero,
 //   codigo, revisao } traz uma proposta antiga. Com o PDF congelado (arquivo_pdf_id), cálculo e valores travam.
-// documentos: POST numera CA-/DE-/MI-AAAA-NNNN pela data (regras.js); a data não pode mudar de ano.
+// documentos: nascem rascunho; PATCH { situacao: 'emitido' } numera CA-/DE-/MI-/DO-AAAA-NNNN pela data e trava o
+// conteúdo; { situacao: 'rascunho' } reabre com o mesmo número (regras.js). apresentacoes: igual, sem número.
 //   formularios/…, formularios-links/…, respostas/…  -> formulários e respostas (ver formularios.js)
 // pessoas-sensiveis: só por id (o mesmo da pessoa); só o vendas; cada leitura vai para o histórico.
 
@@ -234,7 +235,10 @@ async function listar(env, ferramenta, tabela, url) {
   const limite = Math.min(Math.max(parseInt(p.get('limite') || '50', 10) || 50, 1), 200);
   const de = Math.max(parseInt(p.get('de') || '0', 10) || 0, 0);
   const ordem = def.ordem.split(',').map((o) => `t.${o.trim()}`).join(', ');
-  const sql = `SELECT t.* FROM ${tabela} t ${junta} ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''}
+  // leve=1: a lista sem os campos pesados (def.leve), que só a ficha usa
+  const leve = def.leve && p.get('leve') === '1';
+  const cols = leve ? [...COMUNS, ...Object.keys(def.campos).filter((k) => !def.leve.sem.includes(k))].map((k) => `t.${k}`).join(', ') + `, ${def.leve.com}` : 't.*';
+  const sql = `SELECT ${cols} FROM ${tabela} t ${junta} ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''}
     ORDER BY ${ordem} LIMIT ? OFFSET ?`;
   const { results } = await env.DB.prepare(sql).bind(...args, limite, de).all();
   return { itens: results.map((r) => visivel(tabela, ferramenta, r)), proximo: results.length === limite ? de + limite : null };
@@ -460,6 +464,7 @@ async function restaurarVersao(env, ferramenta, tabela, id, n, corpo) {
     if (TABELAS[tabela].imutaveis?.includes(k)) continue;
     if (dados[k] !== atual[k]) mudancas[k] = dados[k];
   }
+  REGRAS[tabela]?.restaurar?.(atual, mudancas);
   if (!Object.keys(mudancas).length) return { registro: visivel(tabela, ferramenta, atual), semMudanca: true };
   const nova = await gravar(env, ferramenta, tabela, atual, mudancas, 'restaurar', { versaoForcada: true });
   return { registro: visivel(tabela, ferramenta, nova) };

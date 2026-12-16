@@ -59,8 +59,8 @@
     },
     {
       "id": "emissao",
-      "nome": "Emissão de documentos avulsos",
-      "descricao": "Cartas, ofícios, declarações e memorandos",
+      "nome": "Documentos",
+      "descricao": "Cartas, ofícios, declarações, memorandos e apresentações",
       "rota": "documentos",
       "separada": true
     },
@@ -293,9 +293,9 @@
     },
     {
       "id": "emissao",
-      "nome": "Emissão de documentos avulsos",
+      "nome": "Documentos",
       "secao": "emissao",
-      "descricao": "Cartas, ofícios, declarações e memorandos numerados",
+      "descricao": "Cartas, ofícios, declarações, memorandos e apresentações, escritos na própria página",
       "url": "https://universo.odisse.com.br/#/documentos",
       "acesso": "interna",
       "status": "no-ar"
@@ -621,7 +621,7 @@
     ],
     "emitir": {
       "id": "emissao",
-      "nome": "Emitir documento avulso",
+      "nome": "Documentos",
       "icone": "emitir",
       "rota": "documentos"
     }

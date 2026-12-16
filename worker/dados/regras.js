@@ -780,26 +780,71 @@ const pgt_eventos = {
   },
 };
 
-// ---------------------------------------------------------------- documentos (0010)
-// Número por sigla e por ano (CA-2026-0001): o ano é o da data do documento (sem data = hoje, que fica gravado).
+// ---------------------------------------------------------------- documentos (0010, 0041)
+// Nasce rascunho, sem número. Emitir (situacao → 'emitido') numera por sigla e por ano (CA-2026-0001): o ano é o da
+// data do documento. Quem já tem número mantém o seu, mesmo reaberto; por isso o tipo e o ano deixam de mudar.
+// Emitido, o conteúdo não muda: só o que é interno, a primeira gravação do PDF (com a rubrica que saiu nele) ou reabrir.
+async function numerar(env, alvo, tipo, data) {
+  const ano = Number(data.slice(0, 4)), sigla = SIGLAS_DOCUMENTO[tipo];
+  const numero = await proximoNumero(env, `documentos-${sigla}-${ano}`);
+  Object.assign(alvo, { numero, ano, codigo: `${sigla}-${ano}-${quatro(numero)}` });
+}
+function travaDoEmitido(atual, mudancas, livres) {
+  if (mudancas.situacao === 'rascunho') { mudancas.arquivo_pdf_id = null; return; }
+  if (atual.situacao !== 'emitido') return;
+  const podem = atual.arquivo_pdf_id ? livres : [...livres, 'arquivo_pdf_id', 'assinaturas'];
+  if (Object.keys(mudancas).some((k) => !podem.includes(k))) throw new ErroApi(409, 'já foi emitido: reabra para mudar', { codigo: atual.codigo });
+}
+// versão anterior: volta o conteúdo, nunca a situação, o PDF ou o que o número fixou
+function restaurarConteudo(atual, mudancas) {
+  if (atual.situacao === 'emitido') throw new ErroApi(409, 'já foi emitido: reabra para mudar', { codigo: atual.codigo });
+  for (const k of ['situacao', 'arquivo_pdf_id', ...(atual.codigo ? ['tipo', 'oficio', 'data'] : [])]) delete mudancas[k];
+}
 const documentos = {
+  restaurar: restaurarConteudo,
   async criar(env, ferramenta, valores) {
+    Object.assign(valores, { numero: null, ano: null, codigo: null, emitido_em: null });
     if (!valores.data) valores.data = hojeBrasilia();
-    const ano = Number(valores.data.slice(0, 4));
-    const sigla = SIGLAS_DOCUMENTO[valores.tipo];
-    const numero = await proximoNumero(env, `documentos-${sigla}-${ano}`);
-    Object.assign(valores, { numero, ano, codigo: `${sigla}-${ano}-${quatro(numero)}` });
     if (valores.tipo !== 'carta') valores.oficio = 0;
+    if (valores.situacao === 'emitido') {
+      await numerar(env, valores, valores.tipo, valores.data);
+      valores.emitido_em = agoraISO();
+    }
     return [];
   },
   async alterar(env, ferramenta, atual, mudancas) {
-    if ('data' in mudancas) {
-      if (!mudancas.data) throw new ErroApi(422, 'Data: o documento numerado precisa de data');
-      if (Number(mudancas.data.slice(0, 4)) !== atual.ano) {
+    travaDoEmitido(atual, mudancas, ['observacoes', 'projeto_id']);
+    const tipo = mudancas.tipo || atual.tipo, data = mudancas.data || atual.data;
+    if ('data' in mudancas && !mudancas.data) throw new ErroApi(422, 'Data: o documento precisa de data');
+    if (atual.codigo) {
+      if (tipo !== atual.tipo) throw new ErroApi(409, 'o tipo não muda depois do número; duplique o documento', { codigo: atual.codigo });
+      if (Number(data.slice(0, 4)) !== atual.ano) {
         throw new ErroApi(409, 'a data mudaria o ano do número; crie um documento novo', { codigo: atual.codigo });
       }
     }
-    if (atual.tipo !== 'carta' && mudancas.oficio) mudancas.oficio = 0;
+    if (tipo !== 'carta' && (mudancas.oficio || atual.oficio)) mudancas.oficio = 0;
+    if (mudancas.situacao === 'emitido') {
+      if (!atual.codigo) await numerar(env, mudancas, tipo, data);
+      mudancas.emitido_em = agoraISO();
+    }
+    return [];
+  },
+};
+
+// ---------------------------------------------------------------- apresentações (0041)
+const apresentacoes = {
+  restaurar: restaurarConteudo,
+  async criar(env, ferramenta, valores) {
+    valores.emitido_em = null;
+    if (!valores.data) valores.data = hojeBrasilia();
+    if (valores.situacao === 'emitido') valores.emitido_em = agoraISO();
+    return [];
+  },
+  async alterar(env, ferramenta, atual, mudancas) {
+    if ('data' in mudancas && !mudancas.data) throw new ErroApi(422, 'Data: a apresentação precisa de data');
+    if ('paginas' in mudancas && !mudancas.paginas) mudancas.paginas = '[]';
+    travaDoEmitido(atual, mudancas, ['projeto_id']);
+    if (mudancas.situacao === 'emitido') mudancas.emitido_em = agoraISO();
     return [];
   },
 };
@@ -901,7 +946,7 @@ const galeria = {
 
 export const REGRAS = {
   arquivos, galeria,
-  documentos, equipe, empresa,
+  documentos, apresentacoes, equipe, empresa,
   oportunidades, propostas, contratos, projetos, horas,
   bases_servicos, bases_categorias, bases_usos, pgt_fases, pgt_etapas, pgt_entregaveis, pgt_eventos, pgt_materiais, pgt_modelos,
 };

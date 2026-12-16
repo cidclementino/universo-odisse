@@ -1,0 +1,414 @@
+// Editor de apresentações (#/documentos/nova-apresentacao · #/documentos/apr_…): páginas A4 na horizontal.
+//
+// Os modelos e o desenho das páginas são da Marca (v1/documentos/apresentacao.js); aqui se escolhe o modelo de cada
+// página e se escreve nela. À esquerda, a fita de páginas (a estrela marca as que abrem uma seção); no meio, a página; à
+// direita, os dados que valem em todas e o modelo da página aberta. Índice, número, seção no topo e contatos saem sozinhos.
+// Trocar de modelo leva o conteúdo: os nomes dos campos se repetem entre eles.
+// Sem número: a apresentação é identificada pelo nome e pela data. As imagens ficam no Universo (R2); a página guarda só
+// qual é, o ponto que fica à vista e a aproximação.
+
+import { segmentado, acao, icone, toque, gaveta } from '../base/v2/componentes.js';
+import { lerCopia, gravarCopia, apagarCopia } from './memoria.js';
+import { lerCampo, quebraLinha, limpo, cursorEm, porCursor, colado, negrito, historico, teclas, gravador, ESTADOS, comArquivos, baixar, nomeArquivo, verPdf, lerPdf,
+  lerProjetos, hoje, curta } from './emissor-comum.js';
+
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const mesAno = (d) => (d ? `${MESES[+d.slice(5, 7) - 1]}/${d.slice(0, 4)}` : '');
+const CAMPOS = ['titulo', 'para', 'tipo', 'data', 'projeto_id'];
+const lerPaginas = (r) => { try { const p = typeof r.paginas === 'string' ? JSON.parse(r.paginas) : r.paginas; return Array.isArray(p) ? p : []; } catch { return []; } };
+
+export async function abrir(raiz, ctx, { id, base }) {
+  if (!id) {
+    const A = ctx.marca.apr;
+    const reg = { titulo: '', para: '', tipo: 'Apresentação', data: hoje(), projeto_id: null, situacao: 'rascunho', paginas: ['capa', 'indice', 'texto', 'contato'].map((m) => A.novaPagina(m)) };
+    if (base) Object.assign(reg, { titulo: base.titulo, para: base.para, tipo: base.tipo, projeto_id: base.projeto_id, paginas: lerPaginas(base).map((p) => ({ ...p, id: A.idNovo() })) });
+    return editar(raiz, ctx, reg, !!base);
+  }
+  const copia = lerCopia('apresentacoes:' + id);
+  const r = await ctx.api('/api/v1/apresentacoes/' + id).catch((e) => ({ status: 0, erro: e.message }));
+  if (r.status === 200) gravarCopia('apresentacoes:' + id, r.registro);
+  else if (!copia || r.status === 404) throw new Error(r.status === 404 ? 'apresentação não encontrada' : r.erro || 'sem conexão');
+  return editar(raiz, ctx, r.registro || copia, false);
+}
+
+function editar(raiz, ctx, reg, gravarJa) {
+  const { esc, api, marca } = ctx, A = marca.apr, arquivos = comArquivos(ctx);
+  const doReg = (r) => ({ ...Object.fromEntries(CAMPOS.map((k) => [k, r[k] ?? ''])), paginas: lerPaginas(r) });
+  let M = doReg(reg);
+  if (!M.paginas.length) M.paginas = [A.novaPagina('capa')];
+  let n = 0; // página aberta
+  const pag = () => M.paginas[n];
+  const G = gravador({ api, tabela: 'apresentacoes', reg,
+    ler: () => ({ ...Object.fromEntries(CAMPOS.map((k) => [k, M[k] === '' ? null : M[k]])), paginas: M.paginas }),
+    aoEstado: (e, x) => { const el = raiz.querySelector('[data-estado]'); if (!el) return; el.textContent = e === 'salvo' ? `Salvo às ${x}` : ESTADOS[e]; el.classList.toggle('is-erro', e === 'erro' || e === 'conflito'); if (e === 'erro') el.title = x; },
+    aoCriar: (r) => { if (location.hash.startsWith('#/documentos/nova')) history.replaceState(null, '', '#/documentos/' + r.id); } });
+  const emitido = () => G.reg.situacao === 'emitido';
+
+  // imagens: a média na tela, a grande no PDF. Enquanto não chega, a moldura fica vazia e a página se refaz depois.
+  const urls = new Map();
+  let tRefaz = null;
+  const foto = (arq) => {
+    if (urls.has(arq)) return urls.get(arq) || '';
+    urls.set(arq, '');
+    arquivos.url(arq, 'm').then((u) => { urls.set(arq, u || ''); clearTimeout(tRefaz); tRefaz = setTimeout(() => { if (raiz.isConnected) { desenhar(); fita(); } }, 30); }, () => {});
+    return '';
+  };
+  const contexto = (i, f = foto) => ({ rec: marca.rec, titulo: M.titulo, tipo: M.tipo, ano: mesAno(M.data), para: M.para, paginas: M.paginas, n: i + 1, foto: f });
+
+  raiz.innerHTML = `<div class="em">
+    <header class="em-barra"><div><a class="em-volta" href="#/documentos">${icone('anterior', 14)}Documentos</a><span class="em-estado" data-estado role="status"></span></div>
+      <div class="em-nome"><span>Apresentação</span><b data-titulo></b></div><div class="em-acoes" data-acoes></div></header>
+    <div class="em-corpo em-corpo--apr"><nav class="ap-fita" aria-label="Páginas" data-fita></nav>
+      <div class="ap-mesa" data-mesa><p class="ap-aviso" data-aviso role="status"></p><div class="ap-palco" data-palco><div data-pagina></div><div data-sobre></div></div>
+        <div class="ap-pager" data-pager></div></div>
+      <aside class="em-lado" aria-label="Dados e modelo" data-lado></aside></div>
+    <div class="em-flutua ap-n" data-n hidden><button type="button" class="em-n" aria-label="Negrito" title="Negrito (Ctrl+B)">N</button></div></div>`;
+  const $ = (s) => raiz.querySelector(s);
+  const mesa = $('[data-mesa]'), palco = $('[data-palco]'), alvo = $('[data-pagina]'), sobre = $('[data-sobre]'), elFita = $('[data-fita]'), lado = $('[data-lado]'), N = $('[data-n]');
+  let K = 0.7;
+
+  // ------------------------------------------------------------ página
+  function desenhar({ onde = null } = {}) {
+    const el = A.desenharPagina(pag(), contexto(n), emitido() ? 'final' : 'editar');
+    const a = document.activeElement?.closest?.('[data-c]'), volta = onde || (a && alvo.contains(a) ? { c: a.dataset.c, ...(cursorEm(a) || { de: 0 }) } : null);
+    alvo.replaceChildren(el);
+    if (!emitido()) {
+      el.querySelectorAll('[data-c]').forEach((x) => { x.contentEditable = 'true'; x.spellcheck = true; });
+      el.querySelectorAll('img').forEach((x) => { x.draggable = false; });
+      if (volta) { const x = el.querySelector(`[data-c="${CSS.escape(volta.c)}"]`); if (x) porCursor(x, volta.de, volta.ate ?? volta.de); }
+    }
+    molduras(); conferir();
+  }
+  function escala() {
+    K = Math.max(0.3, Math.min(1, (mesa.clientWidth - 40) / A.L, (mesa.clientHeight - 130) / A.A));
+    alvo.style.transform = `scale(${K})`;
+    Object.assign(palco.style, { width: `${A.L * K}px`, height: `${A.A * K}px` });
+    molduras();
+  }
+  function conferir() { $('[data-aviso]').textContent = A.conferirPagina(alvo.firstElementChild).length ? 'Um texto passou do espaço do modelo. Encurte, ou escolha outro modelo.' : ''; }
+  // os botões de cada imagem, por cima da página e no tamanho da tela
+  function molduras() {
+    if (emitido()) { sobre.innerHTML = ''; return; }
+    const b = palco.getBoundingClientRect();
+    sobre.innerHTML = [...alvo.querySelectorAll('[data-foto]')].map((f) => {
+      const q = f.getBoundingClientRect(), k = f.dataset.foto, x = pag().fotos?.[k];
+      const pos = `left:${q.left - b.left}px;top:${q.top - b.top}px;width:${q.width}px;height:${q.height}px`;
+      return `<div class="ap-foto" data-moldura="${k}" style="${pos}">${!x?.arq ? `<button type="button" class="em-botao" data-im="trocar">+ Imagem</button>`
+        : `<div><button type="button" data-im="trocar">Trocar</button>${x.inteira ? '' : `<button type="button" data-im="menos" aria-label="Afastar" title="Afastar">−</button><button type="button" data-im="mais" aria-label="Aproximar" title="Aproximar">+</button>`}
+          <button type="button" data-im="inteira" aria-pressed="${!!x.inteira}" title="Mostra a imagem toda, sem cortar">Inteira</button><button type="button" data-im="tirar" aria-label="Tirar a imagem" title="Tirar a imagem">${icone('excluir', 15)}</button></div>`}</div>`;
+    }).join('');
+  }
+
+  // ------------------------------------------------------------ mudanças
+  const mudou = ({ tudo = false } = {}) => { barra(); G.mudou(); tudo ? H.anota() : H.logo(); clearTimeout(mudou.t); mudou.t = setTimeout(() => fita(tudo ? null : n), tudo ? 0 : 300); };
+  const retrato = () => JSON.stringify({ M: { ...M, projeto_id: undefined }, n });
+  const H = historico(retrato, (x) => { const v = JSON.parse(x); M = { ...v.M, projeto_id: M.projeto_id }; n = Math.min(v.n, M.paginas.length - 1); tudo(); G.mudou(); });
+  function tudo(onde) { barra(); desenhar({ onde }); fita(); painel(); pager(); }
+  function abrirPagina(i) { if (i < 0 || i >= M.paginas.length) return; document.activeElement?.blur(); H.anota(); n = i; N.hidden = true; desenhar(); fita(-1); painel(); pager(); }
+
+  // a lista que a página ainda não tem nasce com os itens do modelo
+  const lista = (k) => { pag().listas ||= {}; return (pag().listas[k] ||= JSON.parse(JSON.stringify(A.LISTAS[k].itens))); };
+  function porCampo(c, texto) {
+    const [k, i, f] = c.split('.');
+    if (f) lista(k)[i][f] = texto; else (pag().campos ||= {})[c] = texto;
+  }
+  alvo.addEventListener('input', (ev) => {
+    const el = ev.target.closest?.('[data-c]'); if (!el) return;
+    const t = lerCampo(el); if (!t) el.textContent = '';
+    porCampo(el.dataset.c, t);
+    alvo.querySelectorAll(`[data-eco="${CSS.escape(el.dataset.c)}"]`).forEach((e) => { e.textContent = limpo(t); });
+    if (el.dataset.c === 'titulo' && pag().abre && !pag().abre.nome) { const p = lado.querySelector('[name="secao"]'); if (p) p.placeholder = limpo(t).replace(/\s+/g, ' ') || 'O título da página'; }
+    conferir(); mudou();
+  });
+  alvo.addEventListener('beforeinput', (ev) => {
+    const el = ev.target.closest?.('[data-c]'); if (!el) return;
+    const t = ev.inputType, uma = el.hasAttribute('data-uma');
+    if (t === 'insertParagraph' || t === 'insertLineBreak') { ev.preventDefault(); if (uma) proximo(el, 1); else quebraLinha(el); return; }
+    if (t === 'insertFromPaste' || t === 'insertFromDrop') { ev.preventDefault(); const x = colado(ev); if (x) document.execCommand('insertText', false, uma ? x.replace(/\s+/g, ' ') : x); return; }
+    if (/^format(?!Bold)/.test(t)) ev.preventDefault();
+    if (t === 'historyUndo' || t === 'historyRedo') { ev.preventDefault(); t === 'historyUndo' ? H.desfaz() : H.refaz(); }
+  });
+  const proximo = (el, anda) => { const l = [...alvo.querySelectorAll('[data-c]')], x = l[l.indexOf(el) + anda]; if (x) porCursor(x, 0, 1e6); else el.blur(); };
+  alvo.addEventListener('keydown', (ev) => {
+    const el = ev.target.closest?.('[data-c]'); if (!el) return;
+    if (ev.key === 'Tab') { ev.preventDefault(); proximo(el, ev.shiftKey ? -1 : 1); }
+    if (ev.key === 'Escape') el.blur();
+  });
+  alvo.addEventListener('click', (ev) => {
+    const mais = ev.target.closest('[data-mais]')?.dataset.mais, menos = ev.target.closest('[data-menos]')?.dataset.menos;
+    if (mais) { const l = lista(mais); l.push({}); mudou({ tudo: true }); desenhar();
+      const x = [...alvo.querySelectorAll(`[data-c^="${mais}.${l.length - 1}."]`)][0]; if (x) porCursor(x, 0); }
+    if (menos) { const [k, i] = menos.split('.'), l = lista(k); l.splice(+i, 1);
+      if (A.LISTAS[k].foto) for (let j = +i; j <= l.length; j++) { const f = pag().fotos || {}; if (f[`${k}${j + 1}`]) f[`${k}${j}`] = f[`${k}${j + 1}`]; else delete f[`${k}${j}`]; }
+      document.activeElement?.blur(); mudou({ tudo: true }); desenhar(); }
+  });
+  // negrito: aparece sobre o trecho escolhido
+  const aoSelecionar = () => {
+    if (!raiz.isConnected) { document.removeEventListener('selectionchange', aoSelecionar); return; }
+    const s = getSelection(), el = s.rangeCount && !s.isCollapsed ? s.anchorNode.parentElement?.closest('[data-c]') : null;
+    if (!el || !alvo.contains(el) || /oda-(titulo|capa|sub)/.test(el.className)) { N.hidden = true; return; }
+    const q = s.getRangeAt(0).getBoundingClientRect();
+    N.hidden = false; Object.assign(N.style, { left: `${q.left + q.width / 2 - 18}px`, top: `${Math.max(8, q.top - 44)}px` });
+  };
+  document.addEventListener('selectionchange', aoSelecionar);
+  N.addEventListener('mousedown', (ev) => { ev.preventDefault(); negrito(); });
+
+  // ------------------------------------------------------------ imagens
+  const moldura = (ev) => ev.target.closest('[data-moldura]')?.dataset.moldura || ev.target.closest('[data-foto]')?.dataset.foto;
+  async function porImagem(k, arquivo, p = pag()) {
+    if (!arquivo.type.startsWith('image/')) return toque('Escolha um arquivo de imagem.');
+    toque('Enviando a imagem…');
+    try { await G.garantir(); usar(k, await arquivos.imagem(arquivo, G.reg.id), p.id); toque('Imagem no lugar'); }
+    catch (e) { toque('Não foi possível enviar: ' + e.message); }
+  }
+  // pelo id: enquanto a imagem sobe, quem edita pode ter ido para outra página
+  function usar(k, arq, id) { const p = M.paginas.find((x) => x.id === id); if (!p) return; (p.fotos ||= {})[k] = { arq, x: 50, y: 50, z: 1 }; mudou({ tudo: true }); if (p === pag()) desenhar(); }
+  async function escolher(k) {
+    const p0 = pag();
+    gaveta.abrir({ titulo: 'Imagem', larga: true, corpo: `<label class="ap-enviar">Enviar do computador<input type="file" accept="image/*" aria-label="Enviar do computador"></label>
+      <label class="em-busca" style="width:100%">${icone('busca', 14, 1.8)}<input type="search" placeholder="Buscar no Acervo" aria-label="Buscar no Acervo"></label>
+      <div class="ap-imgs" data-imgs><p class="u-apoio">Carregando o Acervo…</p></div>` });
+    const g = document.querySelector('.ui-gaveta'), caixa = g.querySelector('[data-imgs]');
+    g.querySelector('input[type=file]').addEventListener('change', (ev) => { const f = ev.target.files[0]; if (f) { gaveta.fechar(true); porImagem(k, f, p0); } });
+    let vez = 0;
+    const buscar = async (q = '') => {
+      const minha = ++vez, p = new URLSearchParams({ limite: '60' });
+      if (q) p.set('q', q); else if (M.projeto_id) p.set('alvo', M.projeto_id);
+      let r = await api('/api/v1/acervo?' + p).catch(() => ({}));
+      if (!q && M.projeto_id && r.status === 200 && !r.itens.length) r = await api('/api/v1/acervo?limite=60').catch(() => ({}));
+      if (minha !== vez || !caixa.isConnected) return;
+      if (r.status !== 200) { caixa.innerHTML = '<p class="u-apoio">Não foi possível ler o Acervo.</p>'; return; }
+      const its = r.itens.filter((x) => x.categoria !== 'video');
+      caixa.innerHTML = its.length ? its.map((x) => `<button type="button" data-arq="${esc(x.id)}" aria-label="${esc(x.legenda || x.nome_original)}" title="${esc(x.legenda || x.nome_original)}"></button>`).join('') : `<p class="u-apoio">${q ? 'Nada com essa busca.' : 'Nenhuma imagem no Acervo.'}</p>`;
+      caixa.querySelectorAll('[data-arq]').forEach((b) => arquivos.url(b.dataset.arq, 's').then((u) => { if (u) b.style.backgroundImage = `url("${u}")`; }, () => {}));
+    };
+    let t; g.querySelector('input[type=search]').addEventListener('input', (ev) => { clearTimeout(t); t = setTimeout(() => buscar(ev.target.value.trim()), 250); });
+    caixa.addEventListener('click', (ev) => { const b = ev.target.closest('[data-arq]'); if (b) { gaveta.fechar(true); usar(k, b.dataset.arq, p0.id); } });
+    buscar();
+  }
+  sobre.addEventListener('click', (ev) => {
+    const q = ev.target.closest('[data-im]')?.dataset.im, k = moldura(ev); if (!q) return;
+    if (q === 'trocar') return escolher(k);
+    const f = pag().fotos[k];
+    if (q === 'tirar') delete pag().fotos[k];
+    if (q === 'inteira') { f.inteira = !f.inteira; f.z = 1; }
+    if (q === 'mais' || q === 'menos') f.z = Math.round(Math.min(4, Math.max(1, (f.z || 1) * (q === 'mais' ? 1.15 : 1 / 1.15))) * 100) / 100;
+    mudou({ tudo: true }); desenhar();
+    sobre.querySelector(`[data-moldura="${k}"]`)?.classList.add('is-on');
+  });
+  // arrastar a imagem dentro da moldura
+  alvo.addEventListener('pointerdown', (ev) => {
+    const f = ev.target.closest('[data-foto]'), k = f?.dataset.foto, d = pag().fotos?.[k], img = f?.querySelector('img');
+    if (emitido() || !img || d.inteira || ev.button) return;
+    ev.preventDefault(); document.activeElement?.blur();
+    const q = f.getBoundingClientRect(), z = d.z || 1, e = Math.max(q.width / img.naturalWidth, q.height / img.naturalHeight) * z;
+    // quanto a imagem sobra em cada eixo, na tela
+    const sx = img.naturalWidth * e - q.width, sy = img.naturalHeight * e - q.height, x0 = ev.clientX, y0 = ev.clientY, dx = d.x ?? 50, dy = d.y ?? 50;
+    f.classList.add('is-arrasta'); f.setPointerCapture(ev.pointerId);
+    const anda = (m) => {
+      const p = (v, delta, sobra) => (sobra < 1 ? v : Math.round(Math.min(100, Math.max(0, v - (delta / sobra) * 100)) * 10) / 10);
+      d.x = p(dx, m.clientX - x0, sx); d.y = p(dy, m.clientY - y0, sy);
+      img.style.setProperty('--x', d.x + '%'); img.style.setProperty('--y', d.y + '%');
+    };
+    const fim = () => { f.removeEventListener('pointermove', anda); f.classList.remove('is-arrasta'); if (d.x !== dx || d.y !== dy) mudou({ tudo: true }); };
+    f.addEventListener('pointermove', anda); f.addEventListener('pointerup', fim, { once: true }); f.addEventListener('pointercancel', fim, { once: true });
+  });
+  palco.addEventListener('pointermove', (ev) => { const k = moldura(ev); sobre.querySelectorAll('.ap-foto').forEach((m) => m.classList.toggle('is-on', m.dataset.moldura === k)); });
+  palco.addEventListener('pointerleave', () => sobre.querySelectorAll('.is-on').forEach((m) => m.classList.remove('is-on')));
+  // soltar um arquivo em cima da moldura
+  const naMoldura = (ev) => [...alvo.querySelectorAll('[data-foto]')].reverse().find((f) => { const q = f.getBoundingClientRect(); return ev.clientX > q.left && ev.clientX < q.right && ev.clientY > q.top && ev.clientY < q.bottom; })?.dataset.foto;
+  const comArquivo = (ev) => ev.dataTransfer?.types?.includes('Files');
+  mesa.addEventListener('dragover', (ev) => { if (!comArquivo(ev)) return; ev.preventDefault(); const k = emitido() ? null : naMoldura(ev); sobre.querySelectorAll('.ap-foto').forEach((m) => m.classList.toggle('is-solta', m.dataset.moldura === k)); });
+  mesa.addEventListener('dragleave', () => sobre.querySelectorAll('.is-solta').forEach((m) => m.classList.remove('is-solta')));
+  mesa.addEventListener('drop', (ev) => { if (!comArquivo(ev)) return; ev.preventDefault(); sobre.querySelectorAll('.is-solta').forEach((m) => m.classList.remove('is-solta')); const k = emitido() ? null : naMoldura(ev); if (k && ev.dataTransfer.files[0]) porImagem(k, ev.dataTransfer.files[0]); });
+
+  // ------------------------------------------------------------ fita de páginas
+  // so: refaz uma miniatura (a que se edita) e as que dependem dela; -1 = só marca a aberta; null = todas
+  function fita(so = null) {
+    const ps = M.paginas, ids = [...elFita.querySelectorAll('[data-pg]')].map((x) => x.dataset.pg).join();
+    if (so === null || ids !== ps.map((p) => p.id).join()) {
+      const rola = elFita.scrollTop;
+      elFita.innerHTML = ps.map((p) => `<button type="button" class="ap-pag" data-pg="${esc(p.id)}" draggable="${!emitido()}"><span></span><span class="em-mini" aria-hidden="true"><span></span></span></button>`).join('')
+        + (emitido() ? '' : '<button type="button" class="ap-mais" data-nova>+ Página</button>');
+      elFita.scrollTop = rola; so = null;
+    }
+    [...elFita.querySelectorAll('[data-pg]')].forEach((b, i) => {
+      const p = ps[i], abre = !!p.abre;
+      b.setAttribute('aria-current', i === n); b.setAttribute('aria-label', `Página ${i + 1}, ${A.modelo(p.modelo).nome}${abre ? `, abre a seção ${A.nomeDaSecao(p)}` : ''}`);
+      b.firstElementChild.innerHTML = `${i + 1}${abre ? `<span title="Abre a seção ${esc(A.nomeDaSecao(p))}">${icone('estrela', 13)}</span>` : ''}`;
+      if (so === null || so === i || (so >= 0 && p.modelo === 'indice' && ps[so].abre)) {
+        const el = A.desenharPagina(p, contexto(i), emitido() ? 'final' : 'editar'); el.querySelectorAll('button').forEach((x) => x.remove()); el.inert = true;
+        b.lastElementChild.firstElementChild.replaceChildren(el);
+      }
+    });
+    if (so === -1) elFita.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+  elFita.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-nova]')) return inserir(A.novaPagina('texto'));
+    const b = ev.target.closest('[data-pg]'); if (b) abrirPagina(M.paginas.findIndex((p) => p.id === b.dataset.pg));
+  });
+  elFita.addEventListener('keydown', (ev) => {
+    const b = ev.target.closest('[data-pg]'); if (!b || !/^Arrow(Up|Down)$|^Delete$/.test(ev.key)) return;
+    ev.preventDefault();
+    const d = ev.key === 'ArrowUp' ? -1 : 1;
+    if (ev.key === 'Delete') { if (!emitido()) excluir(); } else if (ev.altKey && !emitido()) mover(n, n + d); else abrirPagina(n + d);
+    elFita.querySelector('[aria-current="true"]')?.focus();
+  });
+  function inserir(p, i = n + 1) { M.paginas.splice(i, 0, p); n = i; mudou({ tudo: true }); tudo(); fita(-1); }
+  function excluir() { if (M.paginas.length < 2) return toque('A apresentação precisa de uma página.'); M.paginas.splice(n, 1); n = Math.min(n, M.paginas.length - 1); mudou({ tudo: true }); tudo(); }
+  function mover(de, para) { if (para < 0 || para >= M.paginas.length || de === para) return; const aberta = pag().id, [p] = M.paginas.splice(de, 1); M.paginas.splice(para, 0, p); n = M.paginas.findIndex((x) => x.id === aberta); mudou({ tudo: true }); tudo(); }
+  const copiaDe = (p) => ({ ...JSON.parse(JSON.stringify(p)), id: A.idNovo() });
+  let leva = null;
+  const sobreQual = (ev) => { const b = ev.target.closest('[data-pg]'); if (!b) return null; const q = b.getBoundingClientRect(); return { b, depois: ev.clientY > q.top + q.height / 2 }; };
+  const semFio = () => elFita.querySelectorAll('.is-antes, .is-depois, .is-arrasta').forEach((x) => x.classList.remove('is-antes', 'is-depois', 'is-arrasta'));
+  elFita.addEventListener('dragstart', (ev) => { const b = ev.target.closest('[data-pg]'); if (!b) return; leva = b.dataset.pg; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', ''); b.classList.add('is-arrasta'); });
+  elFita.addEventListener('dragover', (ev) => { if (!leva) return; ev.preventDefault(); const s = sobreQual(ev); elFita.querySelectorAll('.is-antes, .is-depois').forEach((x) => x.classList.remove('is-antes', 'is-depois')); if (s) s.b.classList.add(s.depois ? 'is-depois' : 'is-antes'); });
+  elFita.addEventListener('drop', (ev) => { if (!leva) return; ev.preventDefault(); const s = sobreQual(ev), de = M.paginas.findIndex((p) => p.id === leva); leva = null; semFio(); if (!s) return; let i = M.paginas.findIndex((p) => p.id === s.b.dataset.pg) + (s.depois ? 1 : 0); if (i > de) i--; mover(de, i); });
+  elFita.addEventListener('dragend', () => { leva = null; semFio(); });
+
+  function pager() {
+    $('[data-pager]').innerHTML = `<button type="button" class="em-ic" data-pp="antes" aria-label="Página anterior"${n ? '' : ' disabled'}>${icone('anterior')}</button><b>${n + 1} de ${M.paginas.length}</b>
+      <button type="button" class="em-ic" data-pp="depois" aria-label="Próxima página"${n < M.paginas.length - 1 ? '' : ' disabled'}>${icone('seta')}</button>
+      ${emitido() ? '' : `<i></i><button type="button" class="em-ic" data-pp="duplicar" aria-label="Duplicar a página" title="Duplicar a página">${icone('duplicar')}</button><button type="button" class="em-ic" data-pp="excluir" aria-label="Excluir a página" title="Excluir a página">${icone('excluir')}</button>`}`;
+  }
+  $('[data-pager]').addEventListener('click', (ev) => {
+    const q = ev.target.closest('[data-pp]')?.dataset.pp;
+    if (q === 'antes') abrirPagina(n - 1); if (q === 'depois') abrirPagina(n + 1);
+    if (q === 'duplicar') inserir(copiaDe(pag())); if (q === 'excluir') excluir();
+  });
+
+  // ------------------------------------------------------------ painel da direita
+  let projetos = [];
+  const campo = (k, rot, attrs = '') => `<label class="em-campo">${rot}<input name="${k}" autocomplete="off" ${attrs}${emitido() ? ' disabled' : ''}></label>`;
+  function painel() {
+    const p = pag(), m = A.modelo(p.modelo), rola = lado.scrollTop, ss = A.secoes(M.paginas), s = p.abre && ss.find((x) => x.pagina === n + 1);
+    const dois = (x) => String(x).padStart(2, '0');
+    lado.innerHTML = `<section class="em-sec"><div class="em-sec__cab"><h2>Dados da apresentação</h2><small>Valem em todas as páginas</small></div><div class="ui-bandeja"><div class="ui-cartao">
+        <label class="em-campo">Projeto<select name="projeto_id"><option value="">Nenhum</option></select></label>${campo('titulo', 'Título', 'maxlength="300"')}${campo('para', 'Para', 'placeholder="Opcional" maxlength="300"')}
+        <div class="em-dois">${campo('tipo', 'Tipo na capa', 'maxlength="80" placeholder="Opcional"')}${campo('data', 'Data', 'type="date" required')}</div></div></div></section>
+      ${emitido() ? '' : `<hr class="em-regra"><section class="em-sec"><div class="em-sec__cab"><h2>Modelo da página</h2></div>
+        <div class="ap-linha"><span>Fundo</span>${segmentado([{ id: 'principal', rotulo: 'Branco' }, { id: 'secundario', rotulo: 'Azul' }], p.fundo || 'principal', 'fundo', 'Fundo da página')}</div>
+        ${m.variantes ? `<div class="ap-linha"><span>Variante</span>${segmentado(m.variantes.map((v) => ({ id: v.id, rotulo: v.nome })), p.variante || 'a', 'variante', 'Variante do modelo')}</div>` : ''}
+        ${['capa', 'indice'].includes(m.id) ? '' : `<div class="ap-abre"><div class="ap-linha"><b>Abre seção</b>${segmentado([{ id: 'sim', rotulo: 'Sim' }, { id: 'nao', rotulo: 'Não' }], p.abre ? 'sim' : 'nao', 'abre', 'Abre seção')}</div>
+          ${p.abre ? `<label class="em-campo">Nome da seção<input name="secao" autocomplete="off" maxlength="120" placeholder="${esc(limpo(p.campos?.titulo || '').replace(/\s+/g, ' ') || 'O título da página')}"></label>
+            <p>Entra no índice como seção ${dois(s.numero)}, página ${dois(s.pagina)}. Número, nome e página se atualizam sozinhos, e as páginas seguintes levam o nome no topo.</p>` : '<p>A página que abre uma seção entra no índice e dá nome ao topo das seguintes.</p>'}</div>`}
+        <div class="ap-modelos">${A.MODELOS.map((x) => `<button type="button" data-modelo="${x.id}" aria-pressed="${x.id === m.id}"><span class="em-mini" aria-hidden="true"><span></span></span>${esc(x.nome)}</button>`).join('')}</div></section>`}`;
+    for (const k of CAMPOS) if (k !== 'projeto_id') lado.querySelector(`[name="${k}"]`).value = M[k] || '';
+    if (p.abre) { const i = lado.querySelector('[name="secao"]'); if (i) i.value = p.abre.nome || ''; }
+    porProjetos();
+    lado.querySelectorAll('.ap-modelos .em-mini > span').forEach((el, i) => { const no = exemplo(A.MODELOS[i].id); el.replaceChildren(no); el.style.transform = `scale(${(el.parentElement.clientWidth || 131) / A.L})`; });
+    lado.scrollTop = rola;
+  }
+  const prontos = new Map(); // as miniaturas dos modelos são sempre as mesmas
+  const exemplo = (id) => { if (!prontos.has(id)) prontos.set(id, A.desenharPagina(A.novaPagina(id), { rec: marca.rec, titulo: '', tipo: 'Portfólio', ano: '2026', para: '', paginas: [{ abre: { nome: 'Projetos' } }], n: 4 }, 'exemplo')); return prontos.get(id); };
+  const porProjetos = () => { const s = lado.querySelector('[name="projeto_id"]'); if (!s) return; s.innerHTML = `<option value="">Nenhum</option>${projetos.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}`; s.value = M.projeto_id || ''; };
+  lado.addEventListener('input', (ev) => {
+    const k = ev.target.name; if (!k) return;
+    if (k === 'secao') { pag().abre.nome = ev.target.value; desenhar(); clearTimeout(lado._f); lado._f = setTimeout(fita, 300); return mudou(); }
+    if (k === 'data' && !ev.target.value) return;
+    M[k] = ev.target.value;
+    if (k === 'projeto_id') return emitido() ? void G.mandar({ projeto_id: M.projeto_id || null }).then(() => toque('Salvo'), (e) => toque('Não foi possível salvar: ' + e.message)) : G.mudou();
+    desenhar(); clearTimeout(lado._f); lado._f = setTimeout(fita, 300); mudou();
+  });
+  lado.addEventListener('click', (ev) => {
+    const s = ev.target.closest('[data-segmentado]'), mo = ev.target.closest('[data-modelo]')?.dataset.modelo, p = pag();
+    if (s) {
+      const { segmentado: g, valor: v } = s.dataset;
+      if (g === 'fundo') p.fundo = v; if (g === 'variante') p.variante = v;
+      if (g === 'abre') p.abre = v === 'sim' ? p.abre || { nome: '' } : null;
+    } else if (mo && mo !== p.modelo) {
+      const antes = A.modelo(p.modelo), novo = A.modelo(mo);
+      if ((p.fundo || 'principal') === (antes.fundo || 'principal')) p.fundo = novo.fundo || 'principal'; // fundo que ninguém mudou acompanha o modelo
+      if (novo.abre && !p.abre) p.abre = { nome: '' };
+      if (['capa', 'indice'].includes(mo)) p.abre = null;
+      p.modelo = mo; p.variante = 'a';
+    } else return;
+    mudou({ tudo: true }); desenhar(); painel();
+    if (s) lado.querySelector(`[data-segmentado="${s.dataset.segmentado}"][aria-pressed="true"]`)?.focus(); else lado.querySelector(`[data-modelo="${mo}"]`)?.focus();
+  });
+
+  // ------------------------------------------------------------ barra, PDF, emitir
+  function barra() {
+    $('[data-titulo]').textContent = M.titulo || 'Sem título';
+    document.title = `${M.titulo || 'Apresentação'} — Documentos — Odisse`;
+    const e = emitido();
+    const html = `<button type="button" class="em-ic" data-ac="duplicar" aria-label="Duplicar" title="Duplicar">${icone('duplicar')}</button>
+      ${G.reg.id ? `<button type="button" class="em-ic" data-ac="arquivar" aria-label="Arquivar" title="Arquivar">${icone('excluir')}</button>` : ''}${acao('Apresentar', { dados: { ac: 'apresentar' } })}
+      ${e ? acao('Reabrir', { dados: { ac: 'reabrir' }, titulo: 'Volta a rascunho' }) + acao('Baixar PDF', { principal: true, dados: { ac: 'baixar' } }) : acao('Ver PDF', { dados: { ac: 'ver' } }) + acao('Emitir', { principal: true, dados: { ac: 'emitir' } })}`;
+    const a = $('[data-acoes]'); if (a._html !== html) { a.innerHTML = html; a._html = html; }
+    if (e) $('[data-estado]').textContent = `Emitida em ${curta(G.reg.emitido_em)}`;
+  }
+  const nomePdf = () => nomeArquivo(M.titulo || 'Apresentação', M.data);
+  async function gerar() {
+    const p = await lerPdf(), ids = [...new Set(M.paginas.flatMap((x) => Object.values(x.fotos || {}).map((f) => f.arq)).filter(Boolean))];
+    const g = new Map(); let falta = 0;
+    for (const id of ids) { const u = await arquivos.url(id, 'g').catch(() => null); if (u) g.set(id, u); else falta++; }
+    if (falta) throw new Error(`${falta} ${falta === 1 ? 'imagem não carregou' : 'imagens não carregaram'}`);
+    const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0;width:1123px';
+    document.body.append(caixa);
+    try { const els = M.paginas.map((x, i) => A.desenharPagina(x, contexto(i, (a) => g.get(a) || ''), 'final')); caixa.append(...els); return await p.pdfDasPaginas(els, { jsPDF: p.jsPDF, titulo: M.titulo || 'Apresentação' }); }
+    finally { caixa.remove(); }
+  }
+  const congelar = async () => { const blob = await gerar(), id = await arquivos.pdf(blob, nomePdf(), G.reg.id); await G.mandar({ arquivo_pdf_id: id }); return blob; };
+  function apresentar() {
+    const t = document.createElement('div'); t.className = 'ap-tela'; t.tabIndex = -1; t.setAttribute('role', 'dialog'); t.setAttribute('aria-label', 'Apresentação em tela cheia');
+    t.innerHTML = '<div></div><button type="button" class="em-botao">Sair</button>';
+    let i = n, dorme;
+    const ver = () => { t.firstElementChild.replaceChildren(A.desenharPagina(M.paginas[i], contexto(i), 'final')); t.firstElementChild.style.transform = `scale(${Math.min(innerWidth / A.L, innerHeight / A.A)})`; };
+    const ir = (d) => { const x = i + d; if (x >= 0 && x < M.paginas.length) { i = x; ver(); } };
+    const sair = () => { document.removeEventListener('fullscreenchange', aoMudar); window.removeEventListener('resize', ver); t.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); if (i !== n) abrirPagina(i); };
+    let cheia = false;
+    const aoMudar = () => { if (document.fullscreenElement) cheia = true; else if (cheia) sair(); };
+    t.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(ev.key)) { ev.preventDefault(); ir(1); } if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(ev.key)) { ev.preventDefault(); ir(-1); } if (ev.key === 'Home') { i = 0; ver(); } if (ev.key === 'End') { i = M.paginas.length - 1; ver(); } if (ev.key === 'Escape') sair(); });
+    t.addEventListener('click', (ev) => { if (ev.target.closest('button')) return sair(); if (ev.target.closest('a')) return; ir(ev.clientX < innerWidth / 3 ? -1 : 1); });
+    t.addEventListener('mousemove', () => { t.classList.add('is-mexe'); clearTimeout(dorme); dorme = setTimeout(() => t.classList.remove('is-mexe'), 1500); });
+    document.body.append(t); window.addEventListener('resize', ver); document.addEventListener('fullscreenchange', aoMudar);
+    ver(); t.focus(); t.requestFullscreen?.().catch(() => {});
+  }
+  const acoes = {
+    async emitir() {
+      if (!M.titulo) { toque('Dê um título antes de emitir.'); lado.querySelector('[name="titulo"]').focus(); return; }
+      if (!confirm(`Emitir ${M.titulo}?\n\nO PDF fica guardado e o conteúdo, travado. Para mudar depois, é só reabrir.`)) return;
+      document.activeElement?.blur(); H.anota();
+      toque('Montando o PDF…');
+      await G.garantir();
+      await G.mandar({ situacao: 'emitido' });
+      apagarCopia('documentos:arquivo'); M = doReg(G.reg); tudo();
+      baixar(await congelar(), nomePdf()); barra(); toque('Apresentação emitida');
+    },
+    async baixar() {
+      if (!G.reg.arquivo_pdf_id) { toque('Montando o PDF…'); return baixar(await congelar(), nomePdf()); }
+      const r = await arquivos.conteudo(G.reg.arquivo_pdf_id);
+      if (!r.ok) throw new Error(`não foi possível ler o PDF (${r.status})`);
+      baixar(await r.blob(), nomePdf());
+    },
+    async reabrir() {
+      if (!confirm('Reabrir esta apresentação?\n\nVolta a rascunho. Ao emitir de novo, sai um PDF novo; o anterior continua guardado.')) return;
+      await G.mandar({ situacao: 'rascunho' }); M = doReg(G.reg); $('[data-estado]').textContent = ''; tudo(); H.anota();
+    },
+    async duplicar() { await G.garantir(); ctx.duplicar('#/documentos/nova-apresentacao', { ...G.reg, titulo: M.titulo ? `${M.titulo} (cópia)` : '' }); },
+    async arquivar() {
+      if (!confirm('Arquivar esta apresentação?')) return;
+      await G.agora();
+      const r = await api(`/api/v1/apresentacoes/${G.reg.id}/arquivar`, { method: 'POST', body: JSON.stringify({ versao: G.reg.versao }) });
+      if (r.status >= 400) throw new Error(r.erro || r.status);
+      G.parar(); apagarCopia('apresentacoes:' + G.reg.id); apagarCopia('documentos:arquivo'); location.hash = '#/documentos';
+    },
+  };
+  let ocupado = false;
+  $('[data-acoes]').addEventListener('click', async (ev) => {
+    const q = ev.target.closest('[data-ac]')?.dataset.ac; if (!q || ocupado) return;
+    if (q === 'ver') return verPdf(gerar, nomePdf(), toque);
+    if (q === 'apresentar') return apresentar();
+    ocupado = true; raiz.querySelector('.em').classList.add('is-ocupado');
+    try { await acoes[q](); } catch (e) { toque('Não deu certo: ' + e.message); barra(); } finally { ocupado = false; raiz.querySelector('.em')?.classList.remove('is-ocupado'); }
+  });
+  teclas(raiz, { hist: () => H, travado: emitido, salvar: () => G.agora().then(() => toque('Salvo'), (e) => toque(e.message)) });
+  const ro = new ResizeObserver(() => { if (raiz.isConnected) escala(); else ro.disconnect(); });
+  ro.observe(mesa);
+
+  tudo(); escala();
+  if (gravarJa) G.mudou();
+  lerProjetos(api).then((l) => { projetos = l; porProjetos(); });
+  return { sujo: () => G.sujo, sair: () => { if (G.sujo && !G.parado) G.agora().catch((e) => toque('O último trecho não foi salvo: ' + e.message)); } };
+}
