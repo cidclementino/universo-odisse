@@ -288,6 +288,13 @@ repositório; rotas versionadas.
 - O rascunho pode estar incompleto; publicar é que confere (duas imagens, pares escritos, duplas com as duas imagens).
 - Ainda não há comparação entre quem respondeu (onde concordam e divergem): é a etapa seguinte.
 
+## Grupos de formulários (0047)
+
+- A lista de Estúdio › Formulários se separa por grupo e se filtra no segmentado ao lado do título. **Cada formulário fica em um grupo só**, ou em
+  "Sem grupo". Quem precisar de dois tópicos por formulário pede etiquetas, que desfazem a separação da lista.
+- É organização da equipe: `formularios.grupo_id` não entra no retrato, então mudar de grupo não pede publicar de novo nem aparece para quem responde.
+- Excluir um grupo é arquivá-lo: um gatilho no banco solta os formulários dele. Nome repetido é recusado (sem diferença de maiúsculas).
+
 ## Como mudar a estrutura
 
 1. Nova migração em `dados/migracoes/NNNN_nome.sql` (nunca editar uma já aplicada).

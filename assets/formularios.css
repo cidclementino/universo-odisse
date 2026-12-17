@@ -438,3 +438,19 @@
 .fp-ver-pontos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .fp-ver-pontos li { display: flex; gap: 10px; align-items: flex-start; }
 .fp-ver-pontos small { display: block; }
+
+/* grupos da lista (0047): o menu da pasta e a gaveta Editar grupos */
+.fx-menu [aria-checked="true"] { background: var(--ui-bandeja); font-weight: 600; }
+.fx-grupos [data-grupos] { display: flex; flex-direction: column; gap: 10px; }
+.fx-grupos__um { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; }
+.fx-grupos__um.is-levando { opacity: .4; }
+.fx-grupos__um small { white-space: nowrap; }
+.fx-grupos__alca { border: 0; background: none; padding: 4px; line-height: 0; color: var(--ui-texto-3); cursor: grab; border-radius: var(--ui-raio-p); }
+.fx-grupos__alca:focus-visible { outline: 2px solid var(--ui-foco); }
+.fx-grupos__novo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding-left: 32px; }
+/* no celular, a linha fica com o nome, a situação e os dois ícones; copiar o link e ver a página estão dentro do formulário */
+@media (max-width: 760px) {
+  .fx-lista-fim { gap: 0 4px; flex-wrap: wrap; }
+  .fx-lista-fim .fx-mini { display: none; }
+  .fx-lista-fim .ui-quando { flex: 1 0 100%; text-align: right; }
+}

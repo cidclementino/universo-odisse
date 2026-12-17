@@ -77,6 +77,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   let verResp = 'enviadas';
   let abrirResposta = null;
   let verArquivados = false;
+  let verGrupo = '*';    // o filtro da lista: '*' todos · '' sem grupo · fgr_…
 
   const v1 = (c) => '/api/v1/' + c;
   const erroDe = (r) => r.erro || r.error || `erro ${r.status}`;
@@ -97,9 +98,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
   // ================================================================ lista
 
   async function lerLista() {
-    const [a, b] = await Promise.all([api(v1('formularios?limite=200&arquivados=1')), api(v1('formularios/novidades'))]);
+    const [a, b, g] = await Promise.all([api(v1('formularios?limite=200&arquivados=1')), api(v1('formularios/novidades')), api(v1('formularios-grupos?limite=100')).catch(() => ({}))]);
     if (a.status !== 200) throw new Error(erroDe(a));
-    L = { todos: a.itens, itens: a.itens.filter((f) => !f.arquivado_em), novas: Object.fromEntries((b.itens || []).map((x) => [x.formulario_id, x.novas])) };
+    L = { grupos: g.itens || L?.grupos || [], todos: a.itens, itens: a.itens.filter((f) => !f.arquivado_em), novas: Object.fromEntries((b.itens || []).map((x) => [x.formulario_id, x.novas])) };
     gravarCopia('formularios:lista', L);
   }
 
@@ -120,8 +121,13 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const noAr = L.itens.filter((f) => situacaoDe(f)[0] === 'No ar').length;
     const novas = Object.values(L.novas).reduce((s, n) => s + n, 0);
     const arquivados = L.todos.filter((f) => f.arquivado_em);
-    const mostrar = verArquivados ? arquivados : L.itens;
-    const linhas = mostrar.map((f) => {
+    const grupos = L.grupos || [];
+    if (verGrupo.startsWith('fgr_') && !grupos.some((g) => g.id === verGrupo)) verGrupo = '*';
+    const comGrupos = grupos.length > 0 && !verArquivados;
+    const doGrupo = (id) => L.itens.filter((f) => grupoDoForm(f) === id);
+    const filtrado = comGrupos && verGrupo !== '*';
+    const mostrar = verArquivados ? arquivados : filtrado ? doGrupo(verGrupo) : L.itens;
+    const umaLinha = (f) => {
       const [sit, tom] = situacaoDe(f);
       const n = L.novas[f.id] || 0;
       return {
@@ -132,23 +138,164 @@ export function criarFormularios({ esc, api, apiBinario }) {
           { html: quando(sit, tom) },
           { html: `<span class="fx-lista-fim">${n ? quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao') : ''}${f.arquivado_em ? ''
             : `${f.acesso === 'publico' && f.publicado_numero ? `<button type="button" class="ui-acao fx-mini" data-fx="copiar-link" data-url="${esc(urlForm(f))}" title="Copia ${esc(urlForm(f))}">Copiar link</button>` : ''}${f.interno && f.publicado_numero ? `<button type="button" class="ui-acao fx-mini" data-fx="preencher" data-url="${esc(urlPreencher(f))}">Preencher</button>` : situacaoDe(f)[0] === 'No ar' ? `<button type="button" class="ui-acao fx-mini" data-fx="ver-pagina" data-url="${esc(urlForm(f))}" title="Abre a página pública">Ver página ↗</button>`
-              : `<button type="button" class="ui-acao fx-mini" data-fx="ver-previa" data-id="${esc(f.id)}" title="Abre o rascunho como a pessoa vai ver. Nada é gravado.">Ver prévia ↗</button>`}<button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
+              : `<button type="button" class="ui-acao fx-mini" data-fx="ver-previa" data-id="${esc(f.id)}" title="Abre o rascunho como a pessoa vai ver. Nada é gravado.">Ver prévia ↗</button>`}<button type="button" class="fx-ic" data-fx="grupo" data-id="${esc(f.id)}" aria-label="Mudar o grupo de ${esc(f.nome)}" aria-haspopup="menu" title="Mudar de grupo">${icone('projetos', 15)}</button><button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
         ],
       };
-    });
+    };
+    const secoes = [...grupos, { id: '', nome: 'Sem grupo' }];
+    const segGrupos = comGrupos ? segmentado([{ id: '*', rotulo: 'Todos', n: L.itens.length }, ...secoes.filter((g) => g.id || doGrupo('').length || verGrupo === '').map((g) => ({ id: g.id, rotulo: g.nome, n: doGrupo(g.id).length }))], verGrupo, 'grupo', 'Filtrar por grupo') : '';
+    const segArquivo = arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '';
     pagina.innerHTML = cabecalho('Formulários', 'Candidaturas, contato, o que o cliente responde e o que o estúdio preenche', lado)
       + numeros([
         { rotulo: 'Formulários', valor: L.itens.length, apoio: `${L.itens.filter((f) => acessoDe(f) === 'cliente').length} de cliente · ${L.itens.filter((f) => f.interno).length} do estúdio` },
         { rotulo: 'No ar', valor: noAr, apoio: 'públicos recebendo respostas' },
         { rotulo: 'Respostas novas', valor: novas, apoio: novas ? 'ainda não lidas' : 'nada por ler', tom: novas ? 'problema' : '' },
       ], { estatico: true })
-      + secao({ titulo: verArquivados ? 'Arquivados' : 'Formulários', n: mostrar.length,
-        lado: arquivados.length || verArquivados ? segmentado([{ id: 'ativos', rotulo: 'Ativos', n: L.itens.length }, { id: 'arquivados', rotulo: 'Arquivados', n: arquivados.length }], verArquivados ? 'arquivados' : 'ativos', 'lista', 'Mostrar') : '',
+      + secao({ titulo: verArquivados ? 'Arquivados' : filtrado ? secoes.find((g) => g.id === verGrupo).nome : 'Formulários', n: mostrar.length,
+        lado: segArquivo + segGrupos + (verArquivados || !L.itens.length ? '' : acao(grupos.length ? 'Editar grupos' : 'Criar grupos', { dados: { fx: 'grupos' } })),
         corpo: bandeja(lista({
-        colunas: 'minmax(0,1fr) 90px 110px 300px', colunasCelular: 'minmax(0,1fr) 90px 150px',
+        colunas: 'minmax(0,1fr) 90px 110px 340px', colunasCelular: 'minmax(0,1fr) 92px 64px',
         regua: [{ texto: 'Formulário' }, { texto: 'Acesso', celular: false }, { texto: 'Situação' }, { texto: '', fim: true }],
-        linhas, vazio: verArquivados ? 'Nenhum formulário arquivado.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
+        ...(comGrupos && !filtrado ? { grupos: secoes.map((g) => ({ nome: g.nome, n: doGrupo(g.id).length, linhas: doGrupo(g.id).map(umaLinha) })) } : { linhas: mostrar.map(umaLinha) }),
+        vazio: verArquivados ? 'Nenhum formulário arquivado.' : filtrado ? 'Nenhum formulário neste grupo. Mova pela pasta, no fim da linha.' : 'Nenhum formulário ainda. Comece por “Novo formulário”.',
       })) });
+  }
+
+  // ---------------------------------------------------------------- grupos (0047): a lista por tópico, um grupo por formulário
+
+  // grupo que não existe mais conta como sem grupo
+  const grupoDoForm = (f) => ((L?.grupos || []).some((g) => g.id === f.grupo_id) ? f.grupo_id : '');
+  const gravarLista = () => gravarCopia('formularios:lista', L);
+  const opcoesGrupo = (atual) => `<option value="">Sem grupo</option>${(L?.grupos || []).map((g) => `<option value="${esc(g.id)}"${g.id === atual ? ' selected' : ''}>${esc(g.nome)}</option>`).join('')}`;
+
+  async function criarGrupo(nomeG) {
+    const ordem = Math.max(0, ...(L.grupos || []).map((g) => g.ordem || 0)) + 1;
+    const r = await api(v1('formularios-grupos'), { method: 'POST', body: JSON.stringify({ nome: nomeG, ordem }) });
+    if (!r.registro || r.status >= 400) throw new Error(r.status === 409 ? 'Já existe um grupo com este nome.' : erroDe(r));
+    L.grupos = [...(L.grupos || []), r.registro];
+    gravarLista();
+    return r.registro;
+  }
+  async function moverParaGrupo(id, grupo) {
+    const f = L.itens.find((x) => x.id === id);
+    if (!f || grupoDoForm(f) === grupo) return;
+    const enviar = (versao) => api(v1(`formularios/${id}`), { method: 'PATCH', body: JSON.stringify({ versao, grupo_id: grupo || null }) });
+    let r = await enviar(f.versao);
+    if (r.status === 409 && r.registro) r = await enviar(r.registro.versao); // mudou desde a última leitura: só o grupo interessa aqui
+    if (r.status !== 200) return toque(`Não foi possível mover: ${erroDe(r)}`);
+    for (const xs of [L.itens, L.todos]) { const i = xs.findIndex((x) => x.id === id); if (i >= 0) xs[i] = r.registro; }
+    gravarLista();
+    desenharLista();
+    toque(grupo ? `Movido para ${L.grupos.find((g) => g.id === grupo).nome}` : 'Agora está sem grupo');
+  }
+  function menuGrupo(botao, id) {
+    const f = L.itens.find((x) => x.id === id);
+    if (!f) return;
+    const atual = grupoDoForm(f);
+    const item = (g) => `<button type="button" role="menuitemradio" aria-checked="${g.id === atual}" data-grupo="${esc(g.id)}">${esc(g.nome)}</button>`;
+    abrirMenu(botao, `<div class="fx-menu__grupo"><span>Mover para</span>${[...(L.grupos || []), { id: '', nome: 'Sem grupo' }].map(item).join('')}</div>
+      <div class="fx-menu__grupo"><button type="button" role="menuitem" data-novo-grupo>Novo grupo…</button></div>`, (b) => (b.dataset.novoGrupo !== undefined ? gavetaNovoGrupo(id) : moverParaGrupo(id, b.dataset.grupo)));
+  }
+  function gavetaNovoGrupo(id) {
+    const f = L.itens.find((x) => x.id === id);
+    const g = gaveta.abrir({ titulo: 'Novo grupo', texto: `“${f.nome}” vai para ele.`,
+      corpo: '<form class="fx-form fx-campos"><label class="fx-p__linha"><span class="fx-p__rot">Nome</span><input name="nome" required maxlength="40" placeholder="Captação"></label><p class="fx-erro" data-erro hidden></p></form>',
+      acoes: acao('Cancelar', { dados: { 'fechar-gaveta': '' } }) + acao('Criar e mover', { principal: true, dados: { sim: '' } }) });
+    const fm = g.querySelector('form'), bt = g.querySelector('[data-sim]');
+    fm.nome.focus();
+    const criar = async () => {
+      const n = fm.nome.value.trim();
+      if (!n) return fm.nome.focus();
+      bt.disabled = true;
+      try { const novo = await criarGrupo(n); gaveta.fechar(true); await moverParaGrupo(id, novo.id); }
+      catch (e) { const p = g.querySelector('[data-erro]'); p.textContent = e.message; p.hidden = false; bt.disabled = false; }
+    };
+    bt.addEventListener('click', criar);
+    fm.addEventListener('submit', (ev) => { ev.preventDefault(); criar(); });
+  }
+
+  // nome, ordem e exclusão; cada mudança grava na hora
+  function gavetaGrupos() {
+    const g = gaveta.abrir({ titulo: 'Grupos', texto: 'Arraste para mudar a ordem. Excluir um grupo não apaga formulários: eles ficam sem grupo.',
+      corpo: '<div class="fx-campos fx-grupos"><div data-grupos></div><form class="fx-grupos__novo"><input name="nome" maxlength="40" placeholder="Novo grupo" aria-label="Novo grupo"><button type="submit" class="ui-acao">Adicionar</button></form><p class="fx-erro" data-erro role="alert" hidden></p></div>',
+      acoes: acao('Pronto', { principal: true, dados: { 'fechar-gaveta': '' } }) });
+    const caixa = g.querySelector('[data-grupos]'), fm = g.querySelector('form');
+    const erro = (t = '') => { const p = g.querySelector('[data-erro]'); p.textContent = t; p.hidden = !t; };
+    const desenhar = () => {
+      caixa.innerHTML = (L.grupos || []).map((x) => {
+        const n = L.itens.filter((f) => f.grupo_id === x.id).length;
+        return `<div class="fx-grupos__um" data-id="${esc(x.id)}"><button type="button" class="fx-grupos__alca" draggable="true" data-alca aria-label="Mudar a ordem de ${esc(x.nome)}: setas para cima e para baixo" title="Arraste, ou use as setas do teclado">${icone('alca', 16)}</button>
+          <input value="${esc(x.nome)}" maxlength="40" aria-label="Nome do grupo"><small>${n} ${n === 1 ? 'formulário' : 'formulários'}</small><button type="button" class="fx-ic" data-excluir aria-label="Excluir ${esc(x.nome)}" title="Excluir">${icone('excluir', 15)}</button></div>`;
+      }).join('');
+    };
+    const mudou_ = () => { gravarLista(); desenharLista(); };
+    const alterar = async (x, mudancas) => {
+      const r = await api(v1(`formularios-grupos/${x.id}`), { method: 'PATCH', body: JSON.stringify({ versao: x.versao, ...mudancas }) });
+      if (r.status !== 200) throw new Error(r.status === 409 ? (r.erro === 'conflito' ? 'Alguém mudou este grupo. Recarregue a página.' : 'Já existe um grupo com este nome.') : erroDe(r));
+      Object.assign(x, r.registro);
+    };
+    const reordenar = async (id, para) => {
+      const xs = L.grupos, de = xs.findIndex((x) => x.id === id);
+      if (de < 0 || para < 0 || para >= xs.length || de === para) return;
+      xs.splice(para, 0, ...xs.splice(de, 1));
+      desenhar(); mudou_(); erro();
+      try { for (const [i, x] of xs.entries()) if (x.ordem !== i + 1) await alterar(x, { ordem: i + 1 }); gravarLista(); } catch (e) { erro(e.message); }
+    };
+    const grupoDe_ = (el) => L.grupos.find((x) => x.id === el.closest('[data-id]')?.dataset.id);
+    desenhar();
+    (caixa.querySelector('input') && (L.grupos || []).length ? g.querySelector('[data-fechar-gaveta]') : fm.nome).focus();
+    fm.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); erro();
+      const n = fm.nome.value.trim();
+      if (!n) return fm.nome.focus();
+      try { await criarGrupo(n); fm.nome.value = ''; desenhar(); mudou_(); } catch (e) { erro(e.message); }
+      fm.nome.focus();
+    });
+    caixa.addEventListener('change', async (ev) => {
+      const x = grupoDe_(ev.target), n = ev.target.value.trim();
+      erro();
+      if (!n || n === x.nome) { ev.target.value = x.nome; return; }
+      try { await alterar(x, { nome: n }); mudou_(); } catch (e) { erro(e.message); ev.target.value = x.nome; }
+    });
+    caixa.addEventListener('keydown', async (ev) => {
+      if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); ev.target.blur(); }
+      if (ev.target.matches('[data-alca]') && ['ArrowUp', 'ArrowDown'].includes(ev.key)) {
+        ev.preventDefault();
+        const x = grupoDe_(ev.target);
+        reordenar(x.id, L.grupos.indexOf(x) + (ev.key === 'ArrowUp' ? -1 : 1));
+        caixa.querySelector(`[data-id="${x.id}"] [data-alca]`)?.focus();
+      }
+    });
+    caixa.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-excluir]');
+      if (!b) return;
+      const x = grupoDe_(b), n = L.itens.filter((f) => f.grupo_id === x.id).length;
+      b.disabled = true; erro();
+      const r = await api(v1(`formularios-grupos/${x.id}/arquivar`), { method: 'POST', body: JSON.stringify({ versao: x.versao }) });
+      if (r.status !== 200) { b.disabled = false; return erro(r.status === 409 ? 'Alguém mudou este grupo. Recarregue a página.' : erroDe(r)); }
+      L.grupos = L.grupos.filter((y) => y !== x);
+      for (const f of L.todos.concat(L.itens)) if (f.grupo_id === x.id) f.grupo_id = null;
+      desenhar(); mudou_();
+      toque(n ? `Grupo excluído: ${n === 1 ? '1 formulário ficou' : `${n} formulários ficaram`} sem grupo` : 'Grupo excluído');
+    });
+    let levando = null;
+    caixa.addEventListener('dragstart', (ev) => {
+      const a = ev.target.closest('[data-alca]');
+      if (!a) return;
+      levando = a.closest('[data-id]');
+      ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', levando.dataset.id); ev.dataTransfer.setDragImage(levando, 10, 16);
+      requestAnimationFrame(() => levando?.classList.add('is-levando'));
+    });
+    caixa.addEventListener('dragover', (ev) => { if (levando && ev.target.closest('[data-id]')) ev.preventDefault(); });
+    caixa.addEventListener('drop', (ev) => {
+      const alvo = levando && ev.target.closest('[data-id]');
+      if (!alvo) return;
+      ev.preventDefault();
+      const id = levando.dataset.id, para = L.grupos.findIndex((x) => x.id === alvo.dataset.id);
+      levando = null;
+      reordenar(id, para);
+    });
+    caixa.addEventListener('dragend', () => { levando = null; caixa.querySelectorAll('.is-levando').forEach((x) => x.classList.remove('is-levando')); });
   }
 
   // duplicar: pede só o nome novo; o endereço sai do nome. Copia perguntas, textos e configurações; nasce sem publicar.
@@ -175,7 +322,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const duplicar = async () => {
       const nomeNovo = fm.nome.value.trim();
       if (!nomeNovo) return fm.nome.focus();
-      const corpo = { nome: nomeNovo, slug: slugDe(nomeNovo), acesso: o.acesso, interno: o.interno ? 1 : 0, nucleo: o.nucleo || null, fundo: o.fundo || 'claro',
+      const corpo = { nome: nomeNovo, slug: slugDe(nomeNovo), acesso: o.acesso, interno: o.interno ? 1 : 0, nucleo: o.nucleo || null, grupo_id: L?.grupos ? grupoDoForm(o) || null : null, fundo: o.fundo || 'claro',
         titulo: o.titulo || null, descricao: o.descricao || null, texto_final: o.texto_final || null,
         campos: JSON.parse(o.campos || '[]'), confirmar_campo: o.confirmar_campo || null,
         avisar_emails: o.avisar_emails || null, avisar_quando: o.avisar_quando || 'cada', guardar_meses: o.guardar_meses ?? null,
@@ -195,6 +342,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       titulo: 'Novo formulário',
       corpo: `<form class="fx-form fx-campos" data-novo>
         <label class="fx-p__linha"><span class="fx-p__rot">Nome</span><input name="nome" required maxlength="160" placeholder="Candidatura 2027"></label>
+        ${L?.grupos?.length ? `<label class="fx-p__linha"><span class="fx-p__rot">Grupo</span><select name="grupo">${opcoesGrupo(verGrupo)}</select></label>` : ''}
         <label class="fx-p__linha"><span class="fx-p__rot">Acesso</span><select name="acesso">
           <option value="publico">Público: um link aberto (candidatura, contato, landing page)</option>
           <option value="cliente">Cliente: um link privado para cada pessoa (briefing, levantamento)</option>
@@ -219,7 +367,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const criar = async () => {
       if (!fm.nome.value.trim()) return fm.nome.focus();
       const estudio = fm.acesso.value === 'estudio';
-      const corpo = { nome: fm.nome.value.trim(), acesso: estudio ? 'cliente' : fm.acesso.value, interno: estudio ? 1 : 0, slug: slugDe(fm.slug.value || fm.nome.value),
+      const corpo = { nome: fm.nome.value.trim(), acesso: estudio ? 'cliente' : fm.acesso.value, interno: estudio ? 1 : 0, slug: slugDe(fm.slug.value || fm.nome.value), grupo_id: fm.grupo?.value || null,
         campos: estudio ? [{ id: 'data', tipo: 'data', rotulo: 'Data', obrig: true }] : [{ id: 'nome', tipo: 'texto', rotulo: 'Nome completo', obrig: true }, { id: 'email', tipo: 'email', rotulo: 'E-mail', obrig: true }] };
       const r = await api(v1('formularios'), { method: 'POST', body: JSON.stringify(corpo) });
       if (r.status !== 201) { const e = g.querySelector('[data-erro]'); e.textContent = erroDe(r); e.hidden = false; return; }
@@ -587,23 +735,28 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   // menu de tipos para inserir uma pergunta numa posição
   function menuTipos(botao, pos) {
+    abrirMenu(botao, TIPOS_GRUPOS.map(([g, ts]) => `<div class="fx-menu__grupo"><span>${esc(g)}</span>${ts.map((x) => `<button type="button" role="menuitem" data-tipo="${x}">${esc(NOME_TIPO[x])}</button>`).join('')}</div>`).join(''),
+      (b) => novaPergunta(b.dataset.tipo, pos));
+  }
+  // o menu que abre junto de um botão: fecha ao escolher, ao clicar fora ou com Esc; as setas andam
+  function abrirMenu(botao, html, aoEscolher) {
     fecharMenu();
     const m = document.createElement('div');
     m.className = 'fx-menu';
     m.setAttribute('role', 'menu');
-    m.innerHTML = TIPOS_GRUPOS.map(([g, ts]) => `<div class="fx-menu__grupo"><span>${esc(g)}</span>${ts.map((x) => `<button type="button" role="menuitem" data-tipo="${x}">${esc(NOME_TIPO[x])}</button>`).join('')}</div>`).join('');
+    m.innerHTML = html;
     document.body.append(m);
     const r = botao.getBoundingClientRect();
     const larg = m.offsetWidth;
     const alt = m.offsetHeight;
     m.style.left = Math.max(12, Math.min(r.left, innerWidth - larg - 12)) + 'px';
     m.style.top = (r.bottom + 6 + alt > innerHeight ? Math.max(12, r.top - alt - 6) : r.bottom + 6) + window.scrollY + 'px';
-    m.querySelector('button').focus();
+    (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus();
     m.addEventListener('click', (ev) => {
-      const b = ev.target.closest('[data-tipo]');
+      const b = ev.target.closest('button');
       if (!b) return;
       fecharMenu();
-      novaPergunta(b.dataset.tipo, pos);
+      aoEscolher(b);
     });
     m.addEventListener('keydown', (ev) => {
       const bs = [...m.querySelectorAll('button')];
@@ -1306,7 +1459,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
         ${linhaCfg('Nome interno', 'Só a equipe vê.', `<input data-cfg="nome" value="${esc(f.nome)}" maxlength="160" required>`)}
         ${publico ? linhaCfg('Endereço', 'Se mudar, o antigo leva para o novo depois de publicar.',
           `<span class="fx-cfg__url">f.odisse.com.br/<input data-cfg="slug" value="${esc(f.slug)}" maxlength="60" required aria-label="Endereço">/</span>`) : ''}
-        ${linhaCfg('Núcleo', 'Organiza a lista do estúdio.', `<select data-cfg="nucleo"><option value="">Estúdio (marca-mãe)</option>
+        ${L?.grupos?.length ? linhaCfg('Grupo', 'Onde fica na lista de formulários.', `<select data-cfg="grupo">${opcoesGrupo(f.grupo_id)}</select>`) : ''}
+        ${linhaCfg('Núcleo', 'De que marca é. A oportunidade do funil nasce nele.', `<select data-cfg="nucleo"><option value="">Estúdio (marca-mãe)</option>
           ${NUCLEOS.filter(([v]) => v !== 'estudio').map(([v, r]) => `<option value="${v}"${f.nucleo === v ? ' selected' : ''}>${r}</option>`).join('')}</select>`)}
       </div>
       <p class="fx-erro" data-erro hidden></p>
@@ -1385,6 +1539,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return salvarAjuste({ funil_campos: Object.keys(mapa).length ? mapa : null }, { redesenhar: false });
       }
       if (t.dataset.cfg === 'medicao_ga4' || t.dataset.cfg === 'medicao_ads') return salvarAjuste({ [t.dataset.cfg]: t.value.trim() || null });
+      if (t.dataset.cfg === 'grupo') return salvarAjuste({ grupo_id: t.value || null }, { redesenhar: false });
       if (t.dataset.cfg === 'nucleo') return salvarAjuste({ nucleo: t.value || null }, { redesenhar: false });
       if (t.dataset.cfgSn) return salvarAjuste({ [t.dataset.cfgSn]: t.checked ? 1 : 0 });
       if (t.matches('[data-cfg-limite]')) return salvarAjuste({ limite_respostas: t.checked ? (form().limite_respostas || 100) : null });
@@ -1452,6 +1607,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (b) {
         const q = b.dataset.fx;
         if (q === 'novo') return gavetaNovo();
+        if (q === 'grupos') return gavetaGrupos();
+        if (q === 'grupo' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return menuGrupo(b, b.dataset.id); }
         if (q === 'copiar-link' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); return copiar(b.dataset.url); }
         if (q === 'preencher' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); location.hash = b.dataset.url; return; }
         if (q === 'ver-pagina' && b.dataset.url) { ev.preventDefault(); ev.stopPropagation(); return window.open(b.dataset.url, '_blank', 'noopener'); }
@@ -1477,6 +1634,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
       }
       const segL = ev.target.closest('[data-segmentado="lista"]');
       if (segL) { verArquivados = segL.dataset.valor === 'arquivados'; return desenharLista(); }
+      const segG = ev.target.closest('[data-segmentado="grupo"]');
+      if (segG) { verGrupo = segG.dataset.valor; desenharLista(); pagina.querySelector(`[data-segmentado="grupo"][data-valor="${verGrupo}"]`)?.focus(); return; }
       const segR = ev.target.closest('[data-segmentado="respostas"]');
       if (segR) { verResp = segR.dataset.valor; if (verResp === 'incompletas') I = null; return desenharRespostas(pagina.querySelector('[data-corpo]')); }
       const seg = ev.target.closest('[data-segmentado="aba"]');
@@ -1831,6 +1990,9 @@ export function criarFormularios({ esc, api, apiBinario }) {
         return;
       }
       if (sub) {
+        // os grupos, para Configurações, mesmo quando se entra direto num formulário
+        L ||= lerCopia('formularios:lista');
+        if (!L?.grupos) lerLista().catch(() => {});
         if (!mesmo) {
           F = null; R = null; I = null; verResp = 'enviadas'; sujo = false; campos = []; aba = 'perguntas'; selecionado = null; erroGravacao = '';
           const copia = lerCopia(`formularios:${sub}`);

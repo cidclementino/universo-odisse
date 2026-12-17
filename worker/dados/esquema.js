@@ -61,6 +61,7 @@ export const PREFIXOS = {
   flk: 'formularios_links',
   rsp: 'respostas',
   fcj: 'formularios_conjuntos', // 0046
+  fgr: 'formularios_grupos', // 0047
   // Links (0039)
   lnk: 'links_paginas',
 };
@@ -1060,6 +1061,7 @@ export const TABELAS = {
       guardar_meses: T('inteiro', { min: 1, max: 120, rotulo: 'Guardar respostas por (meses)' }),
       registrar_incompletas: T('sn', { rotulo: 'Registrar respostas incompletas' }), // 0036
       interno: T('sn', { rotulo: 'Só do estúdio' }), // 0045
+      grupo_id: T('ref', { prefixos: ['fgr'], rotulo: 'Grupo' }), // 0047
       medicao_ga4: T('texto', { max: 20, rotulo: 'Google Analytics (GA4)' }), // 0037
       medicao_ads: T('texto', { max: 80, rotulo: 'Conversão do Google Ads' }), // 0037
       funil_cria: T('lista', { valores: ['nada', 'contato', 'oportunidade'], rotulo: 'O que a resposta cria' }), // 0038
@@ -1090,6 +1092,18 @@ export const TABELAS = {
     permissoes: { hub: 'E', maquina: 'E' },
     filtros: ['formulario_id', 'alvo_id'],
     ordem: 'criado_em DESC',
+  },
+  // Os grupos da lista de formulários (0047). Arquivar solta os formulários do grupo (gatilho no banco).
+  formularios_grupos: {
+    prefixo: 'fgr',
+    campos: {
+      nome: T('texto', { obrig: true, max: 40, rotulo: 'Nome do grupo' }),
+      ordem: T('inteiro', { min: 0, max: 999, rotulo: 'Ordem' }),
+    },
+    padroes: { ordem: 0 },
+    permissoes: { hub: 'E', maquina: 'E' },
+    filtros: [],
+    ordem: 'ordem, nome',
   },
   // Imagens ou palavras guardadas para começar outra pergunta de percepção (0046). Os itens são conferidos em formularios.js.
   formularios_conjuntos: {
@@ -1165,6 +1179,7 @@ export const ROTAS = {
   'formularios-links': 'formularios_links',
   respostas: 'respostas',
   'formularios-conjuntos': 'formularios_conjuntos',
+  'formularios-grupos': 'formularios_grupos',
 };
 
 export const COMUNS = ['id', 'criado_em', 'atualizado_em', 'criado_por', 'atualizado_por', 'versao', 'arquivado_em'];
