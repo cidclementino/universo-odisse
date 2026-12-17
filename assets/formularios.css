@@ -452,5 +452,5 @@
 @media (max-width: 760px) {
   .fx-lista-fim { gap: 0 4px; flex-wrap: wrap; }
   .fx-lista-fim .fx-mini { display: none; }
-  .fx-lista-fim .ui-quando { flex: 1 0 100%; text-align: right; }
+  .fx-novas { flex: 1 0 100%; text-align: right; }
 }
