@@ -1,10 +1,12 @@
 // Formatos e normalização dos formulários: um código só para o servidor (dados/formularios.js), a página pública
 // (f.odisse.com.br importa este arquivo de universo.odisse.com.br/worker/dados/formatos.js) e o editor.
-// Sem importações: roda igual no Worker e no navegador.
+// Só importa percepcao.js, ao lado: roda igual no Worker e no navegador.
 //
 // ler*     texto que a pessoa digitou → valor guardado (lança Error com a mensagem para a pessoa)
 // formatar* valor guardado → texto para mostrar (página, e-mail, ficha, planilha)
 // mascara  formata enquanto se digita (CPF, CNPJ, CEP, telefone, moeda)
+
+import { ePercepcao, exibirPercepcao } from './percepcao.js';
 
 export const digitos = (s) => String(s ?? '').replace(/\D/g, '');
 export const espacos = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -184,6 +186,7 @@ export function mascara(tipo, v) {
 export function exibir(campo, v, { arquivos = [] } = {}) {
   if (v === undefined || v === null || v === '') return '';
   const t = campo?.tipo;
+  if (ePercepcao(t)) return exibirPercepcao(campo, v);
   if (t === 'telefone') return formatarTelefone(v);
   if (t === 'moeda') return formatarMoeda(v);
   if (t === 'numero') return formatarNumero(v, campo.casas ?? null, campo.unidade || '');

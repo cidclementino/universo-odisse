@@ -11,6 +11,7 @@
 
 import { exibir, secaoTemResposta } from '../worker/dados/formatos.js';
 import { lerCopia, gravarCopia } from './memoria.js';
+import { criarPercepcao, ePercepcao, PADRAO, TIPOS_P, GRUPOS_P } from './formularios-percepcao.js';
 import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone, acao } from '../base/v2/componentes.js';
 
 const PUBLICA = 'https://f.odisse.com.br';
@@ -19,7 +20,7 @@ const TIPOS = [
   ['escolha', 'Escolha'], ['marcar', 'Caixas de marcar'], ['data', 'Data'], ['numero', 'Número'], ['moeda', 'Valor em reais'], ['link', 'Link'],
   ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['cep', 'CEP'],
   ['arquivo', 'Arquivo'], ['consentimento', 'Consentimento (LGPD)'], ['secao', 'Seção'], ['paragrafo', 'Parágrafo de texto'],
-  ['tabela', 'Tabela'], ['pessoas', 'Lista de pessoas'], ['assinatura', 'Assinatura'], ['automatico', 'Dado do estúdio'],
+  ['tabela', 'Tabela'], ['pessoas', 'Lista de pessoas'], ['assinatura', 'Assinatura'], ['automatico', 'Dado do estúdio'], ...TIPOS_P,
 ];
 // colunas de tabela: os tipos de uma linha só
 const TIPOS_COLUNA = [['texto', 'Texto'], ['nome', 'Nome próprio'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['numero', 'Número'],
@@ -34,6 +35,7 @@ const TIPOS_GRUPOS = [
   ['Respostas curtas', ['texto', 'email', 'telefone', 'numero', 'moeda', 'data', 'link']],
   ['Documentos', ['cpf', 'cnpj', 'cep']],
   ['Escolhas', ['escolha', 'marcar']],
+  ...GRUPOS_P,
   ['Respostas longas e arquivos', ['texto_longo', 'arquivo', 'tabela', 'pessoas']],
   ['Termos', ['consentimento', 'assinatura']],
 ];
@@ -78,6 +80,17 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   const v1 = (c) => '/api/v1/' + c;
   const erroDe = (r) => r.erro || r.error || `erro ${r.status}`;
+  // perguntas de percepção (0046): a folha, o painel e a ficha vêm de formularios-percepcao.js
+  const PE = criarPercepcao({ esc, api, apiBinario, formularioId: () => form().id, campoDe: (el) => campoDe(el),
+    aoMudar(c, { semGravar, semDesenhar, soPainel, soFolha, focar } = {}) {
+      if (!pagina || !F || aba !== 'perguntas') { if (!semGravar && !soPainel && F) mudou(); return; }
+      if (soPainel) return redesenharPainel();
+      if (!semGravar) mudou();
+      if (semDesenhar) return;
+      redesenharBloco(c);
+      if (!soFolha && c._k === selecionado) redesenharPainel();
+      if (focar) pagina.querySelector(`.fx-q[data-k="${c._k}"] ${focar}`)?.focus();
+    } });
   const avisarSaida = (ev) => { if (sujo) { ev.preventDefault(); ev.returnValue = ''; } };
   window.addEventListener('beforeunload', avisarSaida);
 
@@ -314,6 +327,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
 
   function previa(c) {
     const t = c.tipo;
+    if (ePercepcao(t)) return PE.previa(c);
     if (t === 'texto' && c.formato && c.formato !== 'livre') return `<div class="fx-falso">${esc({ nome: 'Maria da Silva', frase: 'Primeira letra maiúscula', maiusculas: 'TUDO MAIÚSCULO', minusculas: 'tudo minúsculo' }[c.formato] || 'Resposta curta')}</div>`;
     if (PREVIA[t] !== undefined) return `<div class="fx-falso">${esc(PREVIA[t])}</div>`;
     if (t === 'numero') return `<div class="fx-falso is-unidade"><span>${esc(c.casas ? '0,' + '0'.repeat(c.casas) : '0')}</span>${c.unidade ? `<span>${esc(c.unidade)}</span>` : ''}</div>`;
@@ -492,6 +506,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
           ${!(t === 'tabela' && c.linhas?.length && !c.acrescentar) ? linha('Até quantas linhas', `<input type="number" data-p="max" min="1" max="50" value="${esc(c.max ?? 20)}">`) : ''}</div>` : ''}
       ${t === 'automatico' ? `${linha('De onde vem', `<select data-p="fonte">${FONTES.filter(([v]) => !form().interno || v !== 'cliente' || c.fonte === v).map(([v, r]) => `<option value="${v}"${c.fonte === v ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`,
         form().interno ? 'Vem do projeto escolhido ao preencher; a data é a de quando se finaliza.' : 'Preenchido pelo estúdio: projeto e cliente vêm do link de cliente; a data é a do envio.')}` : ''}
+      ${ePercepcao(t) ? PE.painel(c) : ''}
       ${t === 'assinatura' ? '<p class="fx-p__apoio">A pessoa assina com o dedo ou o mouse e escreve o nome. O desenho fica guardado com a resposta.</p>' : ''}
       ${`<div class="fx-p__bloco"><h3 class="fx-p__sub">Quando aparece</h3>${t === 'secao' ? '<p class="fx-p__apoio">Vale para a seção inteira: o título e as perguntas dela.</p>' : ''}
         ${cond.length ? `${linha('', `<select data-se="campo"><option value="">Sempre</option>${cond.map((x) => `<option value="${esc(x.id)}"${c.se?.campo === x.id ? ' selected' : ''}>Quando “${esc(x.rotulo || x.id)}” for…</option>`).join('')}</select>`)}
@@ -518,6 +533,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const rol = corpo.querySelector('[data-folha]') ? window.scrollY : null;
     corpo.innerHTML = `<div class="fx-editor"><div class="fx-mesa">${folha()}</div>${painel()}</div>`;
     corpo.querySelectorAll('textarea').forEach(ajustarAltura);
+    PE.carregarImagens(corpo);
     if (rol !== null) window.scrollTo(0, rol);
   }
   function redesenharBloco(c) {
@@ -527,10 +543,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
     tmp.innerHTML = bloco(c, campos.indexOf(c));
     el.replaceWith(tmp.firstElementChild);
     pagina.querySelectorAll(`.fx-q[data-k="${c._k}"] textarea`).forEach(ajustarAltura);
+    PE.carregarImagens(pagina.querySelector(`.fx-q[data-k="${c._k}"]`));
   }
   function redesenharPainel() {
     const p = pagina.querySelector('[data-painel]');
-    if (p) p.outerHTML = painel();
+    if (p) { const rolP = p.scrollTop; p.outerHTML = painel(); const n = pagina.querySelector('[data-painel]'); n.scrollTop = rolP; PE.carregarImagens(n); }
   }
   // id da coluna pelo nome (só enquanto é nova); depois de gravada não muda, para não perder as respostas antigas
   function idColuna(c, rotulo, k) {
@@ -560,6 +577,8 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function selecionar(k, { focar = false } = {}) {
     if (selecionado === k) return;
     selecionado = k;
+    PE.esquecer();
+    pagina.querySelectorAll('.fp-ed-foto.is-sel').forEach((el) => el.classList.remove('is-sel'));
     pagina.querySelectorAll('.fx-q.is-sel').forEach((el) => el.classList.remove('is-sel'));
     if (k) pagina.querySelector(`.fx-q[data-k="${k}"]`)?.classList.add('is-sel');
     redesenharPainel();
@@ -599,7 +618,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
   function fecharMenu() { document.querySelector('.fx-menu')?.remove(); document.removeEventListener('mousedown', fecharFora); }
 
   function novaPergunta(tipo, pos) {
-    const c = { id: `novo_${Date.now()}`, _novo: true, _k: chave(), tipo };
+    const c = { id: `novo_${Date.now()}`, _novo: true, _k: chave(), tipo, ...PADRAO[tipo]?.() };
     if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'consentimento') { c.rotulo = 'Li e aceito a política de privacidade'; c.obrig = true; }
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
@@ -632,6 +651,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
     const fica = ['id', '_novo', '_k', 'tipo', 'rotulo', 'ajuda', 'obrig', 'se', 'texto'];
     for (const k of Object.keys(c)) if (!fica.includes(k)) delete c[k];
     c.tipo = tipo;
+    Object.assign(c, PADRAO[tipo]?.());
     if (SO_EXIBICAO.includes(tipo)) delete c.obrig;
     if (tipo === 'escolha' || tipo === 'marcar') c.opcoes = [''];
     if (tipo === 'arquivo') { c.max_mb = 20; c.max = 1; }
@@ -910,6 +930,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       if (SO_EXIBICAO.includes(c.tipo) && c.tipo !== 'automatico') return '';
       const v = r.dados[c.id];
       if (v === undefined) return '';
+      if (ePercepcao(c.tipo)) return PE.ficha(c, v);
       if (c.tipo === 'tabela' || c.tipo === 'pessoas') {
         return `<div class="fx-ficha-tabela"><span>${esc(c.rotulo)}</span><table><thead><tr>${c.colunas.map((k) => `<th>${esc(k.rotulo)}</th>`).join('')}</tr></thead>
           <tbody>${(Array.isArray(v) ? v : []).map((l) => `<tr>${c.colunas.map((k) => `<td>${esc(exibir(k, l[k.id]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -939,6 +960,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         + (r.pedido_ajuste ? `<div class="fx-pedido"><b>Ajuste pedido</b><p>${esc(r.pedido_ajuste)}</p></div>` : ''),
       acoes, larga: true,
     });
+    PE.carregarImagens(g);
     const extra = g.querySelector('[data-extra]');
     if (!cliente && ['enviada', 'concluida'].includes(r.estado) && (form().funil_cria !== 'nada' || r.pessoa_id || r.oportunidade_id)) blocoFunil(r, extra);
     if (cliente && (r.estado === 'concluida' || r.pdf_arquivo_id)) blocoPdf(r, extra);
@@ -1480,6 +1502,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         const c = campoDe(q) || selecionada();
         if (!c) return;
         const i = campos.indexOf(c);
+        if (ePercepcao(c.tipo)) { if (c._k !== selecionado) selecionar(c._k); if (PE.clique(acaoQ, q, c)) return; }
         if (acaoQ === 'col-mais') {
           c.colunas = [...(c.colunas || []), { id: '', rotulo: '', tipo: 'texto', _nova: true }];
           mudou(); redesenharBloco(c); redesenharPainel();
@@ -1641,6 +1664,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         t.setSelectionRange(Math.min(pos, t.value.length), Math.min(pos, t.value.length));
       }
       if (t.matches('textarea')) ajustarAltura(t);
+      if ((t.dataset.pc || t.dataset.pp) && PE.entrada(t, campoDe(t) || selecionada())) return;
       if (t.dataset.texto) { textos[t.dataset.texto] = t.value; return mudou(); }
       if (t.dataset.op !== undefined) {
         const c = campoDe(t);
@@ -1698,6 +1722,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       const t = ev.target;
       if (t.closest('[data-config]')) return;
       if (t.dataset.pg) { textos[t.dataset.pg] = t.value; return mudou(); }
+      if ((t.dataset.pc || t.dataset.pp) && PE.mudanca(t, campoDe(t) || selecionada())) return;
       const c = selecionada();
       if (!c) return;
       if (t.dataset.p === 'tipo') { trocarTipo(c, t.value); mudou(); desenharPerguntas(); return; }
@@ -1779,6 +1804,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
       pagina.querySelectorAll('.is-arrastando, .is-antes, .is-depois').forEach((x) => x.classList.remove('is-arrastando', 'is-antes', 'is-depois'));
     });
 
+    PE.ligar(pagina);
     ligarConfig();
   }
 

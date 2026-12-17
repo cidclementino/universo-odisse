@@ -26,6 +26,7 @@
 //   GET  formularios/previa/:token                          -> o RASCUNHO, para a prévia (link de 1 h; nada se grava)
 //   POST formularios/link/:token { dados, enviar? }         -> salva (rascunho) ou envia
 //   PUT  formularios/link/:token/arquivos/:campo?nome=…     (corpo binário)
+//   GET  formularios/(publico/:slug|link/:token|previa/:token)/imagem/:arq?variante=s|m   -> imagem de uma pergunta de percepção (0046)
 //
 // Avisos (correio): a cada resposta (ou no resumo diário, rotina()), à equipe em avisar_emails; confirmação a quem
 // respondeu (confirmar_campo); convite e pedido de ajuste ao cliente. Quem envia é ../correio.js (injetável nos
@@ -34,12 +35,13 @@
 import { ErroApi } from './regras.js';
 import { agoraISO, novoId, normalizar } from './util.js';
 import { lerTexto, lerEmail, lerTelefone, lerData, lerNumero, lerMoeda, lerCpf, lerCnpj, lerCep, exibir, formatarData, secaoTemResposta } from './formatos.js';
+import { TIPOS_PERCEPCAO, ePercepcao, normalizarPercepcao, faltaParaPublicar, imagensDe, semEtiquetas, lerPercepcao, faltaNaResposta } from './percepcao.js';
 
 export const URL_PUBLICA = 'https://f.odisse.com.br';
 export const URL_HUB = 'https://universo.odisse.com.br/#/formularios';
 
 const TIPOS_CAMPO = ['secao', 'paragrafo', 'texto', 'texto_longo', 'email', 'telefone', 'data', 'numero', 'moeda', 'cpf', 'cnpj', 'cep',
-  'escolha', 'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico'];
+  'escolha', 'marcar', 'link', 'arquivo', 'consentimento', 'tabela', 'pessoas', 'assinatura', 'automatico', ...TIPOS_PERCEPCAO];
 const SO_EXIBICAO = ['secao', 'paragrafo', 'automatico'];
 const MAX_CAMPOS = 150;
 const MAX_MB_PADRAO = 20;
@@ -119,7 +121,8 @@ export function validarCampos(valor) {
     if (c.rotulo) n.rotulo = String(c.rotulo).trim().slice(0, 300);
     if (c.ajuda) n.ajuda = String(c.ajuda).trim().slice(0, 1000);
     if (c.obrig && !SO_EXIBICAO.includes(c.tipo)) n.obrig = true;
-    if (c.max !== undefined && c.max !== null && c.max !== '') {
+    if (ePercepcao(c.tipo)) Object.assign(n, normalizarPercepcao(c, (m) => erros.push(`${onde}: ${m}`)));
+    else if (c.max !== undefined && c.max !== null && c.max !== '') {
       const m = Number(c.max);
       if (!Number.isInteger(m) || m < 1) erros.push(`${onde}: máximo inválido`);
       else n.max = m;
@@ -293,6 +296,19 @@ export const regraFormularios = {
   },
 };
 
+// conjuntos de imagens ou palavras (0046): a mesma limpeza da pergunta
+function limparItens(tipo, itens) {
+  const xs = typeof itens === 'string' ? lerJson(itens, null) : itens;
+  const n = normalizarPercepcao(tipo === 'imagens' ? { tipo: 'nuvem_imagens', imagens: xs } : { tipo: 'nuvem_palavras', opcoes: xs }, (m) => { throw new ErroApi(422, `Conjunto: ${m}`); });
+  const r = tipo === 'imagens' ? n.imagens : n.opcoes;
+  if (!r.length) throw new ErroApi(422, 'Conjunto: está vazio');
+  return JSON.stringify(r);
+}
+export const regraConjuntos = {
+  async criar(env, ferramenta, valores) { valores.itens = limparItens(valores.tipo, valores.itens); return []; },
+  async alterar(env, ferramenta, atual, mudancas) { if ('itens' in mudancas) mudancas.itens = limparItens(atual.tipo, mudancas.itens); return []; },
+};
+
 // ---------------------------------------------------------------- publicação
 
 const retratoDe = (f) => ({
@@ -319,7 +335,8 @@ async function publicar(env, ferramenta, f, aux) {
     const c = retrato.campos.find((x) => x.id === retrato.confirmar_campo);
     if (!c || c.tipo !== 'email') throw new ErroApi(422, 'Confirmação: escolha um campo de e-mail do formulário');
   }
-  const problemas = conferirCondicoes(retrato.campos);
+  const problemas = [...conferirCondicoes(retrato.campos),
+    ...retrato.campos.filter((c) => ePercepcao(c.tipo) && faltaParaPublicar(c)).map((c) => `“${c.rotulo}” ${faltaParaPublicar(c)}`)];
   if (problemas.length) throw new ErroApi(422, `Antes de publicar, ajuste: ${problemas.join(' · ')}`, { erros: problemas });
   const assinatura = await sha256(JSON.stringify(retrato));
   const u = await ultimaPublicacao(env, f.id, true);
@@ -548,7 +565,10 @@ export function validarDados(campos, dados, { final = false, arquivosDa = null }
           x = linhas;
           break;
         }
-        default: x = valorSimples(c.tipo, v, c);
+        default:
+          if (!ePercepcao(c.tipo)) { x = valorSimples(c.tipo, v, c); break; }
+          x = lerPercepcao(c, v);
+          if (final && x) { const f = faltaNaResposta(c, x); if (f) throw new Error(f); }
       }
       if (!vazio(x)) out[c.id] = x;
       else falta();
@@ -572,6 +592,17 @@ export function andamento(campos, dados) {
     if (!vazio(dados[c.id])) feitas++;
   }
   return { feitas, total };
+}
+
+// As imagens das perguntas de percepção, para a página pública: só as que o formulário que ela mostra usa.
+async function imagemDoFormulario(env, campos, id, url) {
+  if (!campos.some((c) => imagensDe(c).includes(id))) throw new ErroApi(404, 'imagem não encontrada');
+  if (!env.ARQUIVOS) throw new ErroApi(503, 'armazenamento de arquivos (R2) ainda não ligado');
+  for (const v of { s: ['-s', '-m', ''], m: ['-m', ''] }[url.searchParams.get('variante')] || ['']) {
+    const obj = await env.ARQUIVOS.get(`arq/${id}${v}`);
+    if (obj) return { _resposta: new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType || 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } }) };
+  }
+  throw new ErroApi(404, 'imagem não encontrada');
 }
 
 // nome e e-mail de quem respondeu, para as listas e a confirmação
@@ -672,7 +703,7 @@ const EXEMPLOS_AUTOMATICOS = { projeto: 'Casa Exemplo', cliente: 'Nome do client
 export const paraPagina = (f, pub) => ({
   slug: f.slug, acesso: f.acesso, nucleo: f.nucleo, publicacao: pub.numero,
   fundo: pub.dados.fundo || 'claro',
-  titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos,
+  titulo: pub.dados.titulo, descricao: pub.dados.descricao, texto_final: pub.dados.texto_final, campos: pub.dados.campos.map(semEtiquetas),
   fecha_em: f.fecha_em,
   // medição (0037): vale na hora, não espera publicar; só no público
   ...(f.acesso === 'publico' && (f.medicao_ga4 || f.medicao_ads) ? { medicao: { ga4: f.medicao_ga4 || null, ads: f.medicao_ads || null } } : {}),
@@ -1209,9 +1240,10 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
 
     // prévia do rascunho: só leitura; a página confere as respostas e mostra o fim sem enviar
     if (a === 'previa') {
-      if (c || m !== 'GET') throw new ErroApi(405, 'a prévia não recebe respostas');
+      if ((c && c !== 'imagem') || m !== 'GET') throw new ErroApi(405, 'a prévia não recebe respostas');
       const { f, expira_em } = await lerPrevia(env, b);
       const retrato = retratoDe(f);
+      if (c) return imagemDoFormulario(env, retrato.campos, d, url);
       const auto = await automaticos(env, retrato.campos, null);
       for (const x of retrato.campos) if (x.tipo === 'automatico' && !auto[x.id] && EXEMPLOS_AUTOMATICOS[x.fonte]) auto[x.id] = EXEMPLOS_AUTOMATICOS[x.fonte];
       return { formulario: { ...paraPagina(f, { numero: 0, dados: retrato }), medicao: undefined }, aberto: true, automaticos: auto,
@@ -1227,6 +1259,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
         return { formulario: paraPagina(f, pub), ...s, url: urlPublica(env, f.slug), automaticos: await automaticos(env, pub.dados.campos, null),
           incompletas: !!f.registrar_incompletas };
       }
+      if (c === 'imagem' && m === 'GET') return imagemDoFormulario(env, pub.dados.campos, d, url);
       if (c !== 'respostas') throw new ErroApi(404, 'rota não encontrada');
       await exigirAberto(env, f);
       // novo: envio direto, ou rascunho para receber arquivos
@@ -1273,6 +1306,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
           arquivos: (await arquivosDaResposta(env, r.id)).map((x) => ({ id: x.id, nome: x.nome_original, tamanho: x.tamanho })) } : null,
       };
     }
+    if (c === 'imagem' && m === 'GET') return imagemDoFormulario(env, pub.dados.campos, d, url);
     if (r?.estado === 'concluida') throw new ErroApi(409, 'concluida', { detalhe: 'o estúdio já concluiu esta resposta' });
     const garantir = async () => r || inserirResposta(env, ferramenta, { formulario_id: f.id, publicacao: pub.numero, link_id: l.id });
     if (!c && m === 'POST') {

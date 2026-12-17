@@ -57,7 +57,7 @@ import { rotasAcervo } from './acervo.js';
 import { rotasCredenciais, regraCredenciais } from './credenciais.js';
 import { rotasEscopo } from './escopo.js';
 import { rotasFinanceiro, regraDespesas } from './financeiro.js';
-import { rotasFormularios, regraFormularios } from './formularios.js';
+import { rotasFormularios, regraFormularios, regraConjuntos } from './formularios.js';
 import { rotasPreenchimentos } from './preenchimentos.js';
 import { rotasLinks } from './links.js';
 import { rotasCadernos } from './cadernos.js';
@@ -143,6 +143,7 @@ const AUX = { validar: (...a) => validar(...a), novoId, sqlBusca, sqlHistorico: 
 REGRAS.credenciais = regraCredenciais;
 REGRAS.despesas_fixas = regraDespesas;
 REGRAS.formularios = regraFormularios;
+REGRAS.formularios_conjuntos = regraConjuntos;
 
 async function buscarLinha(env, tabela, id) {
   return env.DB.prepare(`SELECT * FROM ${tabela} WHERE id = ?`).bind(id).first();
@@ -784,6 +785,7 @@ export async function api(env, ferramenta, request, url, cors) {
     if (['formularios', 'formularios-links', 'respostas'].includes(rota) || ferramenta === 'formularios') {
       const rfo = await rotasFormularios(env, ferramenta, m, partes, corpo, url, request,
         { exigir, criar, gravar, validar, conferirReferencias });
+      if (rfo?._resposta) { for (const [k, v] of Object.entries(cors || {})) rfo._resposta.headers.set(k, v); return rfo._resposta; }
       if (rfo !== undefined) return json(rfo, rfo?.criado ? 201 : 200);
     }
 

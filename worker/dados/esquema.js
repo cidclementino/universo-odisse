@@ -60,6 +60,7 @@ export const PREFIXOS = {
   frm: 'formularios',
   flk: 'formularios_links',
   rsp: 'respostas',
+  fcj: 'formularios_conjuntos', // 0046
   // Links (0039)
   lnk: 'links_paginas',
 };
@@ -368,7 +369,7 @@ export const TABELAS = {
   arquivos: {
     prefixo: 'arq',
     campos: {
-      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp', 'doc', 'apr', 'cad'], rotulo: 'Documento de' }),
+      dono_id: T('ref', { prefixos: ['ppt', 'ctr', 'cot', 'ped', 'prj', 'opo', 'org', 'pes', 'eqp', 'cre', 'rsp', 'esc', 'lnk', 'emp', 'doc', 'apr', 'cad', 'frm'], rotulo: 'Documento de' }),
       nome_original: T('texto', { obrig: true, max: 200, rotulo: 'Nome do arquivo' }),
       tipo_mime: T('texto', { obrig: true, max: 100, rotulo: 'Tipo' }),
       tamanho: T('inteiro', { min: 0, rotulo: 'Tamanho' }),
@@ -1090,6 +1091,19 @@ export const TABELAS = {
     filtros: ['formulario_id', 'alvo_id'],
     ordem: 'criado_em DESC',
   },
+  // Imagens ou palavras guardadas para começar outra pergunta de percepção (0046). Os itens são conferidos em formularios.js.
+  formularios_conjuntos: {
+    prefixo: 'fcj',
+    campos: {
+      nome: T('texto', { obrig: true, max: 80, rotulo: 'Nome' }),
+      tipo: T('lista', { obrig: true, valores: ['imagens', 'palavras'], rotulo: 'Tipo' }),
+      itens: T('json', { obrig: true, max: 30000, rotulo: 'Itens' }),
+    },
+    imutaveis: ['tipo'],
+    permissoes: { hub: 'E', maquina: 'E' },
+    filtros: ['tipo'],
+    ordem: 'nome',
+  },
   // Respostas: criadas só pela página pública; o estado muda pelas ações (formularios.js). Dados pessoais:
   // fora da busca, histórico sem valores.
   respostas: {
@@ -1150,6 +1164,7 @@ export const ROTAS = {
   formularios: 'formularios',
   'formularios-links': 'formularios_links',
   respostas: 'respostas',
+  'formularios-conjuntos': 'formularios_conjuntos',
 };
 
 export const COMUNS = ['id', 'criado_em', 'atualizado_em', 'criado_por', 'atualizado_por', 'versao', 'arquivado_em'];

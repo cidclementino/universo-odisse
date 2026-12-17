@@ -273,6 +273,21 @@ repositório; rotas versionadas.
   conteúdo genérico e a prévia tirada do próprio montador (`montarPdfExemplo`, `assets/formularios-pdf.js`).
 - As perguntas são desenhadas por `f.odisse.com.br/assets/campos.js`, o mesmo módulo da página pública, dentro de um shadow root.
 
+## Perguntas de percepção (0046)
+
+- Oito tipos para captar o que o cliente não põe em palavras: **nuvem de imagens, nuvem de palavras, régua entre opostos, distribuir pontos, isto ou
+  aquilo, marcar na imagem** (grupo Percepção) e **linha do dia, proximidade entre ambientes** (Uso da casa). Valem nos três acessos.
+- Regras num lugar só, `worker/dados/percepcao.js` (sem importações): limites, o que se guarda, o que falta, o texto do e-mail e da planilha. Usam-no o
+  servidor, a página (`formularios-odisse/assets/percepcao.js`), o editor e a ficha (`assets/formularios-percepcao.js`) e o PDF.
+- **Escolher e recusar têm limites separados**, com contador; passar do limite pede para tirar uma. A nuvem de imagens é a única pergunta que vai de borda
+  a borda da página (a referência é a largura da página, ou da folha em Documentos).
+- **Sem resposta não é neutro**: régua em que ninguém mexeu fica tracejada e não conta como meio; par de ambientes em branco é "tanto faz".
+- **Imagens** no R2, em três tamanhos, com `dono_id` = o formulário. A página lê por `formularios/(publico|link|previa)/…/imagem/:arq`, que só entrega as
+  que aquele formulário usa. **Etiquetas são só do estúdio**: não vão para a página nem para o PDF; a ficha mostra as que se repetem nas escolhas.
+- **Conjuntos** (`formularios_conjuntos`): imagens ou palavras guardadas para juntar a outra pergunta. É cópia: mudar o conjunto não mexe nos formulários.
+- O rascunho pode estar incompleto; publicar é que confere (duas imagens, pares escritos, duplas com as duas imagens).
+- Ainda não há comparação entre quem respondeu (onde concordam e divergem): é a etapa seguinte.
+
 ## Como mudar a estrutura
 
 1. Nova migração em `dados/migracoes/NNNN_nome.sql` (nunca editar uma já aplicada).

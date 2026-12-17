@@ -7,6 +7,7 @@
 // root: o mesmo desenho e as mesmas regras, sem que um CSS alcance o outro. Rotas: worker/dados/preenchimentos.js.
 
 import { acao, icone, gaveta, toque } from '../base/v2/componentes.js';
+import { imagemGuardada } from './memoria.js';
 import { gravador, ESTADOS, lerProjetos, nomeArquivo } from './emissor-comum.js';
 
 const PAGINA = 'https://f.odisse.com.br/assets/';
@@ -63,6 +64,7 @@ function editar(raiz, ctx, d, projetos, { el, paragrafos, montarCampos, SO_EXIBI
   campos = montarCampos(F.campos, reg.dados || {}, {
     automaticos: Object.fromEntries(autos.map((c) => [c.id, valorAuto(c)])),
     arquivosIniciais: (d.arquivos || []).map((a) => ({ id: a.id, nome: a.nome_original, tamanho: a.tamanho })),
+    imagem: (id_, v) => imagemGuardada(`arq:${id_}-${v}`, () => apiBinario(`/api/v1/arquivos/${id_}/conteudo?variante=${v}`)),
     mudou: () => { campos.aplicarCondicoes(); if (pronto) return; G.mudou(); andamento(); },
     enviarArquivo: async (campo, arq, aoProgredir) => {
       await G.garantir();
@@ -81,7 +83,7 @@ function editar(raiz, ctx, d, projetos, { el, paragrafos, montarCampos, SO_EXIBI
 
   // ------------------------------------------------------------ ao lado
   const blocoDe = (id) => tela.querySelector(`[data-campo="${CSS.escape(id)}"]`);
-  const vazio = (v) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !v.nome && !v.arquivo);
+  const vazio = (v) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && ('nome' in v || 'arquivo' in v) && !v.nome && !v.arquivo);
   // por seção, quantas das perguntas que aparecem já têm resposta
   function contar() {
     const v = campos.valores();
