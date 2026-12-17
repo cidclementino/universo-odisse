@@ -2,6 +2,7 @@
 //
 // Equipe (hub, senha da equipe) — além das rotas comuns (formularios, formularios-links, respostas):
 //   GET  formularios/novidades                  -> { itens: [{ formulario_id, nome, novas }] } respostas não lidas (Início)
+//   POST formularios/:id/excluir { versao, confirmar? }  -> apaga de vez, com respostas e arquivos; com respostas, confirmar = o nome
 //   GET  formularios/:id/painel                 -> { formulario, pendente, publicacao, contagem, links }
 //   POST formularios/:id/publicar               -> retrato numerado; 409 sem_mudanca
 //   POST formularios/:id/previa                 -> { token, url, expira_em } link de prévia do rascunho (1 h)
@@ -358,6 +359,58 @@ async function publicar(env, ferramenta, f, aux) {
     } catch (e) { casca = { ok: false, motivo: String(e?.message || e) }; }
   }
   return { registro: nova, publicacao: { numero, publicado_em: agora, assinatura }, casca };
+}
+
+// ---------------------------------------------------------------- excluir de vez
+// A exceção a "nada se apaga", pedida pelo Cid em 17/12/2026. Sai tudo o que é só do formulário: retratos, links, respostas, os arquivos que
+// as pessoas mandaram e o histórico (que guarda nomes e e-mails). Fica o que já virou outra coisa: os PDFs guardados em projetos (o dono é o
+// cartão ou o projeto), contatos, oportunidades e interações do funil, e as imagens que outro formulário ou conjunto também usa.
+const FORMATO_ARQ = /arq_[0-9A-Z]{26}/g;
+// respostas com alguma coisa dentro: enviadas, começadas e também as arquivadas
+const SQL_GUARDADAS = `SELECT count(*) AS n FROM respostas WHERE formulario_id = ? AND (estado <> 'rascunho' OR dados <> '{}')`;
+const contarGuardadas = async (env, id) => (await env.DB.prepare(SQL_GUARDADAS).bind(id).first()).n;
+async function excluir(env, ferramenta, f, corpo) {
+  const n = await contarGuardadas(env, f.id);
+  if (n && String(corpo?.confirmar ?? '').trim() !== f.nome.trim()) throw new ErroApi(422, 'confirmar', { detalhe: 'este formulário tem respostas: escreva o nome dele para excluir', respostas: n });
+  const doForm = '(SELECT id FROM respostas WHERE formulario_id = ?)';
+  const { results: enviados } = await env.DB.prepare(`SELECT id FROM arquivos WHERE dono_id IN ${doForm}`).bind(f.id).all();
+  const { results: proprias } = await env.DB.prepare('SELECT id FROM arquivos WHERE dono_id = ?').bind(f.id).all();
+  let imagens = proprias.map((x) => x.id);
+  if (imagens.length) {
+    const { results: usos } = await env.DB.prepare(`SELECT campos AS t FROM formularios WHERE id <> ?1 AND campos LIKE '%arq_%'
+      UNION ALL SELECT dados FROM formularios_publicacoes WHERE formulario_id <> ?1 AND dados LIKE '%arq_%'
+      UNION ALL SELECT itens FROM formularios_conjuntos WHERE itens LIKE '%arq_%'`).bind(f.id).all();
+    const emUso = new Set(usos.flatMap((x) => String(x.t).match(FORMATO_ARQ) || []));
+    imagens = imagens.filter((id) => !emUso.has(id));
+  }
+  const apagar = (sql) => env.DB.prepare(sql).bind(f.id);
+  const lote = [
+    // confere dentro do mesmo lote: se o formulário mudou ou chegou resposta no meio, o NOT NULL derruba tudo e nada se apaga
+    env.DB.prepare(`UPDATE formularios SET atualizado_em = CASE WHEN versao = ? AND (${SQL_GUARDADAS}) = ? THEN atualizado_em ELSE NULL END WHERE id = ?`).bind(f.versao, f.id, n, f.id),
+    ...['historico', 'versoes'].flatMap((t) => [
+      apagar(`DELETE FROM ${t} WHERE registro_id IN ${doForm}`),
+      apagar(`DELETE FROM ${t} WHERE registro_id IN (SELECT id FROM formularios_links WHERE formulario_id = ?)`),
+      apagar(`DELETE FROM ${t} WHERE registro_id = ?`),
+    ]),
+    apagar('DELETE FROM busca WHERE registro_id = ?'),
+    apagar(`DELETE FROM historico WHERE tabela = 'arquivos' AND registro_id IN (SELECT id FROM arquivos WHERE dono_id IN ${doForm})`),
+    apagar(`DELETE FROM arquivos WHERE dono_id IN ${doForm}`),
+    ...imagens.map((id) => env.DB.prepare('DELETE FROM arquivos WHERE id = ? AND dono_id = ?').bind(id, f.id)),
+    apagar('DELETE FROM respostas WHERE formulario_id = ?'),
+    apagar('DELETE FROM formularios_links WHERE formulario_id = ?'),
+    apagar('DELETE FROM formularios_publicacoes WHERE formulario_id = ?'),
+    apagar('DELETE FROM formularios WHERE id = ?'),
+    env.DB.prepare(`INSERT INTO historico (registro_id, tabela, acao, por, em, mudancas) VALUES (?, 'formularios', 'arquivar', ?, ?, ?)`)
+      .bind(f.id, ferramenta, agoraISO(), JSON.stringify({ excluido: true, nome: f.nome, respostas: n })),
+  ];
+  try { await env.DB.batch(lote); } catch (e) {
+    if (/NOT NULL constraint failed: formularios\.atualizado_em/.test(String(e?.message || e))) throw new ErroApi(409, 'conflito');
+    throw e;
+  }
+  // os conteúdos, depois do banco: se falhar aqui, sobra um arquivo sem dono, nunca um registro sem arquivo
+  const chaves = [...enviados.map((x) => x.id), ...imagens].flatMap((id) => [`arq/${id}`, `arq/${id}-m`, `arq/${id}-s`]);
+  try { for (let i = 0; i < chaves.length; i += 900) await env.ARQUIVOS?.delete(chaves.slice(i, i + 900)); } catch (e) { console.warn('excluir: conteúdos que sobraram', f.id, e); }
+  return { excluido: f.id, respostas: n, arquivos: enviados.length + imagens.length };
 }
 
 // ---------------------------------------------------------------- casca da página (repo formularios-odisse)
@@ -1338,6 +1391,10 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       return publicar(env, ferramenta, f, aux);
     }
     if (b === 'previa' && m === 'POST') return criarPrevia(env, f.id);
+    if (b === 'excluir' && m === 'POST') {
+      if (Number(corpo?.versao) !== f.versao) throw new ErroApi(409, 'conflito', { registro: f });
+      return excluir(env, ferramenta, f, corpo);
+    }
     if (b === 'abandono' && m === 'GET') return abandono(env, f, Number(url.searchParams.get('dias')) || INCOMPLETA_DIAS);
     if (b === 'painel' && m === 'GET') {
       const u = await ultimaPublicacao(env, f.id);
@@ -1349,6 +1406,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
         FROM formularios_links l LEFT JOIN respostas r ON r.link_id = l.id AND r.arquivado_em IS NULL
         WHERE l.formulario_id = ? ORDER BY l.criado_em DESC LIMIT 200`).bind(f.id).all();
       return {
+        guardadas: await contarGuardadas(env, f.id), // quantas respostas iriam junto se o formulário fosse excluído
         formulario: f, pendente, publicacao: u ? { numero: u.numero, publicado_em: u.publicado_em } : null,
         situacao: f.acesso === 'publico' ? await situacaoPublica(env, f) : null,
         url: f.acesso === 'publico' ? urlPublica(env, f.slug) : null,

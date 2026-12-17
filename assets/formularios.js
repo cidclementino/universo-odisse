@@ -10,7 +10,7 @@
 // página mostra, e cada resposta fica com o retrato que respondeu.
 
 import { exibir, secaoTemResposta } from '../worker/dados/formatos.js';
-import { lerCopia, gravarCopia } from './memoria.js';
+import { lerCopia, gravarCopia, apagarCopia } from './memoria.js';
 import { criarPercepcao, ePercepcao, PADRAO, TIPOS_P, GRUPOS_P } from './formularios-percepcao.js';
 import { cabecalho, numeros, segmentado, secao, lista, bandeja, nome, etiqueta, quando, gaveta, toque, icone, acao } from '../base/v2/componentes.js';
 
@@ -136,7 +136,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
           { html: nome(f.nome, { contexto: { publico: `f.odisse.com.br/${f.slug}`, cliente: 'link privado por cliente', estudio: 'preenchido em Documentos' }[acessoDe(f)] }) },
           { html: etiqueta(ACESSOS[acessoDe(f)]), celular: false },
           { html: quando(sit, tom) },
-          { html: `<span class="fx-lista-fim">${n ? `<span class="fx-novas">${quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao')}</span>` : ''}${f.arquivado_em ? ''
+          { html: f.arquivado_em ? `<span class="fx-lista-fim"><button type="button" class="fx-ic" data-fx="excluir" data-id="${esc(f.id)}" aria-label="Excluir ${esc(f.nome)} de vez" title="Excluir de vez">${icone('excluir', 15)}</button></span>` : `<span class="fx-lista-fim">${n ? `<span class="fx-novas">${quando(`${n} ${n === 1 ? 'nova' : 'novas'}`, 'atencao')}</span>` : ''}${f.arquivado_em ? ''
             : `${f.acesso === 'publico' && f.publicado_numero ? `<button type="button" class="ui-acao fx-mini" data-fx="copiar-link" data-url="${esc(urlForm(f))}" title="Copia ${esc(urlForm(f))}">Copiar link</button>` : ''}${f.interno && f.publicado_numero ? `<button type="button" class="ui-acao fx-mini" data-fx="preencher" data-url="${esc(urlPreencher(f))}">Preencher</button>` : situacaoDe(f)[0] === 'No ar' ? `<button type="button" class="ui-acao fx-mini" data-fx="ver-pagina" data-url="${esc(urlForm(f))}" title="Abre a página pública">Ver página ↗</button>`
               : `<button type="button" class="ui-acao fx-mini" data-fx="ver-previa" data-id="${esc(f.id)}" title="Abre o rascunho como a pessoa vai ver. Nada é gravado.">Ver prévia ↗</button>`}<button type="button" class="fx-ic" data-fx="grupo" data-id="${esc(f.id)}" aria-label="Mudar o grupo de ${esc(f.nome)}" aria-haspopup="menu" title="Mudar de grupo">${icone('projetos', 15)}</button><button type="button" class="fx-ic" data-fx="duplicar" data-id="${esc(f.id)}" aria-label="Duplicar ${esc(f.nome)}" title="Duplicar">${icone('duplicar', 15)}</button>`}</span>`, fim: true },
         ],
@@ -1465,9 +1465,11 @@ export function criarFormularios({ esc, api, apiBinario }) {
       </div>
       <p class="fx-erro" data-erro hidden></p>
 
-      ${f.arquivado_em ? '' : `<div class="fx-cfg__fim">
-        <p class="fx-cfg__d">${f.interno ? 'Arquivar tira o formulário de Documentos e guarda o que já foi preenchido.' : 'Arquivar tira a página do ar e guarda as respostas.'} Dá para restaurar.</p>
-        <button type="button" class="fx-texto is-perigo" data-fx="arquivar">Arquivar formulário</button></div>`}
+      ${f.arquivado_em ? `<div class="fx-cfg__fim"><p class="fx-cfg__d">Excluir apaga o formulário e as respostas de vez. Não dá para desfazer.</p>
+        <button type="button" class="fx-texto is-perigo" data-fx="excluir" data-id="${esc(f.id)}">Excluir formulário</button></div>` : `<div class="fx-cfg__fim">
+        <p class="fx-cfg__d">${f.interno ? 'Arquivar tira o formulário de Documentos e guarda o que já foi preenchido.' : 'Arquivar tira a página do ar e guarda as respostas.'} Dá para restaurar. Excluir apaga tudo de vez.</p>
+        <span class="fx-cfg__acoes"><button type="button" class="fx-texto" data-fx="arquivar">Arquivar formulário</button>
+        <button type="button" class="fx-texto is-perigo" data-fx="excluir" data-id="${esc(f.id)}">Excluir formulário</button></span></div>`}
     </div>`;
   }
 
@@ -1585,6 +1587,41 @@ export function criarFormularios({ esc, api, apiBinario }) {
     });
   }
 
+  // apaga de vez. Com respostas, mostra quantas são e pede o nome do formulário
+  async function excluirFormulario(id) {
+    if (F?.formulario.id === id && !(await salvar())) return toque(erroGravacao || 'Não foi possível salvar antes');
+    const r0 = await api(v1(`formularios/${id}/painel`));
+    if (r0.status !== 200) return toque(`Não foi possível abrir: ${erroDe(r0)}`);
+    const f = r0.formulario, n = r0.guardadas || 0, tem = n > 0;
+    const quantas = f.interno ? (n === 1 ? '1 preenchimento' : `${n} preenchimentos`) : n === 1 ? '1 resposta' : `${n} respostas`;
+    const g = gaveta.abrir({ titulo: 'Excluir formulário?', texto: `“${f.nome}” será apagado de vez. Não dá para restaurar.`,
+      corpo: `<form class="fx-form fx-campos">${tem ? `<p class="fx-p__apoio"><b>${n === 1 ? 'Vai junto' : 'Vão junto'} ${quantas}</b>, com os arquivos enviados. A conta inclui ${f.interno ? 'os que estão em andamento' : 'as começadas e não enviadas'}. Os PDFs já guardados em projetos e o que foi para o funil continuam.</p>
+        <label class="fx-p__linha"><span class="fx-p__rot">Para confirmar, escreva o nome do formulário</span><input name="confirmar" autocomplete="off" placeholder="${esc(f.nome)}"></label>`
+        : `<p class="fx-p__apoio">Ele não tem respostas.${f.acesso === 'publico' && f.publicado_numero ? ' O endereço deixa de abrir.' : ''}</p>`}${f.arquivado_em ? '' : '<p class="fx-p__apoio">Para só tirar do ar, use Arquivar: dá para voltar atrás.</p>'}
+        <p class="fx-erro" data-erro role="alert" hidden></p></form>`,
+      acoes: acao('Cancelar', { dados: { 'fechar-gaveta': '' } }) + acao('Excluir de vez', { principal: true, dados: { sim: '' }, desligada: tem }) });
+    const fm = g.querySelector('form'), bt = g.querySelector('[data-sim]'), campo = fm.elements.confirmar;
+    const erro = (t) => { const p = g.querySelector('[data-erro]'); p.textContent = t; p.hidden = !t; };
+    campo?.addEventListener('input', () => { bt.disabled = campo.value.trim() !== f.nome.trim(); });
+    (campo || g.querySelector('.ui-gaveta__acoes [data-fechar-gaveta]')).focus();
+    const apagar = async () => {
+      if (bt.disabled) return;
+      bt.disabled = true; bt.textContent = 'Excluindo…'; erro('');
+      const r = await api(v1(`formularios/${id}/excluir`), { method: 'POST', body: JSON.stringify({ versao: f.versao, confirmar: campo?.value || '' }) });
+      if (r.status !== 200) {
+        bt.disabled = false; bt.textContent = 'Excluir de vez';
+        return erro(r.status === 409 ? 'Alguém mudou este formulário agora. Feche e tente de novo.' : r.erro === 'confirmar' ? 'Chegou uma resposta agora. Feche e abra de novo para conferir.' : `Não foi possível excluir: ${erroDe(r)}`);
+      }
+      clearTimeout(salvarDepois); sujo = false;
+      if (L) { L.todos = L.todos.filter((x) => x.id !== id); L.itens = L.itens.filter((x) => x.id !== id); gravarLista(); if (!L.todos.some((x) => x.arquivado_em)) verArquivados = false; }
+      apagarCopia(`formularios:${id}`);
+      gaveta.fechar(true); toque('Formulário excluído');
+      if (F?.formulario.id === id) location.hash = '#/formularios'; else desenharLista();
+    };
+    bt.addEventListener('click', apagar);
+    fm.addEventListener('submit', (ev) => { ev.preventDefault(); apagar(); });
+  }
+
   async function arquivar() {
     const f = form();
     const g = gaveta.abrir({ titulo: 'Arquivar formulário?', texto: f.interno ? 'Ele deixa de aparecer em Documentos para começar um novo. O que já foi preenchido continua lá, e o formulário pode ser restaurado.' : 'A página sai do ar e os links de cliente deixam de abrir. As respostas continuam guardadas e o formulário pode ser restaurado.',
@@ -1625,6 +1662,7 @@ export function criarFormularios({ esc, api, apiBinario }) {
         }
         if (q === 'novo-link') return gavetaLink();
         if (q === 'arquivar') return arquivar();
+        if (q === 'excluir' && b.dataset.id) { ev.preventDefault(); ev.stopPropagation(); return excluirFormulario(b.dataset.id); }
         if (q === 'restaurar') {
           const r = await api(v1(`formularios/${form().id}/restaurar`), { method: 'POST', body: JSON.stringify({ versao: form().versao }) });
           if (r.status !== 200) return toque(r.status === 409 ? 'Já existe um formulário ativo com este endereço. Mude o endereço de um dos dois.' : erroDe(r));

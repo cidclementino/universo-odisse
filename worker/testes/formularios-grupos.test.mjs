@@ -45,4 +45,40 @@ const rs = (await chamar('POST', `formularios/${f.id}/restaurar`, { versao: ar.v
 ok(!rs.arquivado_em && (await pedir('GET', 'formularios/publico/a-1', null, 'formularios')).j.aberto === true, 'restaurado: a página volta como estava');
 ok((await chamar('GET', `formularios/${f.id}/historico`)).itens.length > 0 && Array.isArray((await chamar('GET', `formularios/${f.id}/versoes`)).itens), 'histórico e versões respondem');
 ok((await pedir('POST', `formularios/${f.id}/inventada`, {})).status === 404 && (await pedir('POST', `formularios/${f.id}/arquivar`, { versao: rs.versao }, 'formularios')).status === 403, 'rota inventada continua 404; a página pública não arquiva');
+
+// ---- excluir de vez
+const r2 = new Map();
+env.ARQUIVOS = { put: async (k, v) => { r2.set(k, v); }, get: async (k) => (r2.has(k) ? { body: r2.get(k), httpMetadata: {} } : null), delete: async (ks) => { for (const k of [].concat(ks)) r2.delete(k); } };
+const contar = async (sql, ...a) => (await env.DB.prepare(`SELECT count(*) AS n FROM ${sql}`).bind(...a).first()).n;
+const img = async (dono) => { const a = (await chamar('POST', 'arquivos', { dono_id: dono, nome_original: 'a.jpg', tipo_mime: 'image/jpeg', categoria: 'imagem' })).registro.id; r2.set(`arq/${a}`, 1); r2.set(`arq/${a}-m`, 1); return a; };
+let x = (await chamar('POST', 'formularios', { nome: 'Some ', slug: 'some', acesso: 'cliente', campos })).registro;
+const [i1, i2, i3] = [await img(x.id), await img(x.id), await img(x.id)];
+x = (await chamar('PATCH', `formularios/${x.id}`, { versao: x.versao, campos: [{ id: 'q', tipo: 'nuvem_imagens', rotulo: 'Q', max: 1, imagens: [{ arquivo: i1 }, { arquivo: i2 }, { arquivo: i3 }] }, { id: 'anexo', tipo: 'arquivo', rotulo: 'Anexo' }] })).registro;
+const outro = (await chamar('POST', 'formularios', { nome: 'Fica', slug: 'fica', campos: [{ id: 'q', tipo: 'nuvem_imagens', rotulo: 'Q', max: 1, imagens: [{ arquivo: i1 }] }] })).registro;
+await chamar('POST', 'formularios-conjuntos', { nome: 'Fica', tipo: 'imagens', itens: [{ arquivo: i2 }] });
+x = (await chamar('POST', `formularios/${x.id}/publicar`, { versao: x.versao })).registro;
+const lx = (await chamar('POST', `formularios/${x.id}/links`, { destinatario_nome: 'Pessoa Teste', destinatario_email: 'p@exemplo.com' })).url.split('#')[1];
+const url = new URL(`https://x/api/v1/formularios/link/${lx}/arquivos/anexo?nome=a.pdf`);
+const up = await (await api(env, 'formularios', new Request(url, { method: 'PUT', body: new Uint8Array([1, 2]), headers: { 'Content-Type': 'application/pdf' } }), url, {})).json();
+await chamar('POST', `formularios/link/${lx}`, { dados: { q: { sim: [i1] }, anexo: [up.arquivo.id] }, enviar: true }, 'formularios');
+const rx = (await chamar('GET', `formularios/${x.id}/respostas`)).itens[0];
+// um PDF que já foi para o projeto não é mais da resposta
+const pdf = (await chamar('POST', 'arquivos', { dono_id: rx.id, nome_original: 'a.pdf', tipo_mime: 'application/pdf', categoria: 'outro' })).registro.id;
+await env.DB.prepare("UPDATE arquivos SET dono_id = 'prj_x' WHERE id = ?").bind(pdf).run(); r2.set(`arq/${pdf}`, 1);
+ok((await chamar('GET', `formularios/${x.id}/painel`)).guardadas === 1, 'o painel diz quantas respostas iriam junto');
+const sem = await pedir('POST', `formularios/${x.id}/excluir`, { versao: x.versao });
+ok(sem.status === 422 && sem.j.erro === 'confirmar' && sem.j.respostas === 1 && (await pedir('POST', `formularios/${x.id}/excluir`, { versao: x.versao, confirmar: 'Outro' })).status === 422, 'com respostas, só exclui com o nome do formulário');
+ok((await pedir('POST', `formularios/${x.id}/excluir`, { versao: x.versao - 1, confirmar: 'Some' })).status === 409 && (await pedir('POST', `formularios/${x.id}/excluir`, { versao: x.versao, confirmar: 'Some' }, 'formularios')).status === 403, 'versão velha e página pública não excluem');
+// uma resposta que chega no meio: nada se apaga
+const batch = env.DB.batch;
+env.DB.batch = async (s) => { env.DB.batch = batch; await env.DB.prepare("INSERT INTO respostas (id, criado_em, atualizado_em, formulario_id, publicacao, estado, dados) VALUES ('rsp_meio', 'a', 'a', ?, 1, 'enviada', '{}')").bind(x.id).run(); return batch(s); };
+ok((await pedir('POST', `formularios/${x.id}/excluir`, { versao: x.versao, confirmar: 'Some' })).status === 409 && (await contar('respostas WHERE formulario_id = ?', x.id)) === 2, 'chegou resposta no meio da exclusão: recusa e nada se apaga');
+await env.DB.prepare("DELETE FROM respostas WHERE id = 'rsp_meio'").run();
+const ex = await chamar('POST', `formularios/${x.id}/excluir`, { versao: x.versao, confirmar: 'Some' });
+ok(ex.respostas === 1 && ex.arquivos === 2 && (await pedir('GET', `formularios/${x.id}`)).status === 404 && (await pedir('GET', `formularios/link/${lx}`, null, 'formularios')).status === 404, 'excluído: o formulário e o link não existem mais');
+ok(!(await contar('respostas WHERE formulario_id = ?', x.id)) && !(await contar('formularios_links WHERE formulario_id = ?', x.id)) && !(await contar('formularios_publicacoes WHERE formulario_id = ?', x.id)) && !(await contar('busca WHERE registro_id = ?', x.id)) && !(await contar("historico WHERE mudancas LIKE '%exemplo.com%'")), 'sem sobras: respostas, links, retratos, busca e histórico com dados pessoais');
+ok(!r2.has(`arq/${up.arquivo.id}`) && !r2.has(`arq/${i3}-m`) && r2.has(`arq/${i1}`) && r2.has(`arq/${i2}`) && r2.has(`arq/${pdf}`) && (await contar('arquivos WHERE id IN (?, ?, ?)', i1, i2, pdf)) === 3, 'ficam o PDF do projeto e as imagens que outro formulário ou conjunto usa');
+ok((await contar("historico WHERE registro_id = ? AND mudancas LIKE '%excluido%'", x.id)) === 1 && (await chamar('GET', `formularios/${outro.id}`)).registro.nome === 'Fica', 'sobra uma linha no histórico, e o outro formulário está intacto');
+const v = (await chamar('POST', 'formularios', { nome: 'Vazio', slug: 'some', campos })).registro;
+ok((await chamar('POST', `formularios/${v.id}/excluir`, { versao: v.versao })).respostas === 0, 'o endereço fica livre, e sem respostas não pede o nome');
 console.log('\nTudo certo.');

@@ -31,7 +31,7 @@ repositório; rotas versionadas.
 
 - **id = prefixo do tipo + ULID** (`org_01…`): único no Universo inteiro; o prefixo diz a tabela, o que permite
   referências "a qualquer tipo" (vínculos, interações) e a rota `registros/:id`. Sementes usam ids legíveis (`srv_ne`).
-- **Nada se apaga**: `arquivado_em`. "Único" vale só entre ativos (índices únicos parciais).
+- **Nada se apaga**: `arquivado_em` (exceção: excluir um formulário, ver Grupos de formulários). "Único" vale só entre ativos (índices únicos parciais).
 - **`versao` em todo registro**: salvar com versão velha dá 409 em vez de sobrescrever.
 - **Ausência = NULL**, nunca um valor padrão que pareça dado.
 - **Dinheiro em centavos**, **dias em AAAA-MM-DD no fuso de Brasília**, instantes em UTC.
@@ -294,6 +294,9 @@ repositório; rotas versionadas.
   "Sem grupo". Quem precisar de dois tópicos por formulário pede etiquetas, que desfazem a separação da lista.
 - É organização da equipe: `formularios.grupo_id` não entra no retrato, então mudar de grupo não pede publicar de novo nem aparece para quem responde.
 - Excluir um grupo é arquivá-lo: um gatilho no banco solta os formulários dele. Nome repetido é recusado (sem diferença de maiúsculas).
+- **Excluir um formulário apaga de vez** (`formularios/:id/excluir`): retratos, links, respostas, arquivos enviados e histórico. Com respostas, pede o
+  nome dele. Ficam os PDFs guardados em projetos, o que já foi ao funil e as imagens usadas por outro formulário ou conjunto. Sobra uma linha no
+  histórico com o nome e quantas respostas havia. Só em Configurações e na lista de Arquivados; no dia a dia, arquivar é o caminho.
 
 ## Como mudar a estrutura
 

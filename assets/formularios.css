@@ -454,3 +454,5 @@
   .fx-lista-fim .fx-mini { display: none; }
   .fx-novas { flex: 1 0 100%; text-align: right; }
 }
+.fx-cfg__acoes { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.fx-form .fx-p__linha + .fx-p__apoio { margin-top: 12px; }
