@@ -266,8 +266,11 @@ repositório; rotas versionadas.
   limpeza diária. Finalizar confere as obrigatórias, trava, gera o PDF (no projeto, se houver) e manda o e-mail com o PDF em anexo a quem está em
   Avisos. Reabrir libera; finalizar de novo gera a versão seguinte, e a anterior fica guardada.
 - **Quem preenche** sai do cadastro da Equipe: a senha do Universo é uma só, então a pessoa se escolhe (o navegador lembra).
-- O **papel** do PDF (o mesmo das respostas de cliente) está em Biblioteca › Modelos de documentos, com dados de exemplo e a prévia tirada do
-  próprio montador (`montarPdfExemplo`, `assets/formularios-pdf.js`).
+- O **Formulário padrão** (o papel do PDF, o mesmo das respostas de cliente) segue a folha padrão da Marca, sem a coluna lateral: o conteúdo vai
+  de margem a margem. Perguntas curtas em duas colunas, na ordem do formulário, com a pergunta logo acima da resposta; texto longo, tabela,
+  arquivos e assinatura na largura toda, assim como a resposta curta que passa de 2 linhas na coluna. Fotos aparecem inteiras, duas por linha,
+  com o nome embaixo; formato que o navegador não abre (HEIC, em geral) sai só pelo nome. Está em Biblioteca › Modelos de documentos, com
+  conteúdo genérico e a prévia tirada do próprio montador (`montarPdfExemplo`, `assets/formularios-pdf.js`).
 - As perguntas são desenhadas por `f.odisse.com.br/assets/campos.js`, o mesmo módulo da página pública, dentro de um shadow root.
 
 ## Como mudar a estrutura

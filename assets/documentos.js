@@ -218,7 +218,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
   // ---- Biblioteca › Modelos de documentos ------------------------------------------
   const MODELOS = () => [
     { id: 'padrao', nome: 'Folha padrão', desc: 'Cartas, ofícios, declarações, memorandos, atas, relatórios e termos. Propostas, contratos e balanços saem nela também.', doc: paraMontador(EXEMPLO()), branco: { modelo: 'padrao', miolo: 'vazio' } },
-    { id: 'formulario', nome: 'Formulário preenchido', desc: 'O PDF das respostas: formulários do estúdio, ao finalizar, e de cliente, ao concluir.', ir: ['Preencher', '#/documentos'], pdf: true },
+    { id: 'formulario', nome: 'Formulário padrão', desc: 'O PDF das respostas: formulários do estúdio, ao finalizar, e de cliente, ao concluir.', ir: ['Preencher', '#/documentos'], pdf: true },
     ...BRANCAS,
   ];
   // o papel dos formulários não é da Marca: sai do montador do próprio PDF, e a prévia é a primeira página dele
@@ -246,7 +246,7 @@ export function criarDocumentos({ esc, api, apiBinario, lerOdisse, lerCasca }) {
     raiz.querySelectorAll('[data-baixar]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
       try { const x = modelos.find((y) => y.id === b.dataset.baixar);
-        if (x.pdf) { baixar(await pdfExemplo(), 'odisse-folha-formulario-exemplo.pdf'); b.disabled = false; return; }
+        if (x.pdf) { baixar(await pdfExemplo(), 'odisse-formulario-padrao.pdf'); b.disabled = false; return; }
         const m = await lerMarca(); await m.doc.imprimir(x.branco || x.doc, m.rec, `odisse-folha-${x.id}${x.branco ? '-em-branco' : ''}`); }
       catch (e) { toque('Não foi possível montar o modelo: ' + e.message); }
       b.disabled = false;
