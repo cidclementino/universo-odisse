@@ -12,6 +12,7 @@ let marca = null;
 export const lerMarca = () => (marca ||= (async () => {
   const [doc, apr, cad] = await Promise.all(['documentos.js', 'apresentacao.js', 'caderno.js'].map((f) => import(DOCUMENTOS + f)));
   const rec = await doc.recursos();
+  rec.nucleos = await doc.lerNucleos?.().catch(() => []); // a página Núcleos do caderno
   await Promise.all(['400 16px "Public Sans"', '700 16px "Public Sans"', '800 32px Coda'].map((f) => document.fonts.load(f).catch(() => {})));
   return { doc, apr, cad, rec };
 })().catch((e) => { marca = null; throw e; }));

@@ -209,7 +209,7 @@ function editar(raiz, ctx, reg, gravarJa, Q) {
     const m = emitido() ? null : naTabela();
     if (!m || pag().modelo !== 'tabela' || !alvo.contains(document.activeElement)) { TB.hidden = true; return; }
     const j = +(m[1] === 'cols' ? m[2] : m[3]), cols = A.itensDaLista(pag(), 'cols'), b = (d, r, on) => `<button type="button" data-t="${d}"${on == null ? '' : ` aria-pressed="${on}"`}>${r}</button>`;
-    TB.innerHTML = `${b('linha', '+ Linha')}${b('col+', '+ Coluna')}${b('col-', '− Coluna')}<span></span>${b('dir', 'À direita', !!cols[j]?.dir)}${b('total', 'Última é o total', !!pag().total)}`;
+    TB.innerHTML = `${b('linha', '+ Linha')}${b('col+', '+ Coluna')}${b('col-', '− Coluna')}<span></span>${b('dir', 'À direita', !!cols[j]?.dir)}${b('total', 'Última é o total', !!pag().total)}${b('forte', 'Negrito na 1ª', !!(pag().forte ?? pag().variante === 'b'))}`;
     TB.hidden = false;
     const q = alvo.querySelector('.oda-tabela').getBoundingClientRect(); Object.assign(TB.style, { left: `${q.left}px`, top: `${q.top - TB.offsetHeight - 8}px` });
   }
@@ -227,6 +227,7 @@ function editar(raiz, ctx, reg, gravarJa, Q) {
     if (d === 'col-') { if (cols.length <= A.LISTAS.cols.min) return; refaz((v) => v.filter((_, k) => k !== j)); cols.splice(j, 1); j = Math.max(0, j - 1); }
     if (d === 'dir') cols[j].dir = !cols[j].dir;
     if (d === 'total') pag().total = !pag().total;
+    if (d === 'forte') pag().forte = !(pag().forte ?? pag().variante === 'b');
     mudou({ tudo: true }); desenhar({ onde: { c: l < 0 ? `cols.${j}.t` : `tab.${l}.c${j}`, de: 0, ate: 1e6 } }); barraTabela();
   });
   function colarTabela(c, texto) { // pedaço de planilha: preenche a partir da célula
@@ -407,6 +408,7 @@ function editar(raiz, ctx, reg, gravarJa, Q) {
     const qt = cad && A.QUANTIDADE[p.modelo];
     if (qt) { const q = A.itensDaLista(p, qt).length, L = A.LISTAS[qt]; return `<div class="ap-linha"><span>Quantidade</span><span class="ap-conta"><button type="button" class="em-ic" data-qt="-1" aria-label="Menos"${q > L.min ? '' : ' disabled'}>−</button><b aria-live="polite">${q}</b><button type="button" class="em-ic" data-qt="1" aria-label="Mais"${q < L.max ? '' : ' disabled'}>+</button></span></div>`; }
     if (cad && A.modelo(p.modelo).fluxo) return '<p class="ap-dica">O texto passa sozinho para a folha seguinte. Entre dois blocos, o + abre outro; a barra que aparece sobre o bloco troca o tipo e põe imagem, tabela ou uma página no meio.</p>';
+    if (cad && p.modelo === 'nucleos') return '<p class="ap-dica">Os núcleos vêm da Marca: nome, avatar, texto, link e cores. Para mudar, edite em <a href="#/marca">Marca</a>; um núcleo novo lá aparece aqui.</p>';
     if (p.modelo === 'desenho') return `<p class="ap-dica">${p.fotos?.foto1?.arq ? 'Clique na planta para marcar o próximo ambiente e escreva o nome na legenda. Arraste a bolinha para ajustar; dois cliques nela tiram a marca.' : 'Envie a planta como imagem. Ela entra inteira, e o branco do arquivo some no papel.'}</p>`;
     if (p.modelo === 'equipe') {
       if (!pessoas) { pessoas = []; api('/api/v1/equipe/quadro').then((r) => { if (r.status === 200) { pessoas = r.itens.filter((x) => x.ativo); if (pag().modelo === 'equipe') painel(); } }, () => {}); }
@@ -507,7 +509,7 @@ function editar(raiz, ctx, reg, gravarJa, Q) {
   }
   const congelar = async () => { const blob = await gerar(), id = await arquivos.pdf(blob, nomePdf(), G.reg.id); await G.mandar({ arquivo_pdf_id: id }); return blob; };
   async function copiarTexto() {
-    const ls = A.soTexto(M.paginas); if (!ls.length) return toque('Ainda não há texto para copiar.');
+    const ls = A.soTexto(M.paginas, marca.rec); if (!ls.length) return toque('Ainda não há texto para copiar.');
     const semN = (t) => t.replace(/\*\*/g, ''), hn = (t) => esc(t).replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
     let html = '', txt = '', aberta = '';
     const no = { li: 'ul', ol: 'ol', tr: 'table' }; let k = 0;
@@ -543,10 +545,10 @@ function editar(raiz, ctx, reg, gravarJa, Q) {
     async emitir() {
       if (!linha(M.titulo)) { toque('Dê um título antes de emitir.'); lado.querySelector('[name="titulo"]').focus(); return; }
       // quem parte de um roteiro esquece página: avisa antes de travar
-      const cheio = (x) => String(x ?? '').trim(), vazias = M.paginas.map((p, i) => (['capa', 'indice', 'contato'].includes(p.modelo) || Object.values(p.campos || {}).some(cheio) || Object.values(p.fotos || {}).some((f) => f.arq)
+      const cheio = (x) => String(x ?? '').trim(), vazias = M.paginas.map((p, i) => (['capa', 'indice', 'contato', 'nucleos'].includes(p.modelo) || Object.values(p.campos || {}).some(cheio) || Object.values(p.fotos || {}).some((f) => f.arq)
         || Object.values(p.listas || {}).some((l) => l.some((x) => ['nome', 'texto', 'v', 'c0', 'c1', 'lat'].some((k) => cheio(x[k])) || x.tab?.some((r) => r.some(cheio)))) ? 0 : i + 1)).filter(Boolean);
       if (vazias.length && !confirm(`${vazias.length === 1 ? 'A página' : 'As páginas'} ${vazias.join(', ')} ${vazias.length === 1 ? 'está' : 'estão'} sem conteúdo. Emitir assim mesmo?`)) return;
-      const abertos = cad ? JSON.stringify(A.soTexto(M.paginas).map((x) => x.texto || x.cels.join(' ')).concat(M.para, M.paginas.flatMap((p) => (['capa', 'contato'].includes(p.modelo) ? Object.values(p.campos || {}) : [])))).match(/\[[^\]\["]{2,}\]/g) : null;
+      const abertos = cad ? JSON.stringify(A.soTexto(M.paginas, marca.rec).map((x) => x.texto || x.cels.join(' ')).concat(M.para, M.paginas.flatMap((p) => (['capa', 'contato'].includes(p.modelo) ? Object.values(p.campos || {}) : [])))).match(/\[[^\]\["]{2,}\]/g) : null;
       if (abertos && !confirm(`Ainda há ${abertos.length === 1 ? 'um trecho' : `${abertos.length} trechos`} entre colchetes para completar. Emitir assim mesmo?`)) return;
       if (!confirm(`Emitir ${linha(M.titulo)}?\n\nO PDF fica guardado e o conteúdo, travado. Para mudar depois, é só reabrir.`)) return;
       document.activeElement?.blur(); H.anota();
