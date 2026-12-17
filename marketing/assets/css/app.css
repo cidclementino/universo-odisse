@@ -943,7 +943,12 @@ body:not(.vista-estrategia) .estrategia { display: none; }
 
 /* ---- Publicações: arquivo (peças mk-pb-, só tokens da v2) ------------------------------------------ */
 .mk-pb-arquivo { margin-top: 40px; }
-.mk-pb-filtros { margin-top: 0; }
+.mk-pb-filtros { margin-top: 0; gap: 8px; }
+.mk-filtro { height: 30px; max-width: 190px; box-sizing: border-box; border: 1px solid #E1E1DC; border-radius: var(--ui-raio-p); padding: 0 6px; background: #fff; color: var(--ui-texto-2); font: 500 12.5px var(--ui-fonte); cursor: pointer; }
+.mk-filtro:hover { border-color: #8A939C; color: var(--ui-texto); }
+.mk-filtro:focus-visible { outline: none; border-color: var(--ui-foco); box-shadow: 0 0 0 1px var(--ui-foco); }
+.mk-filtro.is-ligado { border-color: var(--ui-texto-2); color: var(--ui-texto); font-weight: 600; }
+@media (max-width: 760px) { .mk-pb-filtros .mk-busca { width: 100%; } .mk-pb-filtros > .mk-filtro { flex: 1 1 40%; min-width: 0; max-width: none; } }
 .mk-pb-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .mk-pb { position: relative; background: #fff; border-radius: var(--ui-raio-m); box-shadow: 0 0 0 1px rgba(46, 48, 54, .06); padding: 4px; display: flex; flex-direction: column; min-width: 0; }
 .mk-pb:hover { box-shadow: 0 0 0 1px var(--ui-linha-forte), 0 2px 8px rgba(46, 48, 54, .07); }

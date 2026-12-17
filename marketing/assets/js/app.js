@@ -5,7 +5,7 @@
 // a publicação (`p`, padrão a aberta) e passam uma de cada vez pelo #exportador.
 
 import { NUCLEOS, ORDEM_NUCLEOS, carregarNucleos } from './nucleos.js';
-import { GRUPOS_NATUREZA, NATUREZAS, nomeDaNatureza } from './natureza.js';
+import { GRUPOS_NATUREZA, nomeDaNatureza } from './natureza.js';
 import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
@@ -434,6 +434,10 @@ function selecionadas() {
     .sort((a, b) => (b[chave] || '').localeCompare(a[chave] || ''));
 }
 
+/** Filtros do arquivo em menus (uma linha só); com filtro ligado, o menu fica marcado. */
+const opcao = (id, rotulo, atual, n) => `<option value="${esc(id)}"${id === atual ? ' selected' : ''}>${esc(rotulo)}${n === undefined ? '' : ` (${n})`}</option>`;
+const menuFiltro = (k, rotulo, atual, opcoes) => `<select class="mk-filtro${atual && !['todos', 'todas'].includes(atual) ? ' is-ligado' : ''}" data-pb-filtro="${k}" aria-label="${rotulo}" title="${rotulo}">${opcoes}</select>`;
+
 function renderInicio() {
   const el = $('#inicio');
   const fmt = formatoInicio, pins = fmt === 'pin', stories = fmt === '9x16';
@@ -442,7 +446,8 @@ function renderInicio() {
   const ativas = doFormato.filter((r) => !r.arquivado);
   const narq = doFormato.length - ativas.length;
   if (!narq) ui.arquivadas = false;
-  const semNat = doFormato.filter((r) => !!r.arquivado === ui.arquivadas && !r.natureza).length;
+  const vistas = doFormato.filter((r) => !!r.arquivado === ui.arquivadas);
+  const semNat = vistas.filter((r) => !r.natureza).length;
   if (!semNat && ui.natureza === 'sem') ui.natureza = 'todas';
   const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : stories ? (q === 1 ? 'sequência' : 'sequências') : q === 1 ? 'publicação' : 'publicações');
   const tiles = `<button type="button" class="tile tile-unico" data-criar="${fmt}">
@@ -453,11 +458,13 @@ function renderInicio() {
     </button>`;
   const filtros = `<div class="mk-filtros mk-pb-filtros">
       <input type="search" class="mk-busca" data-pb-busca placeholder="Buscar publicação" aria-label="Buscar publicação" value="${esc(ui.busca)}">
-      ${segmentado([{ id: 'todos', rotulo: 'Todos os núcleos' }, ...ORDEM_NUCLEOS.map((id) => ({ id, rotulo: NUCLEOS[id].nome }))], ui.filtro, 'pb-nuc', 'Núcleo')}
-      ${segmentado([{ id: 'todas', rotulo: 'Todas as naturezas' }, ...NATUREZAS.map((x) => ({ id: x.id, rotulo: x.nome })), ...(semNat ? [{ id: 'sem', rotulo: 'Sem natureza', n: semNat }] : [])], ui.natureza, 'pb-nat', 'Natureza')}
+      ${menuFiltro('nucleo', 'Núcleo', ui.filtro, opcao('todos', 'Todos os núcleos', ui.filtro) + ORDEM_NUCLEOS.map((id) => opcao(id, NUCLEOS[id].nome, ui.filtro, vistas.filter((r) => r.nucleo === id).length)).join(''))}
+      ${menuFiltro('natureza', 'Natureza', ui.natureza, opcao('todas', 'Todas as naturezas', ui.natureza)
+        + GRUPOS_NATUREZA.map(([g, l]) => `<optgroup label="${g}">${l.map(([id, nome]) => opcao(id, nome, ui.natureza, vistas.filter((r) => r.natureza === id).length)).join('')}</optgroup>`).join('')
+        + (semNat ? opcao('sem', 'Sem natureza', ui.natureza, semNat) : ''))}
       ${narq ? segmentado([{ id: 'ativas', rotulo: 'Ativas' }, { id: 'arquivadas', rotulo: 'Arquivadas', n: narq }], ui.arquivadas ? 'arquivadas' : 'ativas', 'pb-arq', 'Arquivadas') : ''}
       <span class="mk-filtros__fim">
-        ${segmentado([{ id: 'salva', rotulo: 'Últimas salvas' }, { id: 'criada', rotulo: 'Últimas criadas' }], ui.ordem, 'pb-ordem', 'Ordem')}
+        ${menuFiltro('ordem', 'Ordem', '', opcao('salva', 'Últimas salvas', ui.ordem) + opcao('criada', 'Últimas criadas', ui.ordem))}
         ${segmentado([{ id: 'grade', rotulo: 'Grade' }, { id: 'lista', rotulo: 'Lista' }], ui.vista, 'pb-vista', 'Vista')}
       </span>
     </div>`;
@@ -1807,10 +1814,7 @@ function ligarEventos() {
     const seg = t.closest('[data-segmentado]');
     if (seg) {
       const g = seg.dataset.segmentado, v = seg.dataset.valor;
-      if (g === 'pb-nuc') ui.filtro = v;
-      if (g === 'pb-nat') ui.natureza = v;
       if (g === 'pb-arq') ui.arquivadas = v === 'arquivadas';
-      if (g === 'pb-ordem') { ui.ordem = v; prefs.set('pubOrdem', v); }
       if (g === 'pb-vista') { ui.vista = v; prefs.set('pubVista', v); }
       renderInicio();
       return;
@@ -1832,6 +1836,15 @@ function ligarEventos() {
   inicio.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') fecharMenu();
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-abre][tabindex]')) { e.preventDefault(); location.hash = `#/p/${e.target.dataset.abre}`; }
+  });
+  inicio.addEventListener('change', (e) => {
+    const k = e.target.dataset?.pbFiltro, v = e.target.value;
+    if (!k) return;
+    if (k === 'nucleo') ui.filtro = v;
+    if (k === 'natureza') ui.natureza = v;
+    if (k === 'ordem') { ui.ordem = v; prefs.set('pubOrdem', v); }
+    renderInicio();
+    $(`[data-pb-filtro="${k}"]`, inicio)?.focus();
   });
   inicio.addEventListener('input', (e) => {
     if (!e.target.matches('[data-pb-busca]')) return;

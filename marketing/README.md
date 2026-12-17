@@ -17,7 +17,7 @@ aquele repo guarda a **API** (Worker + KV), descrita no README dele.
 ## Publicações (`#/publicacoes/posts`, `/stories`, `/pins`)
 
 Nas peças da `base/v2`. Abas Posts 3:4 · Stories 9:16 · Pins 2:3 → Cabeçalho → **um** cartão de criar (o núcleo se escolhe no editor)
-→ Seção **Arquivo**: busca, Segmentados de núcleo e de natureza, Ativas/Arquivadas, ordem e vista (Grade ou Lista).
+→ Seção **Arquivo**: busca, menus de núcleo, natureza e ordem (com a contagem), Ativas/Arquivadas e vista (Grade ou Lista).
 
 - **Cada publicação** mostra a capa, o nome (título + código da publicação), o núcleo, os cards, a **situação no
   pool**, as datas automáticas e a ação do momento (**Enviar ao pool**, **Abrir no calendário** ou **Restaurar**). O
