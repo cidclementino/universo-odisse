@@ -597,7 +597,7 @@ function gavetaItem(id) {
   const copia = (rot, k, v) => (v ? `<div class="mk-copia"><div><span>${rot}</span>${acao('Copiar', { dados: { copiar: k } })}</div><p>${esc(v)}</p></div>` : '');
   const campos = [
     ['Imagem', `<span class="mk-gv-img" style="aspect-ratio:${pool.proporcaoDe(it.formato)}"><img src="${it.miniatura || ''}" alt="" data-g-img></span>${it.imagens?.length > 1 ? `<small class="mk-mudo">${it.imagens.length} imagens</small>` : ''}`],
-    ['Projeto', esc(`${it.projeto || '—'} · Odisse ${nomeNuc(it.nucleo)}`)],
+    ['Projeto', esc(`${it.projeto || '—'} · ${NUCLEOS[it.nucleo]?.completo || ''}`)],
     ['Plataforma', esc([plano.nomePlataforma(it.rede), it.pin?.pastaNome].filter(Boolean).join(' · '))],
     ['Dia', campoData('dia', it.dia)],
     ['Encaixe', seletor('enc', opcoesEncaixe(it.dia, (e) => plano.itemServe(e, it), it.pos != null ? `${it.rede}|${it.pos}` : ''))],

@@ -1,12 +1,12 @@
 // A mão dos cards: o avatar do Estúdio, lido da Marca (marca.odisse.com.br). Nenhum desenho fica guardado aqui.
 // Vai no HTML como SVG (a exportação em JPG precisa dele dentro do card), na cor do texto (currentColor).
 // O quadro do avatar é quadrado, com respiro; aqui aparece só a caixa do desenho (data-caixa), para a altura pedida ser a da mão.
-const MARCA = 'https://marca.odisse.com.br/';
+import { lerMarca, pegar } from './marca.js';
+
 let MAO = null, lendo = null;
 
 async function ler() {
-  const pegar = async (c) => { const r = await fetch(MARCA + c, { cache: 'no-cache', signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(r.status); return r; };
-  const d = await (await pegar('odisse.json')).json();
+  const d = await lerMarca();
   const { arquivo } = d.nucleos.find((n) => n.marca_mae).logos.find((l) => l.atribuicao === 'avatar');
   const svg = new DOMParser().parseFromString(await (await pegar(arquivo)).text(), 'image/svg+xml').documentElement;
   const num = (k) => (svg.getAttribute(k) || '').trim().split(/[\s,]+/).map(Number);

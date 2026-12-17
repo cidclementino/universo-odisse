@@ -16,6 +16,7 @@ import { cabecalho, abas, segmentado, bandeja, lista, secao, quando, acao, etiqu
 
 const $ = (s, r = document) => r.querySelector(s);
 const SIG = { estudio: 'ES', arquitetos: 'AR', objetos: 'OB', elaia: 'EL' };
+const sigla = (n) => SIG[n] || NUCLEOS[n]?.sigla.toUpperCase() || '';
 const MODOS = [{ id: 'encaixes', rotulo: 'Encaixes com horário' }, { id: 'cota', rotulo: 'Cota por dia' }];
 const iconePlat = (pid, tam = 12) => icone(['instagram', 'pinterest', 'tiktok'].includes(pid) ? pid : 'plataforma', tam, 1.8);
 const nomeNuc = (n) => NUCLEOS[n]?.nome || '';
@@ -154,7 +155,7 @@ function paginaPlataformas() {
       return { abre: `f:${p.id}|${f.id}`, celulas: [
         { html: `<b>${esc(f.nome)}</b>` },
         { html: `<span class="mk-mudo">${esc(plano.PECA_DESCRICAO[f.peca] || f.peca)}</span>`, celular: false },
-        { html: `<span class="mk-tipos">${tipos.map((t) => `<span class="mk-tipo">${esc(t.nome)}${t.codigo || SIG[t.nucleo] ? `<small>${esc(t.codigo || SIG[t.nucleo])}</small>` : ''}</span>`).join('') || '<span class="mk-mudo">sem tipos</span>'}</span>` },
+        { html: `<span class="mk-tipos">${tipos.map((t) => `<span class="mk-tipo">${esc(t.nome)}${t.codigo || sigla(t.nucleo) ? `<small>${esc(t.codigo || sigla(t.nucleo))}</small>` : ''}</span>`).join('') || '<span class="mk-mudo">sem tipos</span>'}</span>` },
         { html: `<span class="mk-mudo">${usos ? `${usos} por semana` : '—'}</span>`, celular: false },
         { html: `<button type="button" class="mk-link" data-abre="f:${esc(p.id)}|${esc(f.id)}">Editar</button>`, fim: true },
       ] };
@@ -186,7 +187,7 @@ function paginaPlataformas() {
 function blocoPastas() {
   const todas = pinterest.listaPastas();
   return `<div class="mk-pastas__cab">Pastas do perfil <small>${todas.length} pastas · a ordem é a do perfil</small></div>
-    ${pinterest.GRUPOS_PASTA.map(([g, nome]) => {
+    ${pinterest.gruposPasta().map(([g, nome]) => {
       const itens = todas.filter((x) => x.grupo === g);
       return `<div class="ui-lista__grupo">${esc(nome)} <small>${itens.length}</small></div>
         ${itens.map((x) => `<div class="mk-pasta" data-pasta="${esc(x.id)}" data-pasta-grupo="${esc(g)}">

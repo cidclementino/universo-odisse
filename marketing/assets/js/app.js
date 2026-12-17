@@ -4,7 +4,8 @@
 // Gerar arquivos (exportar, enviar ao pool) funciona com qualquer publicação, aberta ou não: as funções recebem
 // a publicação (`p`, padrão a aberta) e passam uma de cada vez pelo #exportador.
 
-import { NUCLEOS, ORDEM_NUCLEOS } from './nucleos.js';
+import { NUCLEOS, ORDEM_NUCLEOS, carregarNucleos } from './nucleos.js';
+import { GRUPOS_NATUREZA, NATUREZAS, nomeDaNatureza } from './natureza.js';
 import * as pinterest from './pinterest.js';
 import * as pool from './pool.js';
 import { renderCalendario } from './pagina-calendario.js';
@@ -77,7 +78,7 @@ let resumos = [];        // arquivo (local + nuvem)
 let modo = prefs.get('modo', '3');
 const imagens = new Map(); // ref → dataURL original
 
-const nucleo = () => NUCLEOS[pub.nucleo];
+const nucleo = () => NUCLEOS[pub.nucleo] || NUCLEOS.estudio;
 const cardAtivo = () => pub?.cards[pub.ativo];
 
 // Formatos: '3x4' (posts do Instagram, padrão das publicações antigas), '9x16' (stories) e 'pin' (Pinterest).
@@ -107,7 +108,7 @@ function novoCard(modelo, variante, cor, p) {
 async function novaPublicacao(formato = '3x4', nucleoId = 'estudio') {
   const agora = new Date().toISOString();
   const p = {
-    id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, titulo: '',
+    id: uid('p'), versao: VERSAO, sistema: SISTEMA, formato, nucleo: nucleoId, natureza: '', titulo: '',
     globais: { artefato: '', codigo: '' }, cards: [], ativo: 0, criado: agora, atualizado: agora, capa: '',
   };
   if (formato === 'pin') {
@@ -358,13 +359,14 @@ function limparHtml(html) {
 // ===========================================================================
 // INÍCIO — criar e arquivo (peças da base/v2)
 //
-// Abas (Posts 3:4 · Stories 9:16 · Pins 2:3) → Cabeçalho → os cartões de núcleo para criar → Seção Arquivo: busca, núcleo,
+// Abas (Posts 3:4 · Stories 9:16 · Pins 2:3) → Cabeçalho → os cartões de núcleo para criar → Seção Arquivo: busca, núcleo, natureza,
 // Ativas/Arquivadas, ordem e vista (Grade · Lista). Cada publicação mostra a situação no pool, as datas
 // automáticas (criada, último salvamento, envio) e a ação do momento: Enviar ao pool, ou Abrir no calendário.
 // Alterada depois do envio: o pool é atualizado sozinho, em segundo plano (uma publicação de cada vez).
 
 const ui = {
   filtro: 'todos',
+  natureza: 'todas', // id, 'todas' ou 'sem'
   busca: '',
   arquivadas: false,
   vista: prefs.get('pubVista', 'grade'),
@@ -427,6 +429,7 @@ function selecionadas() {
   const chave = ui.ordem === 'criada' ? 'criado' : 'atualizado';
   return resumos
     .filter((r) => (r.formato || '3x4') === fmt && !!r.arquivado === ui.arquivadas)
+    .filter((r) => ui.natureza === 'todas' || (ui.natureza === 'sem' ? !r.natureza : r.natureza === ui.natureza))
     .filter((r) => (ui.filtro === 'todos' || r.nucleo === ui.filtro) && (!busca || (r.titulo || '').toLowerCase().includes(busca)))
     .sort((a, b) => (b[chave] || '').localeCompare(a[chave] || ''));
 }
@@ -439,16 +442,19 @@ function renderInicio() {
   const ativas = doFormato.filter((r) => !r.arquivado);
   const narq = doFormato.length - ativas.length;
   if (!narq) ui.arquivadas = false;
+  const semNat = doFormato.filter((r) => !!r.arquivado === ui.arquivadas && !r.natureza).length;
+  if (!semNat && ui.natureza === 'sem') ui.natureza = 'todas';
   const unid = (q) => (pins ? (q === 1 ? 'projeto' : 'projetos') : stories ? (q === 1 ? 'sequência' : 'sequências') : q === 1 ? 'publicação' : 'publicações');
   const tiles = `<button type="button" class="tile tile-unico" data-criar="${fmt}">
       <span class="tile-mao">${mao(50)}</span>
-      <span class="tile-txt"><b>${novo}</b><small>${SUBPAGINAS.find((x) => x[1] === fmt)[2]} · cards universais. O núcleo se escolhe no editor.</small></span>
+      <span class="tile-txt"><b>${novo}</b><small>${SUBPAGINAS.find((x) => x[1] === fmt)[2]} · cards universais. O núcleo e a natureza se escolhem no editor.</small></span>
       <span class="tile-mais">+ Criar</span>
       <span class="tile-qtd">${ativas.length} ${unid(ativas.length)}</span>
     </button>`;
   const filtros = `<div class="mk-filtros mk-pb-filtros">
       <input type="search" class="mk-busca" data-pb-busca placeholder="Buscar publicação" aria-label="Buscar publicação" value="${esc(ui.busca)}">
-      ${segmentado([{ id: 'todos', rotulo: 'Todos' }, ...ORDEM_NUCLEOS.map((id) => ({ id, rotulo: NUCLEOS[id].nome }))], ui.filtro, 'pb-nuc', 'Núcleo')}
+      ${segmentado([{ id: 'todos', rotulo: 'Todos os núcleos' }, ...ORDEM_NUCLEOS.map((id) => ({ id, rotulo: NUCLEOS[id].nome }))], ui.filtro, 'pb-nuc', 'Núcleo')}
+      ${segmentado([{ id: 'todas', rotulo: 'Todas as naturezas' }, ...NATUREZAS.map((x) => ({ id: x.id, rotulo: x.nome })), ...(semNat ? [{ id: 'sem', rotulo: 'Sem natureza', n: semNat }] : [])], ui.natureza, 'pb-nat', 'Natureza')}
       ${narq ? segmentado([{ id: 'ativas', rotulo: 'Ativas' }, { id: 'arquivadas', rotulo: 'Arquivadas', n: narq }], ui.arquivadas ? 'arquivadas' : 'ativas', 'pb-arq', 'Arquivadas') : ''}
       <span class="mk-filtros__fim">
         ${segmentado([{ id: 'salva', rotulo: 'Últimas salvas' }, { id: 'criada', rotulo: 'Últimas criadas' }], ui.ordem, 'pb-ordem', 'Ordem')}
@@ -472,24 +478,25 @@ function renderArquivo() {
   const sel = selecionadas();
   const doFormato = resumos.some((r) => (r.formato || '3x4') === formatoInicio && !r.arquivado);
   if (!sel.length) {
-    corpo.innerHTML = bandeja(`<p class="mk-vazio">${ui.busca || ui.filtro !== 'todos' ? 'Nada encontrado com esse filtro.'
+    corpo.innerHTML = bandeja(`<p class="mk-vazio">${ui.busca || ui.filtro !== 'todos' || ui.natureza !== 'todas' ? 'Nada encontrado com esse filtro.'
       : ui.arquivadas ? 'Nenhuma publicação arquivada.'
         : doFormato ? '' : pins ? 'Os projetos de pins que você criar aparecem aqui.' : formatoInicio === '9x16' ? 'Os stories que você criar aparecem aqui.' : 'As publicações que você criar aparecem aqui.'}</p>`);
     return;
   }
   if (ui.vista === 'lista') {
     corpo.innerHTML = bandeja(lista({
-      colunas: '30px minmax(0,1.6fr) 100px minmax(0,1.4fr) 128px 128px 168px',
+      colunas: '30px minmax(0,1.6fr) 104px 84px minmax(0,1.4fr) 128px 128px 168px',
       colunasCelular: '30px minmax(0,1fr) 132px',
-      regua: [{ texto: '' }, { texto: 'Publicação' }, { texto: 'Núcleo', celular: false }, { texto: 'No pool', celular: false },
+      regua: [{ texto: '' }, { texto: 'Publicação' }, { texto: 'Núcleo', celular: false }, { texto: 'Natureza', celular: false }, { texto: 'No pool', celular: false },
         { texto: 'Criada', celular: false }, { texto: 'Último salvamento', celular: false }, { texto: '', fim: true }],
       linhas: sel.map((r) => {
         const n = NUCLEOS[r.nucleo] || NUCLEOS.estudio;
         const [txt, tom] = textoSituacao(r);
         return { abre: r.id, celulas: [
           { html: `<span class="mk-th ${pins ? 'is-p' : 'is-l'}" style="aspect-ratio:${pool.proporcaoDe(formatoInicio)}">${r.capa ? `<img src="${r.capa}" alt="">` : ''}</span>` },
-          { html: `<span class="mk-tit"><b>${esc(r.titulo || 'Sem título')}</b><small>${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}</small></span>` },
+          { html: `<span class="mk-tit"><b>${esc(r.titulo || 'Sem título')}</b><small>${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : r.ncards === 1 ? 'card' : 'cards'}</small></span>` },
           { html: etiqueta(n.nome), celular: false },
+          { html: r.natureza ? esc(nomeDaNatureza(r.natureza)) : '<span class="mk-mudo">—</span>', celular: false },
           { html: `<button type="button" class="mk-link" data-pb-pool="${esc(r.id)}">${quando(txt, tom)}</button>`, celular: false },
           { html: quando(dataHoraCurta(r.criado)), celular: false },
           { html: `${quando(dataHoraCurta(r.atualizado))}${r.rascunho ? ' <small class="mk-mudo" title="Alterações só neste computador, ainda não salvas na nuvem">não salvo</small>' : ''}`, celular: false },
@@ -517,7 +524,7 @@ function cartao(r) {
     <a class="mk-pb__capa${classeDoFormato(r.formato)}" href="#/p/${esc(r.id)}">${capa}<em>${r.ncards}</em></a>
     <div class="mk-pb__tx">
       <a class="mk-pb__nome" href="#/p/${esc(r.id)}" title="${esc(nomeDoResumo(r))}">${esc(nomeDoResumo(r))}</a>
-      <span class="mk-pb__meta">${n.nome} · ${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : 'cards'}${legado(r) ? ' · sistema anterior' : ''}</span>
+      <span class="mk-pb__meta">${[n.nome, nomeDaNatureza(r.natureza)].filter(Boolean).map(esc).join(' · ')} · ${r.ncards} ${pins ? (r.ncards === 1 ? 'pin' : 'pins') : r.ncards === 1 ? 'card' : 'cards'}${legado(r) ? ' · sistema anterior' : ''}</span>
       <button type="button" class="mk-pb__pool" data-pb-pool="${esc(r.id)}" title="Ver no pool">${quando(txt, tom, { pequeno: true })}${pins && s.itens.length ? `<span class="mk-pb__med">${medidor(s.noPool, s.total)}</span>` : ''}</button>
       <dl class="mk-pb__datas"><dt>Criada</dt><dd>${dataHora(r.criado)}</dd><dt>Salva</dt><dd>${dataHora(r.atualizado)}${r.rascunho ? ' <b title="Alterações só neste computador, ainda não salvas na nuvem">não salvo</b>' : ''}</dd>${enviada}</dl>
     </div>
@@ -753,7 +760,7 @@ async function duplicarPublicacao(id) {
 function renderEditor() {
   const n = nucleo();
   $('#pubChip').innerHTML = mao(15);
-  $('#pubNucleo').textContent = `Odisse ${n.nome}`;
+  $('#pubNucleo').textContent = n.completo;
   $('#pubTitulo').value = pub.titulo || '';
   $('#pubTitulo').placeholder = 'Título da publicação';
   document.title = `${tituloDe(pub)} · Universo`;
@@ -807,13 +814,17 @@ function renderGlobais() {
   const g = pub.globais;
   const pin = ehPin(), story = ehStory();
   const campo = (k, rot, valor, ph, dica, tipo = 'text') => `<label class="campo" data-campo-global="${k}"><span>${rot}${info(dica)}</span><input type="${tipo}" data-k="${k}" value="${esc(valor)}" placeholder="${esc(ph)}"></label>`;
-  const nucleos = ORDEM_NUCLEOS.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
+  // o núcleo que saiu da Marca continua na lista só da publicação que já é dele
+  const ids = ORDEM_NUCLEOS.includes(pub.nucleo) || !NUCLEOS[pub.nucleo] ? ORDEM_NUCLEOS : [...ORDEM_NUCLEOS, pub.nucleo];
+  const nucleos = ids.map((id) => `<option value="${id}"${pub.nucleo === id ? ' selected' : ''}>${esc(NUCLEOS[id].nome)}</option>`).join('');
   let h = `
     <label class="campo" data-campo-global="__nucleo"><span>Núcleo${info(story ? 'Separa as publicações no arquivo. Não aparece nos stories.' : 'Entra no cabeçalho dos cards (ODISSE / NÚCLEO / …) e separa as publicações no arquivo.')}</span>
       <select data-k="__nucleo">${nucleos}</select></label>
+    <label class="campo" data-campo-global="__natureza"><span>Natureza${info('Para que a publicação serve. Vira filtro no arquivo e separa o que é de uso rápido do que volta a ser mexido. Não aparece nos cards nem no nome dos arquivos.')}</span>
+      <select data-k="__natureza"><option value="">Sem natureza</option>${GRUPOS_NATUREZA.map(([g, l]) => `<optgroup label="${g}">${l.map(([id, nome, desc]) => `<option value="${id}" title="${esc(desc)}"${pub.natureza === id ? ' selected' : ''}>${nome}</option>`).join('')}</optgroup>`).join('')}</select></label>
     ${campo('__titulo', 'Título', pub.titulo, 'Ex.: Vestiários VRV', pin ? 'Entra no cabeçalho, no nome dos arquivos e na campanha dos links (utm_campaign).' : story ? 'Entra no nome dos arquivos.' : 'Entra no cabeçalho dos cards e no nome dos arquivos.')}
-    ${campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', story ? 'Código do projeto. Não aparece nos stories.' : 'Código do projeto. Entra no cabeçalho dos cards.')}
-    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no nome dos arquivos' + (story ? '.' : ' e no cabeçalho.'))}`;
+    ${story ? '' : campo('artefato', 'Código do artefato', g.artefato, 'Ex.: 4200101', 'Código do projeto. Entra no cabeçalho dos cards.')}
+    ${campo('codigo', 'Código da publicação', g.codigo, 'Ex.: 003', story ? 'Número desta publicação (003 = a terceira). Entra no nome dos arquivos.' : 'Quantas vezes o artefato já foi publicado (003 = a terceira). Entra no nome dos arquivos e no cabeçalho.')}`;
   if (pin) {
     h += campo('link', 'Link de destino padrão', g.link, 'https://projetos.odisse.com.br/…', 'Página do projeto, da peça ou do texto (nunca a página inicial). Vale para os pins sem link próprio.', 'url');
     h += campo('creditos', 'Créditos', g.creditos, '', 'Fecham a descrição de cada pin: núcleo e parceiros, quando houver (fornecedor, fotógrafo).');
@@ -843,6 +854,7 @@ function aoMudarGlobal(k, v) {
     renderEditor();
     return;
   }
+  if (k === '__natureza') { pub.natureza = v; salvar(); return; }
   pub.globais[k] = v;
   salvar();
   if (ehPin() && ['link', 'creditos', 'creditosEn'].includes(k)) atualizarPinterest();
@@ -1053,7 +1065,7 @@ function renderPinterest(c = cardAtivo()) {
   const en = p.idioma === 'en';
   const par = p.par ? pub.cards.findIndex((x) => x.id === p.par) : -1;
   // pastas: as do núcleo da publicação primeiro, depois as outras
-  const grupos = [...pinterest.GRUPOS_PASTA].sort((a, b) => (b[0] === pub.nucleo) - (a[0] === pub.nucleo));
+  const grupos = pinterest.gruposPasta().sort((a, b) => (b[0] === pub.nucleo) - (a[0] === pub.nucleo));
   const lista = pinterest.listaPastas();
   const opPastas = grupos.map(([gid, gnome]) => {
     const itens = lista.filter((x) => x.grupo === gid);
@@ -1501,7 +1513,7 @@ async function exportarTudo(p = pub, { progresso = aviso } = {}) {
   if (pin) {
     const lote = lotePins(p);
     pendentes = lote.filter((x) => x.avisos.length).length;
-    zip.file('textos.txt', pinterest.textosDoLote({ projeto: projetoDe(p) || tituloDe(p), nucleo: `Odisse ${NUCLEOS[p.nucleo].nome}`, pins: lote }));
+    zip.file('textos.txt', pinterest.textosDoLote({ projeto: projetoDe(p) || tituloDe(p), nucleo: NUCLEOS[p.nucleo].completo, pins: lote }));
   }
   const u = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
   baixar(u, `${nomeV2(p)}.zip`);
@@ -1724,7 +1736,7 @@ async function rotear() {
     const sub = location.hash.match(/^#\/publicacoes\/([\w-]+)/)?.[1];
     const f = SUBPAGINAS.find((x) => x[0] === sub);
     if (!f) { history.replaceState(null, '', `#/publicacoes/${rotaDoFormato(formatoInicio)}`); }
-    else if (f[1] !== formatoInicio) { formatoInicio = f[1]; prefs.set('formatoInicio', formatoInicio); ui.filtro = 'todos'; ui.busca = ''; ui.arquivadas = false; }
+    else if (f[1] !== formatoInicio) { formatoInicio = f[1]; prefs.set('formatoInicio', formatoInicio); ui.filtro = 'todos'; ui.natureza = 'todas'; ui.busca = ''; ui.arquivadas = false; }
     if (pub) await sairDoEditor();
     document.title = `${SUBPAGINAS.find((x) => x[1] === formatoInicio)[2]} · Publicações · Universo`;
     mostrar('inicio');
@@ -1796,6 +1808,7 @@ function ligarEventos() {
     if (seg) {
       const g = seg.dataset.segmentado, v = seg.dataset.valor;
       if (g === 'pb-nuc') ui.filtro = v;
+      if (g === 'pb-nat') ui.natureza = v;
       if (g === 'pb-arq') ui.arquivadas = v === 'arquivadas';
       if (g === 'pb-ordem') { ui.ordem = v; prefs.set('pubOrdem', v); }
       if (g === 'pb-vista') { ui.vista = v; prefs.set('pubVista', v); }
@@ -2190,7 +2203,7 @@ function ligarDicas() {
 }
 
 async function iniciar() {
-  await Promise.all([carregarPadroes(), lerMao().catch((e) => aviso(e.message))]); // combinações e estilos de texto (página Padrões) antes de desenhar qualquer card
+  await Promise.all([carregarPadroes(), carregarNucleos(), lerMao().catch((e) => aviso(e.message))]); // combinações e estilos de texto (página Padrões) antes de desenhar qualquer card
   padroesDaNuvem().then((mudou) => { if (mudou && pub) { renderTrilho(); renderModelos(); renderImagens(); } });
   ligarDicas();
   status('pronto');

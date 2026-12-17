@@ -4,17 +4,13 @@
 
 import * as local from './store.js';
 import * as nuvem from './nuvem.js';
+import { NUCLEOS, ORDEM_NUCLEOS } from './nucleos.js';
 
 export const LIMITE = { titulo: 100, descricao: 500, alt: 500 };
 
-/** Grupos de pastas, na ordem do perfil: Arquitetos, Objetos, Elaia, Estúdio e as comuns a todos. */
-export const GRUPOS_PASTA = [
-  ['arquitetos', 'Arquitetos'],
-  ['objetos', 'Objetos'],
-  ['elaia', 'Elaia'],
-  ['estudio', 'Estúdio'],
-  ['todos', 'Todos os núcleos'],
-];
+/** Grupos de pastas, na ordem do perfil: Arquitetos, Objetos, Elaia, Estúdio, os outros núcleos da Marca e as comuns a todos. */
+const PERFIL = ['arquitetos', 'objetos', 'elaia', 'estudio'];
+export const gruposPasta = () => [...new Set([...PERFIL, ...ORDEM_NUCLEOS])].map((id) => [id, NUCLEOS[id].nome]).concat([['todos', 'Todos os núcleos']]);
 
 /** Pastas iniciais (seção 03). Seguem o que as pessoas buscam, não os nomes dos projetos. */
 export const PASTAS_PADRAO = [

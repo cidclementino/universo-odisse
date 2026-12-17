@@ -17,7 +17,7 @@ aquele repo guarda a **API** (Worker + KV), descrita no README dele.
 ## Publicações (`#/publicacoes/posts`, `/stories`, `/pins`)
 
 Nas peças da `base/v2`. Abas Posts 3:4 · Stories 9:16 · Pins 2:3 → Cabeçalho → **um** cartão de criar (o núcleo se escolhe no editor)
-→ Seção **Arquivo**: busca, Segmentados de núcleo, Ativas/Arquivadas, ordem e vista (Grade ou Lista).
+→ Seção **Arquivo**: busca, Segmentados de núcleo e de natureza, Ativas/Arquivadas, ordem e vista (Grade ou Lista).
 
 - **Cada publicação** mostra a capa, o nome (título + código da publicação), o núcleo, os cards, a **situação no
   pool**, as datas automáticas e a ação do momento (**Enviar ao pool**, **Abrir no calendário** ou **Restaurar**). O
@@ -33,7 +33,8 @@ Nas peças da `base/v2`. Abas Posts 3:4 · Stories 9:16 · Pins 2:3 → Cabeçal
 - **Telas estreitas** (`ajustarLargura`, medido na ferramenta, não na janela): até 1000 px as duas colunas viram uma, com
   Dados | Universais; até 800 a barra ocupa duas linhas; até 640 a coluna fica embaixo do palco. Quando os vizinhos
   deixariam o card em destaque com menos de 180 px, ele fica sozinho no palco (`sozinho`, em `escala`).
-- **Dados da publicação:** núcleo (lista), título, código do artefato, código da publicação; nos pins, também link de
+- **Dados da publicação:** núcleo (lista, lida da Marca), **natureza** (`natureza.js`: Destaque, Modelo, Conteúdo ·
+  Chamada, Anúncio, Aviso; `pub.natureza`), título, código do artefato (menos nos stories), código da publicação; nos pins, também link de
   destino, créditos e origem. Embaixo, a situação no pool, as datas e o nome dos arquivos.
 - **Dados do card:** Personalização (variante do universal, em esquemas, e a combinação de cor — só aqui), Imagens
   (trocar, remover, zoom e posição) e, nos pins, os campos do Pinterest.
@@ -117,7 +118,8 @@ assets/js/pool.js             pool de mídias: itens, repetição, distribuiçã
 assets/js/pagina-calendario.js  Calendário editorial e Pool de mídias
 assets/js/plano.js · grade.js · pagina-estrategia.js   Estratégia (grade, plataformas, pautas, ciclo)
 assets/js/video.js            card animado: sequência de imagens e o MP4
-assets/js/nucleos.js · marks.js · imaging.js   núcleos (nome e sigla), a mão do cabeçalho (lida de marca.odisse.com.br), leitura de imagem e duas cores
+assets/js/marca.js · natureza.js                 leitura do odisse.json da Marca, natureza das publicações
+assets/js/nucleos.js · marks.js · imaging.js   núcleos (lidos da Marca), a mão do cabeçalho (lida de marca.odisse.com.br), leitura de imagem e duas cores
 assets/js/store.js · nuvem.js   IndexedDB e cliente da API
 assets/js/pagina-metricas.js · metricas/   Métricas
 vendor/                       html-to-image, JSZip e mp4-muxer (MIT)
