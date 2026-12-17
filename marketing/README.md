@@ -64,7 +64,8 @@ Mesma base do 3:4 em 1080 × 1920 (`STORIES` em `universais.js`, modelos `s01`�
   no Pôster (U-02). Nos de pôster com texto (U-12 e U-14) é opcional, acima do título (y 162, 64 px): `card.emblema`.
 - **Título:** cresce em quantas linhas precisar e empurra o que vem abaixo (`flui`, em `universais.js`): corpo, lista e
   link descem e a imagem encurta. O link na base (U-12 A) não se move. Só fica em vermelho o que já não cabe no card.
-- **U-01 a U-11:** os mesmos do 3:4; só o que ia até a base encurta. U-10 C: título, corpo, imagem e link.
+- **U-01 a U-11:** os mesmos do 3:4; só o que ia até a base encurta. Com link: U-09 B (chamada e link)
+  e U-10 C (título, corpo, imagem e link).
 - **U-12 Pôster com texto** (A link na base, B link no topo) · **U-13 Lista** (A rótulo e dado, 4 linhas; B números, 3
   linhas) · **U-14 Lista sobre pôster** (A e B). Linha vazia não sai no arquivo. Campos: `link`, `rotulo1`, `dado1`…
 - **Área do link:** marca no editor onde a figurinha entra; a figurinha se põe no Instagram e a área não sai no arquivo.

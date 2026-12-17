@@ -253,8 +253,9 @@ export const STORIES = [
     { id: 'A', nome: 'Corpo', pecas: [c(20, 250, 1040, 1310)] },
     { id: 'B', nome: 'Título + corpo', pecas: [t(20, 250, 1040, 620, { meio: true }), c(20, 870, 1040, 690)] },
   ] },
-  { id: 's09', cod: 'U-09', nome: 'Texto-chamada', desc: 'Só o título, assentado na base.', variantes: [
+  { id: 's09', cod: 'U-09', nome: 'Texto-chamada', desc: 'Só o título, assentado na base; no B, a frase e a figurinha de link ficam abaixo dele.', variantes: [
     { id: 'A', nome: 'Chamada', pecas: [t(20, 250, 1040, 1310, { base: true })] },
+    { id: 'B', nome: 'Chamada + link', pecas: [t(20, 250, 1040, 1096, { base: true }), k(20, 1406, 1040, 40), a(1460)] },
   ] },
   { id: 's10', cod: 'U-10', nome: 'Texto + imagem', desc: 'Texto no topo, imagem fixa na base; no C, a figurinha de link fica abaixo da imagem.', variantes: [
     { id: 'A', nome: 'Título + imagem', pecas: [t(20, 250, 1040, 620, { meio: true }), i(20, 870, 1040, 690)] },
