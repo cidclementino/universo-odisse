@@ -1,7 +1,7 @@
 // O texto corrido do Caderno, escrito na folha: blocos (parágrafo, lista, citação, nota, imagem, tabela) que a Marca pagina
 // sozinha (v1/documentos/caderno.js). Usado pelo editor de páginas (emissor-paginas.js), que cuida do resto.
 //
-// Cada campo da folha diz o que edita: data-c = blocos.<i>.texto | lat | h<coluna> | r<linha>c<coluna>. Um parágrafo partido entre
+// Cada campo da folha diz o que edita: data-c = blocos.<i>.texto | lat | titulo | nota | h<coluna> | r<linha>c<coluna>. Um parágrafo partido entre
 // folhas tem o mesmo data-c em cada parte, e data-de = em que letra do texto inteiro a parte começa.
 // Enquanto se escreve, o navegador cuida da letra; parou, a folha é montada de novo e o cursor volta para onde estava.
 
@@ -9,9 +9,10 @@ import { icone } from '../base/v2/componentes.js';
 import { blocosDoEditor } from './texto-blocos.js';
 import { lerCampo, limpo, fatia, pedacos, emTexto, cursorEm, porCursor, colado, negrito } from './emissor-comum.js';
 
-const RE = /^blocos\.(\d+)\.(texto|lat|h\d+|r\d+c\d+)$/;
+const RE = /^blocos\.(\d+)\.(texto|lat|titulo|nota|h\d+|r\d+c\d+)$/;
 const junta = (...ts) => emTexto(ts.flatMap(pedacos));
-const TEXTUAIS = { texto: 'Texto', item: 'Lista', numero: '1. 2.', citacao: 'Citação', nota: 'Nota' };
+const TEXTUAIS = { texto: 'Texto', item: 'Lista', numero: '1. 2.', citacao: 'Citação', nota: 'Nota', caixa: 'Verificação', trecho: 'Trecho' };
+const SEGUEM = ['item', 'numero', 'caixa', 'trecho']; // o Enter abre outro igual; no vazio, volta ao texto
 const textual = (b) => !!b && b.tipo in TEXTUAIS;
 
 // pag() = a página aberta · blocos() = a lista dela (nasce se não houver) · mudou() · desenhar({ onde }) · dividir(i) = põe uma
@@ -24,7 +25,7 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
   const cursor = (el) => { const c = cursorEm(el); return c && { c: el.dataset.c, de: c.de + de(el), ate: c.ate + de(el) }; };
   const refaz = (volta) => { mudou({ anota: true }); desenhar({ onde: volta }); posicionar(); };
   const fim = (i, f = 'texto') => ({ c: `blocos.${i}.${f}`, de: 1e6 });
-  const inicio = (i) => { const b = blocos()[i]; return { c: `blocos.${i}.${b.tipo === 'tabela' ? 'h0' : b.tipo === 'imagem' ? 'lat' : 'texto'}`, de: 0 }; };
+  const inicio = (i) => { const b = blocos()[i]; return { c: `blocos.${i}.${b.tipo === 'tabela' ? (b.titulo != null ? 'titulo' : 'h0') : b.tipo === 'imagem' ? 'lat' : 'texto'}`, de: 0 }; };
   const cel = (f) => { const m = /^(?:h(\d+)|r(\d+)c(\d+))$/.exec(f); return m ? (m[1] != null ? { l: -1, j: +m[1] } : { l: +m[2], j: +m[3] }) : null; };
   const naCel = (i, l, j) => `blocos.${i}.${l < 0 ? `h${j}` : `r${l}c${j}`}`;
 
@@ -49,7 +50,7 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     const o = onde(el); if (!o) return false;
     const b = blocos()[o.i]; if (!b) return true;
     const c = cel(o.f);
-    if (c) { if (c.l < 0) b.cols[c.j].t = limpo(texto); else b.tab[c.l][c.j] = texto; } else if (o.f === 'lat') b.lat = texto;
+    if (c) { if (c.l < 0) b.cols[c.j].t = limpo(texto); else b.tab[c.l][c.j] = texto; } else if (o.f !== 'texto') b[o.f] = texto;
     else {
       if (el.dataset.de != null) {
         const a = de(el), anda = limpo(texto).length - el._tam;
@@ -57,8 +58,8 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
         const ps = [...alvo.querySelectorAll(`[data-c="${CSS.escape(el.dataset.c)}"]`)]; ps.slice(ps.indexOf(el) + 1).forEach((x) => { x.dataset.de = de(x) + anda; });
       } else b.texto = texto;
       // quem já tem o costume escreve "- " ou "1. " e o bloco muda
-      const m = b.tipo === 'texto' && /^(?:([-–•])|(\d+[.)])|(>))\s/.exec(limpo(b.texto));
-      if (m && cursor(el)?.de === m[0].length) { b.texto = fatia(b.texto, m[0].length); b.tipo = m[1] ? 'item' : m[2] ? 'numero' : 'nota'; clearTimeout(t); refaz({ c: el.dataset.c, de: 0 }); return true; }
+      const m = b.tipo === 'texto' && /^(?:([-–•])|(\d+[.)])|(>)|\[([ xX]?)\])\s/.exec(limpo(b.texto));
+      if (m && cursor(el)?.de === m[0].length) { b.texto = fatia(b.texto, m[0].length); b.tipo = m[1] ? 'item' : m[2] ? 'numero' : m[3] ? 'nota' : 'caixa'; if (/x/i.test(m[4] || '')) b.feito = true; clearTimeout(t); refaz({ c: el.dataset.c, de: 0 }); return true; }
     }
     B.classList.add('is-escrevendo'); F.hidden = true;
     clearTimeout(t); t = setTimeout(function de_novo() { if (compondo) { t = setTimeout(de_novo, 300); return; } if (fluxo()) { desenhar(); posicionar(); } }, 500);
@@ -67,9 +68,11 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
   function partir(o) {
     const { i, f, el } = o, bs = blocos(), b = bs[i], c = cursor(el);
     if (f === 'lat') { if (b.tipo === 'imagem' || b.modo === 'nota') return false; irPara({ c: `blocos.${i}.texto`, de: 0 }); return true; }
+    if (f === 'titulo') { irPara({ c: naCel(i, -1, 0), de: 0, ate: 1e6 }); return true; }
+    if (f === 'nota') { bs.splice(i + 1, 0, A.novoBloco(b.tipo === 'caixa' ? 'caixa' : 'texto')); refaz(inicio(i + 1)); return true; }
     const k = cel(f);
     if (k) { if (k.l + 1 >= b.tab.length) { b.tab.push(b.cols.map(() => '')); refaz({ c: naCel(i, k.l + 1, k.j), de: 0 }); } else irPara({ c: naCel(i, k.l + 1, k.j), de: 0, ate: 1e6 }); return true; }
-    const lista = b.tipo === 'item' || b.tipo === 'numero';
+    const lista = SEGUEM.includes(b.tipo);
     if (lista && !limpo(b.texto).trim()) { b.tipo = 'texto'; refaz({ c: el.dataset.c, de: 0 }); return true; }
     const depois = fatia(b.texto, c.ate).replace(/^\s+/, '');
     b.texto = fatia(b.texto, 0, c.de).replace(/\s+$/, '');
@@ -77,7 +80,9 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     refaz({ c: `blocos.${i + 1}.texto`, de: 0 }); return true;
   }
   function apagar(o, atras) { // Backspace no começo, Delete no fim; devolve true se tratou
-    const { i, f, el } = o, bs = blocos(), b = bs[i], c = cursor(el); if (!c || c.de !== c.ate || f !== 'texto') return false;
+    const { i, f, el } = o, bs = blocos(), b = bs[i], c = cursor(el); if (!c || c.de !== c.ate) return false;
+    if (f === 'nota' && b.tipo === 'caixa' && atras && !limpo(b.nota || '')) { irPara(fim(i)); return true; } // a explicação vazia volta ao item
+    if (f !== 'texto') return false;
     const n = limpo(b.texto).length, parte = el.dataset.de != null;
     if (atras && c.de === 0) {
       if (b.tipo !== 'texto') { b.tipo = 'texto'; refaz({ c: c.c, de: 0 }); return true; }
@@ -115,7 +120,8 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     const novos = []; let lat = '';
     for (const y of blocosDoEditor(corpo)) {
       if (y.tipo === 'secao') { if (lat) novos.push(A.novoBloco('texto', { lat })); lat = limpo(y.texto); continue; }
-      novos.push(y.tipo === 'tabela' ? A.novoBloco('tabela', { cols: y.colunas.map((c) => ({ t: c.titulo, dir: c.alinhar === 'direita' })), tab: [...y.linhas, ...(y.total ? [y.total] : [])], total: !!y.total }) : A.novoBloco(y.tipo, { texto: y.texto }));
+      const cx = /^(?:item|texto|paragrafo)$/.test(y.tipo) && /^\[([ xX]?)\]\s+/.exec(y.texto || '');
+      novos.push(cx ? A.novoBloco('caixa', { texto: y.texto.slice(cx[0].length), ...(/x/i.test(cx[1]) ? { feito: true } : {}) }) : y.tipo === 'tabela' ? A.novoBloco('tabela', { cols: y.colunas.map((c) => ({ t: c.titulo, dir: c.alinhar === 'direita' })), tab: [...y.linhas, ...(y.total ? [y.total] : [])], total: !!y.total }) : A.novoBloco(y.tipo, { texto: y.texto }));
       if (lat) { novos.at(-1).lat = lat; lat = ''; }
     }
     if (lat) novos.push(A.novoBloco('texto', { lat }));
@@ -144,7 +150,7 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     if (!s.isCollapsed) return false;
     const r = s.getRangeAt(0).getClientRects()[0] || el.getBoundingClientRect(), q = el.getBoundingClientRect(), alt = r.height || 18, sobe = ev.key === 'ArrowUp';
     if (sobe ? r.top - q.top > alt * 0.8 : q.bottom - r.bottom > alt * 0.8) return false;
-    const k = cel(o.f), l = [...alvo.querySelectorAll('[data-c]')].filter((x) => x === el || (o.f === 'lat' ? /\.lat$/.test(x.dataset.c) : /^titulo$|^texto$|\.texto$/.test(x.dataset.c) || (cel(onde(x)?.f || '') && cel(onde(x).f).j === (k ? k.j : 0))));
+    const k = cel(o.f), l = [...alvo.querySelectorAll('[data-c]')].filter((x) => x === el || (o.f === 'lat' ? /\.lat$/.test(x.dataset.c) : /^titulo$|^texto$|\.(texto|titulo)$/.test(x.dataset.c) || (/\.nota$/.test(x.dataset.c) && x.offsetHeight > 8) || (cel(onde(x)?.f || '') && cel(onde(x).f).j === (k ? k.j : 0))));
     const n = l[l.indexOf(el) + (sobe ? -1 : 1)]; if (!n) return false;
     const z = n.getBoundingClientRect(), p = document.caretRangeFromPoint?.(Math.min(Math.max(r.left, z.left + 1), z.right - 1), sobe ? z.bottom - 6 : z.top + 6);
     n.focus({ preventScroll: true });
@@ -175,9 +181,10 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     if (!o?.el || !b) { B.hidden = true; return; }
     const k = cel(o.f);
     const html = (b.tipo === 'tabela' ? bt('linha+', '+ Linha') + bt('linha-', '− Linha') + bt('col+', '+ Coluna') + bt('col-', '− Coluna') + '<span></span>' + bt('dir', 'À direita', { on: !!b.cols[k?.j || 0]?.dir }) + bt('total', 'Total', { on: !!b.total, dica: 'A última linha é o total' })
+      + bt('forte', 'Negrito na 1ª', { on: !!b.forte, dica: 'A primeira coluna em negrito' }) + '<span></span>' + bt('titulo', 'Título', { on: b.titulo != null, dica: 'Um nome acima da tabela' }) + bt('nota', 'Nota', { on: b.nota != null, dica: 'Fonte ou ressalva abaixo da tabela' })
       : b.tipo === 'imagem' ? bt('larga', 'Largura da página', { on: !!b.larga }) + '<span></span>' + [['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']].map(([d, r]) => bt(d, r, { on: (b.altura || 'media') === d })).join('')
         : o.f === 'lat' ? bt('lat-sub', 'Subtítulo', { on: b.modo !== 'nota' }) + bt('lat-nota', 'Nota', { on: b.modo === 'nota' })
-          : Object.entries(TEXTUAIS).map(([d, r]) => bt(d, r, { on: d === b.tipo })).join('') + '<span></span>' + bt('+imagem', '+ Imagem') + bt('+tabela', '+ Tabela') + '<span></span><button type="button" data-bl="negrito" class="em-n" aria-label="Negrito" title="Negrito (Ctrl+B)">N</button>')
+          : Object.entries(TEXTUAIS).map(([d, r]) => bt(d, r, { on: d === b.tipo })).join('') + (b.tipo === 'caixa' ? '<span></span>' + bt('feito', 'Feito', { on: !!b.feito, dica: 'Sai com a caixa marcada' }) : '') + '<span></span>' + bt('+imagem', '+ Imagem') + bt('+tabela', '+ Tabela') + '<span></span><button type="button" data-bl="negrito" class="em-n" aria-label="Negrito" title="Negrito (Ctrl+B)">N</button>')
       + '<span></span>' + bt('sobe', '', { ic: 'acima', dica: 'Mover para cima' }) + bt('desce', '', { ic: 'baixo', dica: 'Mover para baixo' })
       + bt('pagina', '+ Página', { dica: 'Põe uma página depois deste bloco (imagem, frase, projeto…). O texto continua na seguinte' }) + bt('excluir', '', { ic: 'excluir', dica: 'Excluir o bloco' });
     if (B._html !== html) { B.innerHTML = html; B._html = html; }
@@ -189,7 +196,7 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
   B.addEventListener('mousedown', (ev) => ev.preventDefault());
   B.addEventListener('click', (ev) => {
     const d = ev.target.closest('[data-bl]')?.dataset.bl, o = alvoDaBarra(); if (!d || !o) return;
-    const bs = blocos(), b = bs[o.i], volta = o.f === 'imagem' ? null : cursor(o.el);
+    const bs = blocos(), b = bs[o.i], volta = o.f === 'imagem' ? null : cursor(o.el) || fim(o.i);
     if (d === 'negrito') { if (getSelection().isCollapsed) getSelection().selectAllChildren(o.el); return negrito(); }
     if (d === 'sobe') return mover(o.i, -1, volta);
     if (d === 'desce') return mover(o.i, 1, volta);
@@ -199,7 +206,12 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     if (d === '+imagem' || d === '+tabela') return inserir(o.i + 1, d.slice(1));
     if (b.tipo === 'imagem') return ajustar(o.i, d);
     if (b.tipo === 'tabela') {
-      let { l, j } = cel(o.f);
+      if (d === 'titulo' || d === 'nota') { // liga e desliga; o que estava escrito volta com o Ctrl+Z
+        if (b[d] != null) { delete b[d]; return refaz(inicio(o.i)); }
+        b[d] = ''; return refaz({ c: `blocos.${o.i}.${d}`, de: 0 });
+      }
+      if (d === 'forte') { b.forte = !b.forte; return refaz(volta); }
+      let { l, j } = cel(o.f) || { l: -1, j: 0 };
       if (d === 'linha+') { b.tab.splice(l + 1, 0, b.cols.map(() => '')); l++; }
       if (d === 'linha-') { if (l < 0 || b.tab.length < 2) return; b.tab.splice(l, 1); l = Math.min(l, b.tab.length - 1); }
       if (d === 'col+') { if (b.cols.length > 6) return; b.cols.splice(j + 1, 0, { t: '' }); b.tab.forEach((r) => r.splice(j + 1, 0, '')); j++; }
@@ -208,7 +220,8 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
       if (d === 'total') b.total = !b.total;
       return refaz({ c: naCel(o.i, l, j), de: 0, ate: 1e6 });
     }
-    b.tipo = d; refaz(volta);
+    if (d === 'feito') { b.feito = !b.feito; return refaz(volta); }
+    b.tipo = d; refaz(o.f === 'nota' ? fim(o.i) : volta);
   });
   alvo.addEventListener('focusin', () => { escolhido = -1; posicionar(); });
   alvo.addEventListener('focusout', () => setTimeout(() => { if (!ativo() && escolhido < 0) B.hidden = true; }));
@@ -220,6 +233,8 @@ export function ligarFluxo({ A, alvo, palco, mesa, pag, blocos, mudou, desenhar,
     if (i < 0) { if (escolhido >= 0) { escolhido = -1; B.hidden = true; } return; }
     document.activeElement?.blur(); escolhido = i; setTimeout(posicionar);
   });
+  // clique na caixa: marca ou desmarca
+  alvo.addEventListener('click', (ev) => { const k = ev.target.closest('[data-feito]'), b = k && fluxo() && blocos()[+k.dataset.feito]; if (b) { b.feito = !b.feito; refaz(null); } });
   // clique na área vazia abaixo do texto: continua a escrever
   alvo.addEventListener('click', (ev) => {
     if (!fluxo() || !ev.target.classList.contains('odc-corpo')) return;

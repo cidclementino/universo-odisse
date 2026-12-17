@@ -350,7 +350,7 @@ repositório; rotas versionadas.
   assina sem rubrica ganha uma linha para assinar à mão. Parecer e laudo são relatórios. Aditivo não é documento avulso: pertence ao contrato.
   A lista de tipos mora só no código (`TIPOS_DOCUMENTO`), sem CHECK no banco.
 - **Vinte modelos de página**, em cinco grupos. No **Desenho**, a planta é uma imagem (escala e norte vêm nela) e as bolinhas dos ambientes se
-  marcam no editor, em % da imagem: trocar o arquivo mantém as marcas. **Tabela** aceita colar da planilha. **Cronograma** sai das datas de
+  marcam no editor, em % da imagem: trocar o arquivo mantém as marcas. **Tabela** aceita colar da planilha e fica embaixo ou ao lado do título. **Cronograma** sai das datas de
   início e fim de cada linha. **Equipe** copia do cadastro; mudar o cadastro depois não muda a página.
 - **Roteiros** (0043): apresentação com `roteiro` (nome) é um modelo de partida, editado no mesmo editor e nunca emitido. Começar dele copia as
   páginas. Qualquer apresentação pode ser salva como roteiro. O Institucional nasceu na migração; o conteúdo é do estúdio.
@@ -366,5 +366,10 @@ repositório; rotas versionadas.
   liga a quem já existe ou cria pessoa, organização e oportunidade de uma vez. Telefone ou e-mail já cadastrado devolve 409 com os candidatos:
   quem decide se é outra pessoa é quem está na tela. Pode ser feito depois de emitir. Desligar não apaga nada do funil.
 - **Do Radar**, o corretor chega ao editor por `sessionStorage`, nunca pelo endereço. Nada entra no funil sem confirmação.
+- **Blocos do texto:** além de parágrafo, lista, citação, nota, imagem e tabela, há **Verificação** (item com caixa, vazia ou marcada, e uma explicação
+  menor; escrever "[ ] " também abre) e **Trecho** (texto pronto para copiar, num fundo claro, com a conta de caracteres ao lado). A tabela pode ter
+  título, nota e a primeira coluna em negrito.
+- **Núcleos** não tem lista própria: a página mostra os que existirem na Marca, com nome, avatar, texto, link e cores de lá. Mudou na Marca, muda no
+  rascunho; o emitido fica como saiu, no PDF.
 - **Copiar texto** leva o caderno em texto puro, para o corpo do e-mail ou a imprensa.
 - Roteiros de partida: Para corretores e Release institucional. Prazos e condições vêm entre colchetes; emitir com colchetes avisa antes.
