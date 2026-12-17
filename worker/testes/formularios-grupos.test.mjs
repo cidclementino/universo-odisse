@@ -30,4 +30,19 @@ ok(!JSON.stringify(await chamar('GET', 'formularios/publico/a-1', null, 'formula
 await chamar('POST', `formularios-grupos/${ca.id}/arquivar`, { versao: ca.versao });
 ok((await chamar('GET', `formularios/${f.id}`)).registro.grupo_id === null && (await chamar('GET', 'formularios-grupos')).itens.length === 1, 'excluir o grupo solta os formulários dele');
 ok((await pedir('POST', 'formularios-grupos', { nome: 'Captação' })).status === 201, 'o nome de um grupo excluído pode voltar');
+
+// ---- arquivar e restaurar o formulário: as rotas comuns também valem para ele
+f = (await chamar('GET', `formularios/${f.id}`)).registro;
+const lk = await chamar('POST', 'formularios', { nome: 'C', slug: 'c-1', campos, acesso: 'cliente' });
+const c1 = (await chamar('POST', `formularios/${lk.registro.id}/publicar`, { versao: lk.registro.versao })).registro;
+const tok = (await chamar('POST', `formularios/${c1.id}/links`, { destinatario_nome: 'X' })).url.split('#')[1];
+ok((await pedir('POST', `formularios/${f.id}/arquivar`, { versao: f.versao - 1 })).status === 409, 'arquivar com versão velha é recusado');
+const ar = (await chamar('POST', `formularios/${f.id}/arquivar`, { versao: f.versao })).registro;
+await chamar('POST', `formularios/${c1.id}/arquivar`, { versao: c1.versao });
+ok(ar.arquivado_em && (await pedir('GET', 'formularios/publico/a-1', null, 'formularios')).status === 404 && (await pedir('GET', `formularios/link/${tok}`, null, 'formularios')).status === 404, 'arquivado: a página e o link do cliente deixam de abrir');
+ok((await chamar('GET', 'formularios')).itens.length === 1 && (await chamar('GET', 'formularios?arquivados=1')).itens.length === 3, 'arquivado sai da lista e aparece em Arquivados');
+const rs = (await chamar('POST', `formularios/${f.id}/restaurar`, { versao: ar.versao })).registro;
+ok(!rs.arquivado_em && (await pedir('GET', 'formularios/publico/a-1', null, 'formularios')).j.aberto === true, 'restaurado: a página volta como estava');
+ok((await chamar('GET', `formularios/${f.id}/historico`)).itens.length > 0 && Array.isArray((await chamar('GET', `formularios/${f.id}/versoes`)).itens), 'histórico e versões respondem');
+ok((await pedir('POST', `formularios/${f.id}/inventada`, {})).status === 404 && (await pedir('POST', `formularios/${f.id}/arquivar`, { versao: rs.versao }, 'formularios')).status === 403, 'rota inventada continua 404; a página pública não arquiva');
 console.log('\nTudo certo.');

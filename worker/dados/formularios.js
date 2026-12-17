@@ -1388,7 +1388,7 @@ export async function rotasFormularios(env, ferramenta, m, partes, corpo, url, r
       if (f.arquivado_em) throw new ErroApi(409, 'formulário arquivado');
       return { ...(await criarLink(env, ferramenta, f, corpo || {}, aux)), criado: true };
     }
-    throw new ErroApi(404, 'rota não encontrada');
+    return undefined; // arquivar, restaurar, historico e versoes são as rotas comuns (api.js)
   }
   if (rota === 'formularios-links' && a && b === 'url' && m === 'GET') {
     aux.exigir('formularios_links', ferramenta, 'L');
