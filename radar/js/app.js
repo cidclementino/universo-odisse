@@ -41,10 +41,12 @@ function urgencia(dias, encerrado) {
   return 'baixa';
 }
 
-function textoPrazo(dias, encerrado) {
-  if (encerrado) return 'Inscrições encerradas';
-  if (dias === null || dias === undefined) return 'Prazo de inscrição não informado';
-  return dias === 1 ? 'dia para o fim das inscrições' : 'dias para o fim das inscrições';
+function textoPrazo(dias, encerrado, tipo) {
+  const entrega = tipo === 'entrega';
+  if (encerrado) return entrega ? 'Prazo de entrega encerrado' : 'Inscrições encerradas';
+  if (dias === null || dias === undefined) return 'Prazo não informado';
+  const alvo = entrega ? 'a entrega do projeto' : 'o fim das inscrições';
+  return dias === 1 ? `dia para ${alvo}` : `dias para ${alvo}`;
 }
 
 function inscricaoTexto(c) {
@@ -72,10 +74,11 @@ let filtros = { ...FILTROS_PADRAO, ...prefLer('concursos:filtros', {}) };
 filtros.busca = ''; // a busca não fica lembrada entre visitas
 
 const SITUACOES = {
-  novos: c => ehNovo(c) && c.status_interno !== 'descartado' && !estaEncerrado(diasAte(c.datas?.inscricao_fim)),
-  ativos: c => c.status_interno !== 'descartado' && !estaEncerrado(diasAte(c.datas?.inscricao_fim)),
-  // "Arquivados" reúne quem foi arquivado à mão e quem passou do prazo de inscrição.
-  arquivados: c => c.status_interno === 'descartado' || estaEncerrado(diasAte(c.datas?.inscricao_fim)),
+  novos: c => ehNovo(c) && c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c.datas)),
+  ativos: c => c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c.datas)),
+  // "Arquivados" reúne quem foi arquivado à mão e quem passou do prazo exibido
+  // (fim da inscrição ou, na falta dele, a entrega do projeto).
+  arquivados: c => c.status_interno === 'descartado' || estaEncerrado(diasDoPrazo(c.datas)),
   todos: () => true,
 };
 
@@ -89,7 +92,7 @@ function passaFiltros(c) {
   }
 
   if (filtros.prazo) {
-    const d = diasAte(c.datas?.inscricao_fim);
+    const d = diasDoPrazo(c.datas);
     const aberto = d !== null && d >= 0;
     if (filtros.prazo === '15' && !(aberto && d <= 15)) return false;
     if (filtros.prazo === '45' && !(aberto && d > 15 && d <= 45)) return false;
@@ -305,7 +308,8 @@ let abertoId = null;
 // ---------------------------------------------------------------- vista: cartões
 
 function renderCard(c) {
-  const dias = diasAte(c.datas?.inscricao_fim);
+  const prazo = prazoDoConcurso(c.datas);
+  const dias = diasAte(prazo.data);
   const encerrado = estaEncerrado(dias);
   const arquivado = c.status_interno === 'descartado';
 
@@ -336,7 +340,7 @@ function renderCard(c) {
     </div>
     <div class="concurso__prazo">
       <span class="concurso__dias">${!encerrado && dias !== null ? dias : '—'}</span>
-      <span class="concurso__prazo-texto">${textoPrazo(dias, encerrado)}${!encerrado && dias !== null ? ` · ${formatarData(c.datas.inscricao_fim, { curta: true })}` : ''}</span>
+      <span class="concurso__prazo-texto">${textoPrazo(dias, encerrado, prazo.tipo)}${!encerrado && dias !== null ? ` · ${formatarData(prazo.data, { curta: true })}` : ''}</span>
       <button type="button" class="acompanhar js-acompanhar${ACOMPANHADO.has(c.status_interno) ? ' is-ativo' : ''}" title="${ACOMPANHADO.has(c.status_interno) ? 'Em acompanhamento — clique para voltar ao monitoramento geral' : 'Acompanhar: lê o site oficial e leva o concurso para a página Acompanhamento'}">${ACOMPANHADO.has(c.status_interno) ? (c.status_interno === 'inscrito' ? 'Inscrito' : 'Acompanhando') : 'Acompanhar'}</button>
     </div>
     ${renderDetalhe(c)}`;
@@ -376,7 +380,7 @@ const COLUNAS = [
   { id: 'local', rotulo: 'Local' },
   { id: 'escopo', rotulo: 'Escopo', classe: 'col-media' },
   { id: 'tipo', rotulo: 'Abrangência', classe: 'col-media' },
-  { id: 'inscricao_fim', rotulo: 'Inscrições até', classe: 'col-num' },
+  { id: 'prazo', rotulo: 'Prazo', classe: 'col-num' },
   { id: 'dias', rotulo: 'Dias', classe: 'col-num' },
   { id: 'entrega_fim', rotulo: 'Entrega', classe: 'col-num col-larga' },
   { id: 'inscricao', rotulo: 'Inscrição', classe: 'col-larga' },
@@ -391,22 +395,23 @@ const VALOR_ORDEM = {
   escopo: c => (c.escopo || []).map(e => ESCOPO_LABELS[e] || e).join(', '),
   tipo: c => c.tipo,
   inscricao_fim: c => c.datas?.inscricao_fim || null,
-  dias: c => { const d = diasAte(c.datas?.inscricao_fim); return d === null || d < 0 ? null : d; },
+  prazo: c => prazoDoConcurso(c.datas).data,
+  dias: c => { const d = diasDoPrazo(c.datas); return d === null || d < 0 ? null : d; },
   entrega_fim: c => c.datas?.entrega_fim || null,
   inscricao: c => inscricaoTipo(c),
   situacao: c => situacaoTexto(c),
 };
 
-function seletorSituacao(c, encerrado) {
+function seletorSituacao(c, encerrado, tipo) {
   const op = (v, r) => `<option value="${v}"${c.status_interno === v ? ' selected' : ''}>${r}</option>`;
   return `<select class="situacao js-situacao situacao--${escapeHTML(c.status_interno)}" aria-label="Situação de ${escapeHTML(nomeExibido(c))}">
       ${op('monitorando', 'Monitorando')}${op('acompanhando', 'Acompanhando')}${op('inscrito', 'Inscrito')}${op('descartado', 'Arquivado')}
       <option disabled>──────</option><option value="excluir">Excluir…</option>
-    </select>${encerrado ? '<div class="u-apoio">inscrições encerradas</div>' : ''}`;
+    </select>${encerrado ? `<div class="u-apoio">${tipo === 'entrega' ? 'prazo de entrega encerrado' : 'inscrições encerradas'}</div>` : ''}`;
 }
 
 function situacaoTexto(c) {
-  if (estaEncerrado(diasAte(c.datas?.inscricao_fim))) return 'Encerrado';
+  if (estaEncerrado(diasDoPrazo(c.datas))) return 'Encerrado';
   return STATUS_LABELS[c.status_interno] || c.status_interno;
 }
 
@@ -419,7 +424,8 @@ function renderLista(itens) {
   const tbody = lista.querySelector('tbody');
 
   for (const c of ordenados) {
-    const dias = diasAte(c.datas?.inscricao_fim);
+    const prazo = prazoDoConcurso(c.datas);
+    const dias = diasAte(prazo.data);
     const encerrado = estaEncerrado(dias);
     const tr = document.createElement('tr');
     tr.className = `linha linha--${urgencia(dias, encerrado)}${c.status_interno === 'descartado' || encerrado ? ' is-apagado' : ''}${selecionados.has(c.id) ? ' is-selecionado' : ''}`;
@@ -433,11 +439,11 @@ function renderLista(itens) {
       <td>${escapeHTML(c.local_projeto || '')}</td>
       <td class="col-media">${escapeHTML((c.escopo || []).map(e => ESCOPO_LABELS[e] || e).join(', '))}</td>
       <td class="col-media">${c.tipo === 'nacional' ? 'Nacional' : c.tipo === 'internacional' ? 'Internacional' : ''}</td>
-      <td class="col-num">${formatarData(c.datas?.inscricao_fim) || '<span class="u-apoio">—</span>'}</td>
+      <td class="col-num">${formatarData(prazo.data) || '<span class="u-apoio">—</span>'}${prazo.tipo ? `<div class="u-apoio">${prazo.tipo === 'entrega' ? 'entrega' : 'inscrição'}</div>` : ''}</td>
       <td class="col-num"><span class="dias">${!encerrado && dias !== null ? dias : '—'}</span></td>
       <td class="col-num col-larga">${formatarData(c.datas?.entrega_fim) || '<span class="u-apoio">—</span>'}</td>
       <td class="col-larga">${escapeHTML(inscricaoTexto(c) || '')}</td>
-      <td class="col-media col-situacao">${seletorSituacao(c, encerrado)}</td>`;
+      <td class="col-media col-situacao">${seletorSituacao(c, encerrado, prazo.tipo)}</td>`;
 
     const det = document.createElement('tr');
     det.className = 'linha-detalhe';
@@ -627,11 +633,11 @@ function abrirFusao() {
 let vistaAtual = () => 'cartoes';
 
 function renderResumo(visiveis) {
-  const abertos = visiveis.filter(c => { const d = diasAte(c.datas?.inscricao_fim); return d !== null && d >= 0; });
-  const urgentes = abertos.filter(c => diasAte(c.datas.inscricao_fim) <= 15).length;
+  const abertos = visiveis.filter(c => { const d = diasDoPrazo(c.datas); return d !== null && d >= 0; });
+  const urgentes = abertos.filter(c => diasDoPrazo(c.datas) <= 15).length;
   const novos = visiveis.filter(ehNovo).length;
   const partes = [plural(visiveis.length, 'concurso', 'concursos')];
-  if (urgentes) partes.push(`${urgentes} com inscrições em até 15 dias`);
+  if (urgentes) partes.push(`${urgentes} com prazo em até 15 dias`);
   if (novos) partes.push(plural(novos, 'novo', 'novos') + ' nesta semana');
   document.getElementById('resumo').textContent = partes.join(' · ');
 }

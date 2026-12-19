@@ -220,6 +220,23 @@ function diasAte(dataISO) {
   return Math.round((alvo - hoje) / 86400000);
 }
 
+/**
+ * Prazo que a tela mostra do concurso: o fim da inscrição quando existe; senão a
+ * entrega do projeto; senão nada. Regra do Cid (19/12/2026): com os dois, vale a
+ * inscrição; sem inscrição, a entrega aparece no lugar dela.
+ * @returns {{data: string|null, tipo: 'inscricao'|'entrega'|null}}
+ */
+function prazoDoConcurso(datas) {
+  if (datas?.inscricao_fim) return { data: datas.inscricao_fim, tipo: 'inscricao' };
+  if (datas?.entrega_fim) return { data: datas.entrega_fim, tipo: 'entrega' };
+  return { data: null, tipo: null };
+}
+
+/** dias corridos até o prazo exibido (inscrição, na falta dela a entrega) */
+function diasDoPrazo(datas) {
+  return diasAte(prazoDoConcurso(datas).data);
+}
+
 /** dias desde um instante ou data até hoje */
 function diasDesde(iso) {
   if (!iso) return null;
