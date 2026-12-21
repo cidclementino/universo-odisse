@@ -605,6 +605,12 @@
             "rota": "links"
           },
           {
+            "id": "acervo",
+            "nome": "Acervo de imagens",
+            "icone": "imagens",
+            "rota": "acervo"
+          },
+          {
             "id": "biblioteca",
             "nome": "Biblioteca",
             "icone": "biblioteca",
@@ -612,8 +618,7 @@
             "rotas": [
               "biblioteca",
               "padroes",
-              "pastas",
-              "acervo"
+              "pastas"
             ]
           }
         ]

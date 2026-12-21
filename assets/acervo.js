@@ -11,6 +11,12 @@
 // Gaveta: onde a imagem está (etiquetas com × e "+ Acrescentar"), site e direitos, descrição; cada campo grava
 // sozinho ao sair dele.
 //
+// Projeto novo, vazio: "Novo projeto" (cabeçalho, Barra de seleção ou Gaveta) abre um formulário curto (nome, código se já tiver,
+// núcleo, situação) e cria só a ficha pelo POST /api/v1/acervo/projetos; as imagens marcadas (ou a da Gaveta) já entram nele.
+// Serve para ligar imagens a um projeto que ainda não está na plataforma; etapas, cliente e contrato se completam depois no Projetos.
+//
+// Página própria no menu lateral (grupo Estúdio), não mais aba da Biblioteca.
+//
 // Leituras: GET /api/v1/acervo (lista juntada, com os alvos de cada imagem) e GET /api/v1/acervo/alvos.
 
 import { lerCopia, gravarCopia, igual, imagemGuardada } from './memoria.js';
@@ -20,6 +26,8 @@ import { segmentado } from '../base/v2/componentes.js';
 const LEMBRAR = 'universo:acervo:';
 const POR_PAGINA = 60;
 const DIREITOS = [['', '—'], ['livre', 'Livre'], ['uso_interno', 'Uso interno'], ['aguarda_autorizacao', 'Aguarda autorização']];
+const NUCLEOS = [['arquitetos', 'Arquitetos'], ['estudio', 'Estúdio'], ['objetos', 'Objetos'], ['elaia', 'Elaia']];
+const SITUACOES = [['concluido', 'Concluído'], ['ativo', 'Ativo'], ['pausado', 'Pausado'], ['cancelado', 'Cancelado']];
 const TIPO = { projeto: 'Projeto', objeto: 'Objeto', colecao: 'Coleção' };
 
 const SVG = {
@@ -51,6 +59,7 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
   let enviando = []; // { id, nome, url } enquanto sobem
   let aberta = null; // id da imagem na Gaveta
   let tBusca = null;
+  let novo = null; // formulário "Novo projeto": { nome, codigo, nucleo_id, situacao, ligar: [ids de imagem], erro, enviando }
 
   // ---- peças
   const etq = (t, tipo = '') => `<span class="acv-etq${tipo ? ' ' + tipo : ''}">${esc(t)}</span>`;
@@ -111,6 +120,7 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
       <span class="acv-barra-conta"><b>${selecionadas.size}</b> marcada${selecionadas.size === 1 ? '' : 's'}</span>
       <label class="acv-barra-alvo"><span class="sr">Acrescentar a</span>
         <select data-lote="alvo">${opcoesAlvo('', { vazio: 'Acrescentar a…', comSem: false })}</select></label>
+      <button type="button" class="u-botao" data-acao="novo-projeto" data-com="selecao" title="Cria um projeto vazio e põe nele as imagens marcadas">Novo projeto com estas</button>
       <button type="button" class="u-botao" data-lote="publicar" title="Marca os direitos como livres e liga a pública">Direitos livres e pública</button>
       <button type="button" class="u-botao" data-lote="restringir">Restringir</button>
       <button type="button" class="acv-texto" data-lote="limpar">Desmarcar todas</button>
@@ -135,7 +145,7 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
     const lado = dados ? `${mil(dados.total)} imagem${dados.total === 1 ? '' : 's'} · ${mil(dados.publicas)} pública${dados.publicas === 1 ? '' : 's'}` : '';
     const cab = `<div class="cab"><div>
       <h1 class="u-titulo">Acervo de imagens</h1></div>
-      <div class="acv-cab-lado"><span class="u-apoio">${lado}</span><button type="button" class="u-botao forte" data-acao="enviar">Enviar imagens</button></div></div>`;
+      <div class="acv-cab-lado"><span class="u-apoio">${lado}</span><button type="button" class="u-botao" data-acao="novo-projeto">Novo projeto</button><button type="button" class="u-botao forte" data-acao="enviar">Enviar imagens</button></div></div>`;
     const filtrosHtml = `<div class="pas-filtros acv-filtros">
       <label class="acv-busca"><span class="sr">Buscar</span><input type="search" data-filtro="q" value="${esc(filtros.q)}" placeholder="Buscar por descrição, legenda, arquivo ou projeto"></label>
       <label class="acv-alvo"><span class="sr">Projeto, objeto ou coleção</span><select data-filtro="alvo">${opcoesAlvo(filtros.alvo)}</select></label>
@@ -152,12 +162,71 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
       corpo = `<div class="acv-grade">${enviando.map(cartaoEnviando).join('')}${dados.itens.map(cartao).join('')}</div>
         ${dados.proximo != null ? `<div class="acv-mais"><button type="button" class="u-botao" data-acao="mais">Carregar mais (${mil(dados.total - dados.itens.length)})</button></div>` : ''}`;
     }
-    raiz.innerHTML = cab + filtrosHtml + corpo + barraSelecao() + notas() + gaveta()
+    raiz.innerHTML = cab + filtrosHtml + corpo + barraSelecao() + notas() + gaveta() + modalProjeto()
       + '<input type="file" accept="image/*" multiple data-arquivo hidden>';
     encherImagens(raiz);
     window.scrollTo(0, y);
     const busca = raiz.querySelector('[data-filtro="q"]');
     if (desenhar.focoBusca && busca) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length); desenhar.focoBusca = false; }
+  }
+
+  // ---- Novo projeto (vazio)
+  function modalProjeto() {
+    if (!novo) return '';
+    const op = (lista, v) => lista.map(([id, r]) => `<option value="${id}"${id === v ? ' selected' : ''}>${r}</option>`).join('');
+    const n = novo.ligar.length;
+    return `<div class="acv-veu acv-veu-alto" data-acao="fechar-projeto"></div>
+    <form class="acv-modal" data-form="novo-projeto" role="dialog" aria-modal="true" aria-label="Novo projeto">
+      <div class="acv-gaveta-cab"><b>Novo projeto</b>
+        <button type="button" class="acv-caixa" data-acao="fechar-projeto" title="Fechar">${SVG.fechar}</button></div>
+      <div class="acv-modal-corpo">
+        <p class="u-apoio">Cria só a ficha, sem etapas, cliente nem contrato, para ligar imagens a um projeto que ainda não está na plataforma.${n ? ` ${n === 1 ? 'A imagem entra' : `As ${n} imagens entram`} nele.` : ''}</p>
+        <label class="u-campo"><span>Nome</span><input type="text" name="nome" required maxlength="160" value="${esc(novo.nome)}" placeholder="Ex.: Casa Jacumã"></label>
+        <label class="u-campo"><span>Código (se já tiver)</span><input type="text" name="codigo" value="${esc(novo.codigo)}" placeholder="OA-2024-012" pattern="(OA-|oa-)?\\d{4}-\\d{3,4}">
+          <small>Vazio = próximo código do ano.</small></label>
+        <div class="acv-duas">
+          <label class="u-campo"><span>Núcleo</span><select name="nucleo_id">${op(NUCLEOS, novo.nucleo_id)}</select></label>
+          <label class="u-campo"><span>Situação</span><select name="situacao">${op(SITUACOES, novo.situacao)}</select></label>
+        </div>
+        ${novo.erro ? `<p class="acv-erro" role="alert">${esc(novo.erro)}</p>` : ''}
+      </div>
+      <div class="acv-gaveta-pe"><button type="button" class="acv-texto" data-acao="fechar-projeto">Cancelar</button>
+        <button type="submit" class="u-botao forte"${novo.enviando ? ' disabled' : ''}>${novo.enviando ? 'Criando…' : 'Criar projeto'}</button></div>
+    </form>`;
+  }
+
+  function abrirProjeto(ligar = [], nome = '') {
+    novo = { nome, codigo: '', nucleo_id: 'arquitetos', situacao: 'concluido', ligar, erro: '', enviando: false };
+    desenhar();
+    document.body.classList.add('acv-com-gaveta');
+    raiz.querySelector('.acv-modal [name="nome"]')?.focus();
+  }
+  function fecharProjeto() {
+    novo = null;
+    if (!aberta) document.body.classList.remove('acv-com-gaveta');
+    desenhar();
+  }
+  async function criarProjeto(form) {
+    const f = form.elements;
+    novo = { ...novo, nome: f.nome.value.trim(), codigo: f.codigo.value.trim(), nucleo_id: f.nucleo_id.value, situacao: f.situacao.value, erro: '', enviando: true };
+    if (!novo.nome) { novo.erro = 'Dê um nome ao projeto.'; novo.enviando = false; desenhar(); return; }
+    desenhar();
+    const r = await api('/api/v1/acervo/projetos', { method: 'POST', body: JSON.stringify({
+      nome: novo.nome, codigo: novo.codigo || null, nucleo_id: novo.nucleo_id, situacao: novo.situacao }) });
+    if (r.status >= 400 || !r.registro) {
+      novo.erro = r.erro || (r.status === 409 ? 'Já existe um projeto com este código.' : 'Não foi possível criar o projeto.');
+      novo.enviando = false; desenhar(); return;
+    }
+    const prj = r.registro;
+    let falhas = 0;
+    for (const id of novo.ligar) if (!(await ligar(id, prj.id))) falhas++;
+    const n = novo.ligar.length;
+    novo = null;
+    if (n) selecionadas = new Set();
+    if (!aberta) document.body.classList.remove('acv-com-gaveta');
+    toque(`Projeto ${prj.codigo} criado${n ? (falhas ? ` (${n - falhas} de ${n} imagens ligadas)` : ` com ${n} ${n === 1 ? 'imagem' : 'imagens'}`) : ''}.`);
+    await recarregarTudo();
+    desenhar();
   }
 
   // ---- Gaveta
@@ -223,7 +292,8 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
       ...alvos.colecoes.map((x) => ({ id: x.id, tipo: 'colecao', rot: x.nome, busca: x.nome })),
     ].filter((x) => !ja.has(x.id) && (!t || semAcento(x.busca).includes(t))).slice(0, 8);
     const criar = texto.trim() && !todos.some((x) => semAcento(x.rot) === t)
-      ? `<button type="button" data-criar="objetos" data-nome="${esc(texto.trim())}">Novo objeto «${esc(texto.trim())}»</button>
+      ? `<button type="button" data-acao="novo-projeto" data-com="gaveta" data-nome="${esc(texto.trim())}">Novo projeto «${esc(texto.trim())}»</button>
+         <button type="button" data-criar="objetos" data-nome="${esc(texto.trim())}">Novo objeto «${esc(texto.trim())}»</button>
          <button type="button" data-criar="colecoes" data-nome="${esc(texto.trim())}">Nova coleção «${esc(texto.trim())}»</button>` : '';
     return todos.map((x) => `<button type="button" data-ligar="${x.id}"><span class="acv-tipo">${TIPO[x.tipo]}</span>${esc(x.rot)}</button>`).join('') + criar;
   }
@@ -398,7 +468,14 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
         await recarregarTudo();
         return;
       }
-      const acao = ev.target.closest('[data-acao]')?.dataset.acao;
+      const btn = ev.target.closest('[data-acao]');
+      const acao = btn?.dataset.acao;
+      if (acao === 'novo-projeto') {
+        const com = btn.dataset.com;
+        abrirProjeto(com === 'selecao' ? [...selecionadas] : com === 'gaveta' && aberta ? [aberta] : [], btn.dataset.nome || '');
+        return;
+      }
+      if (acao === 'fechar-projeto') { fecharProjeto(); return; }
       if (acao === 'enviar') { raiz.querySelector('[data-arquivo]').click(); return; }
       if (acao === 'limpar') { mudarFiltros({ q: '', alvo: '', publica: '' }); return; }
       if (acao === 'mais') { mais(); return; }
@@ -427,7 +504,12 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
       }
     });
 
+    raiz.addEventListener('submit', (ev) => {
+      if (ev.target.matches('[data-form="novo-projeto"]')) { ev.preventDefault(); if (!novo?.enviando) criarProjeto(ev.target); }
+    });
+
     raiz.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && novo) { fecharProjeto(); return; }
       if (ev.key === 'Escape' && aberta) { fechar(); return; }
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList?.contains('acv-item')) { ev.preventDefault(); abrir(ev.target.dataset.id); }
     });
@@ -479,6 +561,7 @@ export function criarAcervo({ esc, api, apiBinario, toque }) {
   function ligarPagina(el) {
     raiz = el;
     aberta = null;
+    novo = null;
     selecionadas = new Set();
     document.body.classList.remove('acv-com-gaveta');
     desenhar();

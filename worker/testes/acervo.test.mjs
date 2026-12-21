@@ -128,4 +128,26 @@ ok(n2.ja_existia && n2.registro.id === n.registro.id, 'a mesma imagem pública s
 r = await pedir('POST', `acervo/site/projetos/${prj.id}/imagens`, { nome_original: 'x.webp', tipo_mime: 'image/webp', sha256: imagem(2).sha256 }, 'site');
 ok(r.status === 409 && r.j.restrita === a2.id, 'imagem restrita no Acervo não vira pública pelo site');
 
+// ---- projeto vazio criado pela galeria (hub só lê projetos; a rota estreita cria só a ficha)
+r = await pedir('POST', 'projetos', { nome: 'x' }, 'hub');
+ok(r.status === 403, 'o hub continua sem permissão geral para criar projetos');
+r = await pedir('POST', 'acervo/projetos', { nome: 'Casa Antiga' }, 'hub');
+ok(r.status === 201 && /^OA-\d{4}-\d{3}$/.test(r.j.registro.codigo) && r.j.registro.situacao === 'concluido' && r.j.registro.nucleo_id === 'arquitetos',
+  'hub cria projeto vazio: código automático, concluído, núcleo Arquitetos');
+const vazio = r.j.registro;
+r = await pedir('POST', 'acervo/projetos', { nome: 'Casa Velha', codigo: 'OA-2019-007', situacao: 'ativo' }, 'hub');
+ok(r.status === 201 && r.j.registro.codigo === 'OA-2019-007' && r.j.registro.situacao === 'ativo', 'aceita o código que o projeto já tinha');
+r = await pedir('POST', 'acervo/projetos', { nome: 'Outra', codigo: 'OA-2019-007' }, 'hub');
+ok(r.status >= 400, 'código repetido é recusado');
+r = await pedir('POST', 'acervo/projetos', {}, 'hub');
+ok(r.status === 422, 'nome é obrigatório');
+r = await pedir('POST', 'acervo/projetos', { nome: 'Z' }, 'marketing');
+ok(r.status === 403, 'marketing não cria projeto pela galeria');
+r = await pedir('POST', 'acervo/projetos', { nome: 'Z' }, 'site');
+ok(r.status === 403, 'o site não cria projeto');
+const et = (await chamar('GET', `etapas?projeto_id=${vazio.id}`, null, 'hub'));
+ok((et.itens || []).length === 0, 'projeto vazio nasce sem etapas');
+await chamar('POST', 'galeria', { arquivo_id: a3.id, alvo_id: vazio.id });
+ok((await chamar('GET', 'acervo?alvo=' + vazio.id)).total === 1, 'imagem pode ser ligada ao projeto novo');
+
 console.log('acervo: tudo certo');

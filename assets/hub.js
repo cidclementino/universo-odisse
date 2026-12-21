@@ -95,8 +95,8 @@ function abasEstudio(atual) {
   const subs = MAPA.secoes.filter((s) => s.pai === 'estudio');
   return abas('Perfil', subs.map((s) => ({ href: `#/${s.id}`, rotulo: s.nome, ativa: s.id === atual })));
 }
-// Biblioteca: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface, com Abas
-const BIBLIOTECA = [['biblioteca', 'Modelos de documentos'], ['acervo', 'Acervo de imagens'], ['pastas', 'Estrutura de pastas'], ['padroes', 'Padrões de interface']];
+// Biblioteca: Modelos de documentos · Estrutura de pastas · Padrões de interface, com Abas
+const BIBLIOTECA = [['biblioteca', 'Modelos de documentos'], ['pastas', 'Estrutura de pastas'], ['padroes', 'Padrões de interface']];
 const abasBiblioteca = (atual) => abas('Biblioteca', BIBLIOTECA.map(([id, rotulo]) => ({ href: `#/${id}`, rotulo, ativa: id === atual })));
 
 // ---- páginas -------------------------------------------------------------

@@ -6,6 +6,10 @@
 //                         -> imagens do acervo (só mídias sem dono: fotos da equipe e documentos ficam de fora),
 //                            cada uma com os alvos a que pertence, e o total. O marketing só vê as públicas.
 //   GET  acervo/alvos     -> projetos, objetos e coleções para os seletores, com a contagem de imagens.
+//   POST acervo/projetos  { nome, nome_publico?, codigo?, nucleo_id?, situacao? }
+//                         -> projeto vazio (só a ficha, sem etapas, cliente nem contrato) para ligar imagens de um projeto
+//                            que ainda não está na plataforma. Mesma numeração OA-AAAA-NNN (ou o código que já tinha).
+//                            Rota estreita: o hub segue só lendo projetos; não ganha permissão geral de edição.
 //
 // Rotas do site (ferramenta 'site'; o editor do odisse.com.br/admin, pelo Worker site-odisse):
 //   GET   acervo/site/projetos                      -> projetos do Universo (para ligar a página do site)
@@ -196,6 +200,18 @@ async function rotasSite(env, m, [, , tipo, id, acao], corpo, url, request, cors
   throw new ErroApi(404, 'rota não encontrada');
 }
 
+// Projeto vazio criado a partir do Acervo. Situação padrão: concluído (projeto antigo), para não aparecer como ativo
+// vazio na ferramenta Projetos.
+async function projetoVazio(env, ferramenta, corpo, h) {
+  if (!['hub', 'projetos', 'maquina'].includes(ferramenta)) throw new ErroApi(403, 'esta ferramenta não cria projetos');
+  h.exigir('galeria', ferramenta, 'E');
+  const c = corpo || {};
+  const dados = { nome: c.nome, nome_publico: c.nome_publico || null, nucleo_id: c.nucleo_id || 'arquitetos',
+    situacao: c.situacao || 'concluido', codigo: c.codigo || null };
+  const r = await h.criar(env, ferramenta, 'projetos', dados, { semPermissao: true });
+  return { ...r, criado: true };
+}
+
 // Devolve uma Response, um objeto (vira JSON) ou undefined (não é rota do acervo).
 export async function rotasAcervo(env, ferramenta, m, partes, corpo, url, request, cors, h) {
   const [rota, id] = partes;
@@ -205,6 +221,7 @@ export async function rotasAcervo(env, ferramenta, m, partes, corpo, url, reques
     return rotasSite(env, m, partes, corpo, url, request, cors, h);
   }
   if (ferramenta === 'site') throw new ErroApi(403, 'esta ferramenta não pode ver isto');
+  if (id === 'projetos' && m === 'POST') return projetoVazio(env, ferramenta, corpo, h);
   if (!id && m === 'GET') return listaAcervo(env, ferramenta, url, h);
   if (id === 'alvos' && m === 'GET') return alvos(env, ferramenta, h);
   throw new ErroApi(404, 'rota não encontrada');

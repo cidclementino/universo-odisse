@@ -552,6 +552,14 @@ li.eq-item.alvo-depois { box-shadow: 0 3px 0 var(--odisse-ocre, #BB8248); }
 .acv-veu { position: fixed; inset: 0; z-index: 20; background: rgba(46,48,54,.32); }
 .acv-gaveta { position: fixed; top: 0; right: 0; bottom: 0; z-index: 21; width: min(620px, 100vw); display: flex; flex-direction: column;
   background: var(--u-fundo, #ECEDEB); box-shadow: -12px 0 32px rgba(46,48,54,.18); }
+.acv-veu-alto { z-index: 30; }
+.acv-modal { position: fixed; z-index: 31; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+  display: flex; flex-direction: column; background: var(--u-fundo, #ECEDEB); border-radius: var(--u-raio); box-shadow: 0 18px 48px rgba(46,48,54,.28); overflow: hidden; }
+.acv-modal-corpo { padding: 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.acv-modal-corpo input, .acv-modal-corpo select { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 7px 10px; min-height: 34px; color: var(--u-tinta);
+  background: var(--u-elevada, #fff); border: 1px solid var(--u-linha-forte); border-radius: var(--u-raio-p, 6px); }
+.acv-modal-corpo input:focus, .acv-modal-corpo select:focus { outline: 2px solid var(--u-foco); outline-offset: 0; border-color: transparent; }
+.acv-erro { margin: 0; font-size: 13px; color: #9A3B2E; }
 body.acv-com-gaveta { overflow: hidden; }
 .acv-gaveta-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--u-superficie);
   border-bottom: 1px solid var(--u-linha); }

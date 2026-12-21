@@ -17,7 +17,8 @@ grupo (Comercial, Produção, Produtos, Marketing), que moram nas suas pastas; e
 | **Perfil** | Quem somos, em abas: Empresa · Equipe · Marca · Canais · Credenciais. A Equipe (pessoas, cargos, títulos, registro, foto, assinatura, bios) é lida por todas as ferramentas; a Marca edita o `odisse.json` em PT/EN e recebe logos (no envio, o quadro do SVG é ajustado ao desenho, com 3% de afastamento; avatar, quadrado com 7%) | `#/empresa`, `#/equipe`, `#/marca`, `#/canais`, `#/credenciais` |
 | **Formulários** | Candidaturas, contato e o que o cliente responde: editor, respostas e links (página pública em f.odisse.com.br, repo `formularios-odisse`) | `#/formularios` |
 | **Links** | A página de links (pública em links.odisse.com.br) | `#/links` |
-| **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Acervo de imagens · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/acervo`, `#/pastas`, `#/padroes` |
+| **Biblioteca** | O que se reutiliza, em abas: Modelos de documentos · Estrutura de pastas · Padrões de interface | `#/biblioteca`, `#/pastas`, `#/padroes` |
+| **Acervo de imagens** | O banco único de imagens de projetos, objetos e coleções; página própria no menu (grupo Estúdio). Cria projeto vazio para ligar imagens de um projeto que ainda não está na plataforma | `#/acervo` |
 | Documentos | Cartas, ofícios, declarações, memorandos, atas, relatórios, termos e textos livres, escritos direto na folha; formulários do estúdio, preenchidos aos poucos; apresentações montadas com os modelos da Marca; arquivo de rascunhos e emitidos | `#/documentos` |
 
 O Mapa de preços (`#/precos`) também é página do hub, embora apareça no grupo Comercial. Endereços antigos
