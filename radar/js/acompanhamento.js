@@ -41,11 +41,14 @@ function secao(titulo, itens, render = escapeHTML) {
 }
 
 function prazoPrincipal(c) {
-  const d = diasAte(c.datas?.inscricao_fim);
-  if (d === null) return '<span class="acomp__dias acomp__dias--neutro">—</span><span class="u-apoio">prazo de inscrição não informado</span>';
-  if (d < 0) return '<span class="acomp__dias acomp__dias--neutro">—</span><span class="u-apoio">inscrições encerradas</span>';
+  const prazo = prazoDoConcurso(c);
+  const d = diasAte(prazo.data);
+  const entrega = prazo.tipo === 'entrega';
+  const alvo = entrega ? 'a entrega do projeto' : 'o fim das inscrições';
+  if (d === null) return '<span class="acomp__dias acomp__dias--neutro">—</span><span class="u-apoio">prazo não informado</span>';
+  if (d < 0) return `<span class="acomp__dias acomp__dias--neutro">—</span><span class="u-apoio">${entrega ? 'prazo de entrega encerrado' : 'inscrições encerradas'}</span>`;
   const classe = d <= 15 ? 'alta' : d <= 45 ? 'media' : 'baixa';
-  return `<span class="acomp__dias acomp__dias--${classe}">${d}</span><span class="u-apoio">${d === 1 ? 'dia' : 'dias'} para o fim das inscrições · ${formatarData(c.datas.inscricao_fim)}</span>`;
+  return `<span class="acomp__dias acomp__dias--${classe}">${d}</span><span class="u-apoio">${d === 1 ? 'dia' : 'dias'} para ${alvo} · ${formatarData(prazo.data)}</span>`;
 }
 
 function renderDatas(c, site) {
@@ -74,8 +77,8 @@ function renderCartao(c) {
   const a = c.acompanhamento || {};
   const site = a.site;
   const el = document.createElement('article');
-  const temCorpo = !!(site || c.datas?.inscricao_fim);
-  el.className = `acomp${diasAte(c.datas?.inscricao_fim) < 0 ? ' is-apagado' : ''}${abertos.has(c.id) ? ' is-aberto' : ''}`;
+  const temCorpo = !!(site || prazoDoConcurso(c).data);
+  el.className = `acomp${diasDoPrazo(c) < 0 ? ' is-apagado' : ''}${abertos.has(c.id) ? ' is-aberto' : ''}`;
   const imagem = c.imagem_url || site?.imagem;
   const link = c.link_oficial || c.fonte_url_original;
 
@@ -235,8 +238,8 @@ function visiveis() {
   return concursos
     .filter(c => ACOMPANHADO.has(c.status_interno))
     .filter(c => filtro.situacao === 'todos' || c.status_interno === filtro.situacao)
-    .filter(c => filtro.encerrados || !(diasAte(c.datas?.inscricao_fim) < 0))
-    .sort((a, b) => comparar(a.datas?.inscricao_fim || null, b.datas?.inscricao_fim || null, 'asc'));
+    .filter(c => filtro.encerrados || !(diasDoPrazo(c) < 0))
+    .sort((a, b) => comparar(prazoDoConcurso(a).data, prazoDoConcurso(b).data, 'asc'));
 }
 
 function render() {

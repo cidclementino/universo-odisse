@@ -31,7 +31,8 @@ function ehNovo(c) {
   return !Number.isNaN(t) && Date.now() - t < NOVO_JANELA_MS;
 }
 
-// Encerrado = o prazo de inscrição já passou, mesmo que ninguém tenha arquivado.
+// Encerrado = o prazo da tela já passou (fim da inscrição; no inscrito, a entrega
+// das propostas), mesmo que ninguém tenha arquivado.
 function estaEncerrado(dias) { return dias !== null && dias < 0; }
 
 function urgencia(dias, encerrado) {
@@ -74,11 +75,12 @@ let filtros = { ...FILTROS_PADRAO, ...prefLer('concursos:filtros', {}) };
 filtros.busca = ''; // a busca não fica lembrada entre visitas
 
 const SITUACOES = {
-  novos: c => ehNovo(c) && c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c.datas)),
-  ativos: c => c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c.datas)),
+  novos: c => ehNovo(c) && c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c)),
+  ativos: c => c.status_interno !== 'descartado' && !estaEncerrado(diasDoPrazo(c)),
   // "Arquivados" reúne quem foi arquivado à mão e quem passou do prazo exibido
-  // (fim da inscrição ou, na falta dele, a entrega do projeto).
-  arquivados: c => c.status_interno === 'descartado' || estaEncerrado(diasDoPrazo(c.datas)),
+  // (fim da inscrição ou, na falta dele, a entrega do projeto; no item em que ele
+  // está inscrito, sempre a entrega — fim de inscrição não arquiva quem já entrou).
+  arquivados: c => c.status_interno === 'descartado' || estaEncerrado(diasDoPrazo(c)),
   todos: () => true,
 };
 
@@ -92,7 +94,7 @@ function passaFiltros(c) {
   }
 
   if (filtros.prazo) {
-    const d = diasDoPrazo(c.datas);
+    const d = diasDoPrazo(c);
     const aberto = d !== null && d >= 0;
     if (filtros.prazo === '15' && !(aberto && d <= 15)) return false;
     if (filtros.prazo === '45' && !(aberto && d > 15 && d <= 45)) return false;
@@ -308,7 +310,7 @@ let abertoId = null;
 // ---------------------------------------------------------------- vista: cartões
 
 function renderCard(c) {
-  const prazo = prazoDoConcurso(c.datas);
+  const prazo = prazoDoConcurso(c);
   const dias = diasAte(prazo.data);
   const encerrado = estaEncerrado(dias);
   const arquivado = c.status_interno === 'descartado';
@@ -395,8 +397,8 @@ const VALOR_ORDEM = {
   escopo: c => (c.escopo || []).map(e => ESCOPO_LABELS[e] || e).join(', '),
   tipo: c => c.tipo,
   inscricao_fim: c => c.datas?.inscricao_fim || null,
-  prazo: c => prazoDoConcurso(c.datas).data,
-  dias: c => { const d = diasDoPrazo(c.datas); return d === null || d < 0 ? null : d; },
+  prazo: c => prazoDoConcurso(c).data,
+  dias: c => { const d = diasDoPrazo(c); return d === null || d < 0 ? null : d; },
   entrega_fim: c => c.datas?.entrega_fim || null,
   inscricao: c => inscricaoTipo(c),
   situacao: c => situacaoTexto(c),
@@ -411,7 +413,7 @@ function seletorSituacao(c, encerrado, tipo) {
 }
 
 function situacaoTexto(c) {
-  if (estaEncerrado(diasDoPrazo(c.datas))) return 'Encerrado';
+  if (estaEncerrado(diasDoPrazo(c))) return 'Encerrado';
   return STATUS_LABELS[c.status_interno] || c.status_interno;
 }
 
@@ -424,7 +426,7 @@ function renderLista(itens) {
   const tbody = lista.querySelector('tbody');
 
   for (const c of ordenados) {
-    const prazo = prazoDoConcurso(c.datas);
+    const prazo = prazoDoConcurso(c);
     const dias = diasAte(prazo.data);
     const encerrado = estaEncerrado(dias);
     const tr = document.createElement('tr');
@@ -633,8 +635,8 @@ function abrirFusao() {
 let vistaAtual = () => 'cartoes';
 
 function renderResumo(visiveis) {
-  const abertos = visiveis.filter(c => { const d = diasDoPrazo(c.datas); return d !== null && d >= 0; });
-  const urgentes = abertos.filter(c => diasDoPrazo(c.datas) <= 15).length;
+  const abertos = visiveis.filter(c => { const d = diasDoPrazo(c); return d !== null && d >= 0; });
+  const urgentes = abertos.filter(c => diasDoPrazo(c) <= 15).length;
   const novos = visiveis.filter(ehNovo).length;
   const partes = [plural(visiveis.length, 'concurso', 'concursos')];
   if (urgentes) partes.push(`${urgentes} com prazo em até 15 dias`);
